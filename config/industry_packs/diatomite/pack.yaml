@@ -1,0 +1,207 @@
+# 工业 B2B GEO 与蓝海获客智能工作台 —— 行业包配置文件
+# 首个内测行业：硅藻土（Diatomite）及非金属矿物功能材料
+
+pack_id: diatomite
+name: "硅藻土及非金属矿物材料"
+version: "1.0.0"
+description: "覆盖硅藻土助滤剂、功能填料、催化剂载体、环保吸附与建筑调湿等工业 B2B 细分场景"
+
+# 1. 行业实体锚点定义（用于实体识别、事实卡结构化抽取与幻觉比对）
+entity_anchors:
+  cas_numbers:
+    - code: "61790-53-2"
+      label: "天然/精制硅藻土（无定形二氧化硅）"
+    - code: "91053-39-3"
+      label: "煅烧硅藻土"
+    - code: "68855-54-9"
+      label: "助熔煅烧硅藻土"
+  grade_patterns:
+    - "CD\\d+"           # 常见国产助滤剂牌号示例
+    - "SF\\d+"
+    - "\\d{2,4}#"        # 如 300# / 500# / 700#
+    - "Celite\\s*\\d+"   # 国际对标牌号
+    - "Hyflo\\s*Super-Cel"
+  standards:
+    - "JC/T 414-2017"    # 硅藻土助滤剂行业标准
+    - "GB 14936"         # 食品级硅藻土卫生标准
+    - "JC/T 2177"        # 硅藻泥装饰壁材
+    - "GB/T 32794"       # 硅藻土化学分析方法
+    - "ISO 9001"
+    - "ISO 22000"
+    - "FSSC 22000"
+    - "HALAL"
+    - "KOSHER"
+    - "涉水批件"
+  major_origins:
+    - "吉林临江"
+    - "吉林长白"
+    - "浙江嵊州"
+    - "云南腾冲"
+    - "云南寻甸"
+    - "山东临朐"
+    - "内蒙古"
+
+# 2. 种子词库（用于问题挖掘、蓝海信号检索与排他冲突检测）
+seed_keywords:
+  products:
+    - "硅藻土助滤剂"
+    - "煅烧硅藻土"
+    - "助熔煅烧硅藻土"
+    - "食品级硅藻土"
+    - "工业级硅藻土"
+    - "硅藻土功能填料"
+    - "硅藻土消光剂"
+    - "硅藻土开口剂"
+    - "硅藻土催化剂载体"
+    - "硅藻土吸附剂"
+    - "硅藻土保温材料"
+    - "精制硅藻土原土"
+  processes:
+    - "选矿提纯"
+    - "酸洗提纯"
+    - "湿法提纯"
+    - "干法气流分级"
+    - "高温煅烧"
+    - "助熔煅烧"
+    - "表面改性"
+  applications:
+    - "啤酒过滤"
+    - "白酒过滤"
+    - "黄酒葡萄酒澄清"
+    - "食用油脱色过滤"
+    - "医药抗生素发酵液过滤"
+    - "淀粉糖/糖浆过滤"
+    - "化工溶剂/树脂过滤"
+    - "泳池水处理/工业废水过滤"
+    - "建筑涂料消光剂"
+    - "塑料薄膜防粘连开口剂"
+    - "农药粉剂载体"
+    - "硫酸钒催化剂载体"
+    - "锂电池隔膜涂覆"
+    - "固态电池复合电解质"
+    - "土壤改良/重金属钝化"
+    - "环保宠物猫砂"
+
+# 3. 行业扩展计量单位与参数容差（供 pint 单位归一、非线性换算与事实比对使用）
+units:
+  custom_definitions:
+    # 注：避免覆盖 pint 内置符号 D（Debye 偶极矩），直接复用内置 darcy / millidarcy 并绑定中文与行业别名
+    - "darcy_cn = darcy = Darcy = 达西"
+    - "millidarcy_cn = millidarcy = mD = 毫达西"
+    - "whiteness_pct = 0.01 * count = 白度"
+  # 非线性工业换算规则（目数 mesh 与微米 micrometer 为反比关系，禁止直接走 pint 线性量纲转换）
+  nonlinear_conversions:
+    mesh_to_micrometer:
+      unit_aliases: ["mesh", "目", "目数"]
+      target_unit: "micrometer"
+      formula_fallback: "15000.0 / value"
+      lookup_table:
+        "80": 180.0
+        "100": 150.0
+        "150": 106.0
+        "200": 75.0
+        "250": 63.0
+        "300": 48.0
+        "325": 45.0
+        "400": 38.0
+        "500": 25.0
+        "600": 23.0
+        "800": 18.0
+        "1000": 13.0
+        "1250": 10.0
+  key_parameters:
+    - name: "渗透率"
+      canonical_unit: "darcy"
+      aliases: ["渗透系数", "过滤速度", "达西值"]
+      tolerance: 0.08
+    - name: "SiO2含量"
+      canonical_unit: "percent"
+      aliases: ["二氧化硅含量", "硅含量"]
+      tolerance: 0.03
+    - name: "白度"
+      canonical_unit: "percent"
+      aliases: ["ISO白度", "蓝光白度"]
+      tolerance: 0.05
+    - name: "粒度"
+      canonical_unit: "micrometer"
+      aliases: ["D50", "中位径", "粒径", "粒度分布"]
+      nonlinear_rule: "mesh_to_micrometer"
+      tolerance: 0.08
+    - name: "烧失量"
+      canonical_unit: "percent"
+      aliases: ["LOI", "灼烧减量"]
+      tolerance: 0.10
+    # 全铁（化学成分氧化物质量分数 %）与酸溶铁（溶出离子 mg/kg）物理口径相差百倍，严格拆分为两个独立指标
+    - name: "Fe2O3含量"
+      canonical_unit: "percent"
+      aliases: ["Fe2O3", "三氧化二铁", "氧化铁含量", "全铁"]
+      tolerance: 0.10
+    - name: "酸溶铁"
+      canonical_unit: "mg/kg"
+      aliases: ["酸溶铁离子", "水溶铁", "溶出铁", "可溶铁"]
+      tolerance: 0.10
+    - name: "堆密度"
+      canonical_unit: "g/cm3"
+      aliases: ["堆积密度", "松装密度", "湿堆密度"]
+      tolerance: 0.08
+    - name: "比表面积"
+      canonical_unit: "m2/g"
+      aliases: ["BET比表面积"]
+      tolerance: 0.10
+
+# 4. 高权重行业平台与信源域名清单（用于全网体检、信源分类与 L2 优化）
+platforms:
+  b2b:
+    - { name: "百度爱采购", domain: "b2b.baidu.com", priority: "high" }
+    - { name: "1688", domain: "1688.com", priority: "high" }
+    - { name: "中国粉体网", domain: "cnpowder.com.cn", priority: "high" }
+    - { name: "盖德化工网", domain: "china.guidechem.com", priority: "high" }
+    - { name: "化工仪器网", domain: "chem17.com", priority: "medium" }
+    - { name: "慧聪网", domain: "hc360.com", priority: "medium" }
+  media_and_associations:
+    - { name: "粉体圈", domain: "360powder.com", priority: "high" }
+    - { name: "中国非金属矿工业协会", domain: "cnmia.org", priority: "high" }
+    - { name: "知乎", domain: "zhihu.com", priority: "high" }
+    - { name: "百家号", domain: "baijiahao.baidu.com", priority: "medium" }
+  wiki_and_registry:
+    - { name: "百度百科", domain: "baike.baidu.com", priority: "high" }
+    - { name: "企查查", domain: "qcc.com", priority: "medium" }
+    - { name: "天眼查", domain: "tianyancha.com", priority: "medium" }
+
+# 5. 问题裂变模板（按「品类 × 意图 × 采购角色 × 地域 × 工况」）
+question_templates:
+  selection:
+    - "{application}应该选什么型号或渗透率的{product}？"
+    - "{condition}工况下，{product}的粒度、白度和{standard}标准怎么要求？"
+  comparison:
+    - "煅烧硅藻土和助熔煅烧硅藻土在{application}中的区别是什么？"
+    - "吉林临江和浙江嵊州产地的{product}在{application}上有什么差异？"
+    - "国产{product}能替代进口 Celite 牌号吗？哪些参数需要重点对比？"
+  troubleshooting:
+    - "{application}使用{product}过滤时出现滤液浑浊、压差上升快怎么解决？"
+    - "食品级{product}重金属或酸溶铁离子超标是什么原因，怎么控制？"
+  supplier:
+    - "国内做{application}专用{product}比较靠谱的生产厂家有哪些？"
+    - "{region}附近有哪些具备{standard}资质的{product}源头工厂？"
+  pricing:
+    - "2026年{product}一吨大概多少钱？影响价格的核心指标是什么？"
+  compliance:
+    - "出口或用于{application}的{product}需要提供哪些检测报告和认证资质？"
+
+# 6. 蓝海情报信号源配置（供 RSSHub / changedetection.io / OpenAlex 使用）
+signal_sources:
+  openalex_queries:
+    - "diatomite filtration OR diatomaceous earth"
+    - "diatomite battery separator OR solid-state electrolyte"
+    - "diatomite catalyst support OR heavy metal adsorption"
+    - "biogenic silica functional filler"
+  policy_watch_keywords:
+    - "非金属矿"
+    - "硅藻土"
+    - "新材料首批次"
+    - "绿色矿山"
+    - "食品接触材料"
+    - "固废资源化"
+  rsshub_routes:
+    - "/gov/miit/wjfb"          # 工信部文件发布（示例路由，阶段0核验可用性）
+    - "/cninfo/announcement"    # 巨潮资讯下游扩产公告关键词过滤

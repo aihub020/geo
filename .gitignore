@@ -1,0 +1,33 @@
+# 环境变量与本地密钥（严禁提交真实 Key）
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+ENV/
+*.egg-info/
+
+# 本地数据库与存储（SQLite 业务库与 Huey 队列库分离）
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/uploads/
+dist/
+
+# 前端构建与依赖
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# 操作系统与编辑器缓存
+.DS_Store
+Thumbs.db
+*.log

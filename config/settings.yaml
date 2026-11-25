@@ -1,0 +1,79 @@
+# 工业 B2B · GEO 与蓝海获客智能工作台 核心系统配置
+# 警告：所有阈值、权重、衰减系数与路径统一在此维护，业务代码严禁硬编码
+
+app:
+  name: "工业 B2B · GEO 与蓝海获客智能工作台"
+  version: "0.1.0"
+  api_prefix: "/api/v1"
+  default_industry_pack: "diatomite"
+
+sampling:
+  repeats_default: 5
+  alpha: 0.05
+  power: 0.80
+  bootstrap_iters: 2000
+
+visibility:
+  position_decay: 0.90
+
+design:
+  control_ratio_min: 0.30
+
+calibration:
+  questions_per_round: 10
+  api_mention_threshold: 0.50     # API 同题多次采样提及比例 >= 50% 判为 API 端提及（多数表决）
+
+channel:
+  health_drop_threshold: 0.30     # 相对上次批次骤降超 30% 判为疑似通道故障
+
+budget:
+  monthly_default_cny: 300.0
+
+judge:
+  numeric_tolerance: 0.05         # 数值比对默认 5% 容差（行业包有专属容差时优先使用行业包）
+  entity_fuzzy_threshold: 88      # rapidfuzz 模糊匹配阈值 (0-100)
+
+opportunity:
+  weights:
+    demand: 0.25
+    growth: 0.25
+    low_comp: 0.15
+    v_gap: 0.20
+    match: 0.15
+  min_evidence_types: 2
+
+trend:
+  window_weeks: 8
+  min_docs: 5
+
+quadrant:
+  thresholds:
+    visibility_mid: 0.30
+    demand_mid: 0.50
+    hhi_mid: 0.25
+
+retest:
+  interval_days: 14
+
+directory:
+  min_facts_for_index: 10         # 少于 10 条已核验事实强制 noindex
+
+crawl:
+  max_pages: 50
+  timeout_s: 15
+
+fact:
+  cert_expiry_warn_days: 30
+
+report:
+  font_path: "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
+
+ui:
+  theme_tokens: "config/theme_tokens.yaml"
+
+paths:
+  channels_config: "config/channels.yaml"
+  industry_packs_dir: "config/industry_packs"
+  banned_words_file: "config/compliance/banned_words.txt"
+  url_normalize_config: "config/url_normalize.yaml"
+  ai_bot_ua_config: "config/ai_bot_user_agents.yaml"

@@ -1,0 +1,20 @@
+# URL 规范化与引用归因配置
+
+force_https: true
+lowercase_host: true
+strip_trailing_slash: true
+strip_subdomains:
+  - "www."
+  - "m."
+strip_query_prefixes:
+  - "utm_"
+  - "spm"
+  - "from"
+  - "share_token"
+  - "isappinstalled"
+  - "chksm"
+  - "scene"
+head_resolve_timeout_s: 5
+head_cache_ttl_days: 7
+wechat_domains:
+  - "mp.weixin.qq.com"

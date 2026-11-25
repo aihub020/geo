@@ -1,0 +1,107 @@
+# 采集与模型通道配置文件（严禁在此写入真实 API Key，仅填写环境变量名）
+# 注：标注【待实测】的联网参数与单价将在阶段 0 T-01 真实校验后锁定
+
+model_tiers:
+  fast_structured:
+    provider: "deepseek"
+    model_id: "deepseek-chat"
+    api_key_env: "DEEPSEEK_API_KEY"
+    temperature: 0.0
+  reasoning:
+    provider: "deepseek"
+    model_id: "deepseek-reasoner"
+    api_key_env: "DEEPSEEK_API_KEY"
+    temperature: 0.0
+
+channels:
+  - channel_key: "dashscope_qwen_search"
+    name: "阿里云百炼 · 千问联网代理"
+    kind: "api_proxy"
+    provider: "dashscope"
+    model_id: "qwen-plus"
+    api_key_env: "DASHSCOPE_API_KEY"
+    is_active: true
+    estimated_unit_cost_cny: 0.03
+    params:
+      temperature: 0.2
+      enable_search: true
+      enable_source: true
+
+  - channel_key: "deepseek_api"
+    name: "DeepSeek 官方 API"
+    kind: "api_proxy"
+    provider: "deepseek"
+    model_id: "deepseek-chat"
+    api_key_env: "DEEPSEEK_API_KEY"
+    is_active: true
+    estimated_unit_cost_cny: 0.02
+    params:
+      temperature: 0.2
+      enable_search: false
+
+  - channel_key: "volcengine_doubao_search"
+    name: "火山方舟 · 豆包联网代理"
+    kind: "api_proxy"
+    provider: "volcengine"
+    model_id: "doubao-pro-32k"
+    api_key_env: "ARK_API_KEY"
+    is_active: true
+    estimated_unit_cost_cny: 0.03
+    params:
+      temperature: 0.2
+      enable_search: true
+
+  - channel_key: "doubao_web_manual"
+    name: "豆包网页版（C端手动校准）"
+    kind: "consumer_manual"
+    provider: "doubao_web"
+    model_id: "web_current"
+    api_key_env: null
+    is_active: true
+    estimated_unit_cost_cny: 0.0
+    params:
+      enable_search: true
+
+  - channel_key: "deepseek_web_manual"
+    name: "DeepSeek 网页版（C端手动校准）"
+    kind: "consumer_manual"
+    provider: "deepseek_web"
+    model_id: "web_current"
+    api_key_env: null
+    is_active: true
+    estimated_unit_cost_cny: 0.0
+    params:
+      enable_search: true
+
+  - channel_key: "yuanbao_web_manual"
+    name: "腾讯元宝网页版（C端手动校准）"
+    kind: "consumer_manual"
+    provider: "yuanbao_web"
+    model_id: "web_current"
+    api_key_env: null
+    is_active: true
+    estimated_unit_cost_cny: 0.0
+    params:
+      enable_search: true
+
+  - channel_key: "qianwen_web_manual"
+    name: "通义千问网页版（C端手动校准）"
+    kind: "consumer_manual"
+    provider: "qianwen_web"
+    model_id: "web_current"
+    api_key_env: null
+    is_active: true
+    estimated_unit_cost_cny: 0.0
+    params:
+      enable_search: true
+
+  - channel_key: "bocha_search_probe"
+    name: "博查联网搜索信源探测（不计入可见度）"
+    kind: "search_probe"
+    provider: "bocha"
+    model_id: "web-search"
+    api_key_env: "BOCHA_API_KEY"
+    is_active: false
+    estimated_unit_cost_cny: 0.04
+    params:
+      count: 10

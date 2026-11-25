@@ -1,0 +1,35 @@
+# AI 搜索与主流爬虫 User-Agent 识别清单（用于官网 robots 体检与 L1 档案库日志统计）
+
+domestic_ai_and_search_bots:
+  - name: "Bytespider"
+    vendor: "字节跳动 / 豆包"
+    ua_substrings: ["Bytespider"]
+  - name: "Baiduspider"
+    vendor: "百度 / 文心"
+    ua_substrings: ["Baiduspider"]
+  - name: "SogouSpider"
+    vendor: "搜狗 / 腾讯元宝信源"
+    ua_substrings: ["Sogou web spider", "Sogou inst spider"]
+  - name: "YisouSpider"
+    vendor: "神马 / 夸克 / 千问生态"
+    ua_substrings: ["YisouSpider"]
+  - name: "360Spider"
+    vendor: "360搜索 / 纳米AI"
+    ua_substrings: ["360Spider"]
+  - name: "PetalBot"
+    vendor: "华为花瓣搜索"
+    ua_substrings: ["PetalBot"]
+
+global_ai_bots:
+  - name: "GPTBot"
+    vendor: "OpenAI"
+    ua_substrings: ["GPTBot", "OAI-SearchBot", "ChatGPT-User"]
+  - name: "ClaudeBot"
+    vendor: "Anthropic"
+    ua_substrings: ["ClaudeBot", "anthropic-ai"]
+  - name: "PerplexityBot"
+    vendor: "Perplexity"
+    ua_substrings: ["PerplexityBot"]
+  - name: "GoogleExtended"
+    vendor: "Google Gemini"
+    ua_substrings: ["Google-Extended", "Googlebot"]

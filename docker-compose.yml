@@ -1,0 +1,61 @@
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: geo_backend
+    env_file:
+      - path: ./.env
+        required: false
+    environment:
+      - APP_ENV=${APP_ENV:-development}
+      - CONFIG_DIR=/app/config
+      - DATABASE_URL=${DATABASE_URL:-sqlite:////app/data/geo.db}
+      - HUEY_DB_PATH=${HUEY_DB_PATH:-/app/data/huey.db}
+    volumes:
+      - ./config:/app/config:ro
+      - geo_app_data:/app/data
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: geo_frontend
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    restart: unless-stopped
+
+  # 独立外部信号服务：RSSHub（AGPL-3.0，仅通过 HTTP/RSS 协议作为独立容器调用，严禁合并源码）
+  rsshub:
+    image: diygod/rsshub:latest
+    container_name: geo_rsshub
+    environment:
+      - NODE_ENV=production
+      - CACHE_TYPE=memory
+    ports:
+      - "${RSSHUB_PORT:-1200}:1200"
+    restart: unless-stopped
+
+  # 独立外部页面监控服务：changedetection.io（Apache-2.0）
+  changedetection:
+    image: dgtlmoon/changedetection.io:latest
+    container_name: geo_changedetection
+    volumes:
+      - changedetection_data:/datastore
+    ports:
+      - "${CHANGEDETECTION_PORT:-5000}:5000"
+    restart: unless-stopped
+
+volumes:
+  geo_app_data:
+  changedetection_data:
