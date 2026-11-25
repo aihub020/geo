@@ -11,6 +11,7 @@ COPY requirements/base.txt ./requirements/base.txt
 RUN unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy; \
     pip install --no-cache-dir -i ${PIP_INDEX_URL} -r requirements/base.txt
 
+COPY alembic.ini ./alembic.ini
 COPY app ./app
 
 EXPOSE 8000
