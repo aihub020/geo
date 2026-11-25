@@ -1,11 +1,11 @@
 # 采集与模型通道配置文件（严禁在此写入真实 API Key，仅填写环境变量名）
-# 注：标注【待实测】的联网参数与单价将在阶段 0 T-01 真实校验后锁定
+# 注：endpoint_url 与千 Token 参考计费率集中维护于此，禁止在 Python 代码中硬编码
 
 model_tiers:
   fast_structured:
-    provider: "deepseek"
-    model_id: "deepseek-chat"
-    api_key_env: "DEEPSEEK_API_KEY"
+    provider: "dashscope"
+    model_id: "qwen-plus"
+    api_key_env: "DASHSCOPE_API_KEY"
     temperature: 0.0
   reasoning:
     provider: "deepseek"
@@ -20,12 +20,18 @@ channels:
     provider: "dashscope"
     model_id: "qwen-plus"
     api_key_env: "DASHSCOPE_API_KEY"
+    endpoint_url: "https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation"
     is_active: true
-    estimated_unit_cost_cny: 0.03
+    estimated_unit_cost_cny: 0.015
+    pricing_per_1k_tokens_cny:
+      input: 0.0008
+      output: 0.0020
     params:
       temperature: 0.2
       enable_search: true
+      forced_search: true
       enable_source: true
+      enable_citation: true
 
   - channel_key: "deepseek_api"
     name: "DeepSeek 官方 API"
@@ -33,8 +39,12 @@ channels:
     provider: "deepseek"
     model_id: "deepseek-chat"
     api_key_env: "DEEPSEEK_API_KEY"
+    endpoint_url: "https://api.deepseek.com/chat/completions"
     is_active: true
-    estimated_unit_cost_cny: 0.02
+    estimated_unit_cost_cny: 0.012
+    pricing_per_1k_tokens_cny:
+      input: 0.0020
+      output: 0.0080
     params:
       temperature: 0.2
       enable_search: false
@@ -45,8 +55,12 @@ channels:
     provider: "volcengine"
     model_id: "doubao-pro-32k"
     api_key_env: "ARK_API_KEY"
+    endpoint_url: "https://ark.cn-beijing.volces.com/api/v3/chat/completions"
     is_active: true
-    estimated_unit_cost_cny: 0.03
+    estimated_unit_cost_cny: 0.015
+    pricing_per_1k_tokens_cny:
+      input: 0.0008
+      output: 0.0020
     params:
       temperature: 0.2
       enable_search: true
@@ -101,6 +115,7 @@ channels:
     provider: "bocha"
     model_id: "web-search"
     api_key_env: "BOCHA_API_KEY"
+    endpoint_url: "https://api.bochaai.com/v1/web-search"
     is_active: false
     estimated_unit_cost_cny: 0.04
     params:

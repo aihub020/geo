@@ -3,8 +3,23 @@
 
 pack_id: diatomite
 name: "硅藻土及非金属矿物材料"
-version: "1.0.0"
+version: "1.1.0"
 description: "覆盖硅藻土助滤剂、功能填料、催化剂载体、环保吸附与建筑调湿等工业 B2B 细分场景"
+
+# 0. 默认内测我方标杆企业与已知同业竞品（供工作区初始化与相关性检测使用）
+benchmark_enterprise:
+  brand_name: "森大硅藻土"
+  aliases:
+    - "森大"
+    - "森大硅藻土"
+    - "东莞市森大硅藻土材料有限公司"
+    - "临江市森大硅藻土科技有限公司"
+  sample_competitors:
+    - "临江市长白山助滤剂有限公司"
+    - "宜兴市君联硅藻土有限公司"
+    - "嵊州市兴龙硅藻土开发制品有限公司"
+    - "吉林省临江天元催化剂有限公司"
+    - "河南安通环保科技有限公司"
 
 # 1. 行业实体锚点定义（用于实体识别、事实卡结构化抽取与幻觉比对）
 entity_anchors:
@@ -149,22 +164,28 @@ units:
       aliases: ["BET比表面积"]
       tolerance: 0.10
 
-# 4. 高权重行业平台与信源域名清单（用于全网体检、信源分类与 L2 优化）
+# 4. 高权重行业平台与信源域名清单（含 T-01 联网实测验证的高频命中靶点）
 platforms:
   b2b:
     - { name: "百度爱采购", domain: "b2b.baidu.com", priority: "high" }
     - { name: "1688", domain: "1688.com", priority: "high" }
     - { name: "中国粉体网", domain: "cnpowder.com.cn", priority: "high" }
     - { name: "盖德化工网", domain: "china.guidechem.com", priority: "high" }
+    - { name: "ChemicalBook", domain: "chemicalbook.com", priority: "high" }
     - { name: "化工仪器网", domain: "chem17.com", priority: "medium" }
     - { name: "慧聪网", domain: "hc360.com", priority: "medium" }
   media_and_associations:
+    - { name: "搜狐号", domain: "sohu.com", priority: "high" }
+    - { name: "微信公众号", domain: "mp.weixin.qq.com", priority: "high" }
+    - { name: "知乎", domain: "zhihu.com", priority: "high" }
     - { name: "粉体圈", domain: "360powder.com", priority: "high" }
     - { name: "中国非金属矿工业协会", domain: "cnmia.org", priority: "high" }
-    - { name: "知乎", domain: "zhihu.com", priority: "high" }
+    - { name: "大众网行业频道", domain: "dzwww.com", priority: "medium" }
+    - { name: "新浪看点", domain: "sina.com.cn", priority: "medium" }
     - { name: "百家号", domain: "baijiahao.baidu.com", priority: "medium" }
   wiki_and_registry:
     - { name: "百度百科", domain: "baike.baidu.com", priority: "high" }
+    - { name: "百度知道", domain: "zhidao.baidu.com", priority: "medium" }
     - { name: "企查查", domain: "qcc.com", priority: "medium" }
     - { name: "天眼查", domain: "tianyancha.com", priority: "medium" }
 

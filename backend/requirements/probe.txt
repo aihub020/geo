@@ -1,0 +1,6 @@
+# 阶段 0 T-01 探针依赖（全部为宽松商用协议）
+python-docx>=1.1.2,<2.0.0         # MIT License（Word 参数表解析与样本生成）
+
+# 注：阶段 1 T-04 处理真实客户扫描件 PDF 画册时，再按需安装重型视觉依赖：
+# docling>=2.0.0                  # MIT License
+# rapidocr-onnxruntime>=1.3.0     # Apache-2.0 License

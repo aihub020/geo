@@ -15,11 +15,12 @@ venv/
 ENV/
 *.egg-info/
 
-# 本地数据库与存储（SQLite 业务库与 Huey 队列库分离）
+# 本地数据库与存储（SQLite 业务库与 Huey 队列库分离，客户测试画册不入库）
 data/*.db
 data/*.db-wal
 data/*.db-shm
 data/uploads/
+data/sample_docs/
 dist/
 
 # 前端构建与依赖

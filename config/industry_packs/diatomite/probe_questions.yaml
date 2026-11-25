@@ -1,0 +1,106 @@
+# 硅藻土行业阶段 0 真实采购模拟测试题集（共 20 题，覆盖 6 大采购意图）
+# 用途：实测各 AI 通道联网触发率、引用信源域名分布、响应耗时与真实单题成本
+
+pack_id: "diatomite"
+version: "1.0.0"
+questions:
+  - id: "Q01"
+    intent: "selection"
+    buyer_role: "engineer"
+    is_branded: false
+    text: "精酿啤酒澄清过滤应该选什么渗透率（Darcy）和粒度的硅藻土助滤剂？粗土和细土怎么搭配预涂？"
+  - id: "Q02"
+    intent: "selection"
+    buyer_role: "engineer"
+    is_branded: false
+    text: "食用油脱色后压滤除杂用哪种食品级硅藻土比较好？对酸溶铁和重金属有什么指标要求？"
+  - id: "Q03"
+    intent: "selection"
+    buyer_role: "engineer"
+    is_branded: false
+    text: "水性建筑涂料消光剂用的硅藻土功能填料，一般要求多少目数和白度？吸油值怎么控制？"
+  - id: "Q04"
+    intent: "selection"
+    buyer_role: "engineer"
+    is_branded: false
+    text: "PE塑料吹膜防粘连开口剂选煅烧硅藻土还是助熔煅烧硅藻土？D50粒径控制在多少微米合适？"
+  - id: "Q05"
+    intent: "comparison"
+    buyer_role: "procurement"
+    is_branded: false
+    text: "煅烧硅藻土和助熔煅烧硅藻土在生产工艺、白度、渗透率和使用成本上有什么核心区别？"
+  - id: "Q06"
+    intent: "comparison"
+    buyer_role: "procurement"
+    is_branded: false
+    text: "吉林临江产地和浙江嵊州、云南腾冲产地的硅藻土原土在二氧化硅含量和孔隙结构上有什么差异？"
+  - id: "Q07"
+    intent: "comparison"
+    buyer_role: "engineer"
+    is_branded: true
+    text: "国产硅藻土助滤剂能否替代进口 Celite 545 或 Hyflo Super-Cel？替代时需要重点核对哪些检测参数？"
+  - id: "Q08"
+    intent: "comparison"
+    buyer_role: "engineer"
+    is_branded: false
+    text: "医药抗生素发酵液过滤场景下，硅藻土助滤剂和珍珠岩助滤剂哪个过滤精度更高、滤饼更容易卸除？"
+  - id: "Q09"
+    intent: "troubleshooting"
+    buyer_role: "engineer"
+    is_branded: false
+    text: "啤酒硅藻土烛式过滤机运行中出现滤液浑浊、压差上升过快是什么原因？怎么调整助滤剂配比？"
+  - id: "Q10"
+    intent: "troubleshooting"
+    buyer_role: "engineer"
+    is_branded: false
+    text: "食品级硅藻土助滤剂检测出酸溶铁离子超标导致酒体变色氧化，厂家在酸洗提纯环节该怎么解决？"
+  - id: "Q11"
+    intent: "troubleshooting"
+    buyer_role: "engineer"
+    is_branded: false
+    text: "淀粉糖浆高温过滤时硅藻土预涂层容易脱落开裂是什么问题？跟硅藻土烧失量或粒度分布有关吗？"
+  - id: "Q12"
+    intent: "supplier"
+    buyer_role: "procurement"
+    is_branded: false
+    text: "国内做食品级啤酒饮料过滤专用硅藻土助滤剂比较靠谱的源头生产厂家有哪些？"
+  - id: "Q13"
+    intent: "supplier"
+    buyer_role: "procurement"
+    is_branded: false
+    text: "吉林临江或长白山周边有哪些拥有自有矿山和食品生产许可证的硅藻土实力工厂？"
+  - id: "Q14"
+    intent: "supplier"
+    buyer_role: "procurement"
+    is_branded: false
+    text: "国内哪些非金属矿材料厂家能稳定供应硫酸钒催化剂载体专用高强度硅藻土？"
+  - id: "Q15"
+    intent: "supplier"
+    buyer_role: "boss"
+    is_branded: false
+    text: "做锂电池隔膜涂覆或环保吸附剂用的高纯度微纳米硅藻土，国内有哪些研发型供应商可以对接打样？"
+  - id: "Q16"
+    intent: "pricing"
+    buyer_role: "procurement"
+    is_branded: false
+    text: "目前国内工业级和食品级硅藻土助滤剂一吨出厂价大概多少钱？300目和800目价差大吗？"
+  - id: "Q17"
+    intent: "pricing"
+    buyer_role: "procurement"
+    is_branded: false
+    text: "影响煅烧硅藻土采购价格的核心指标有哪些？白度90以上的高白硅藻土填料市场行情是多少？"
+  - id: "Q18"
+    intent: "compliance"
+    buyer_role: "procurement"
+    is_branded: false
+    text: "采购用于饮用水处理和饮料过滤的食品级硅藻土，供应商必须具备哪些国家标准检测报告和涉水批件资质？"
+  - id: "Q19"
+    intent: "compliance"
+    buyer_role: "procurement"
+    is_branded: false
+    text: "硅藻土助滤剂行业标准 JC/T 414-2017 和食品安全国家标准 GB 14936 对铅、砷含量分别怎么规定？"
+  - id: "Q20"
+    intent: "compliance"
+    buyer_role: "boss"
+    is_branded: false
+    text: "硅藻土产品出口东南亚及欧美食品医药客户，通常需要办理 HALAL、KOSHER 和 ISO 22000 哪些认证？"

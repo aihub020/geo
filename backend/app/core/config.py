@@ -208,6 +208,11 @@ class ModelTierItem(StrictSchema):
         return self
 
 
+class TokenPricingConfig(StrictSchema):
+    input: float = Field(ge=0.0)
+    output: float = Field(ge=0.0)
+
+
 class ChannelItemConfig(StrictSchema):
     channel_key: str = Field(min_length=1)
     name: str = Field(min_length=1)
@@ -215,8 +220,10 @@ class ChannelItemConfig(StrictSchema):
     provider: str = Field(min_length=1)
     model_id: str = Field(min_length=1)
     api_key_env: str | None = None
+    endpoint_url: str | None = None
     is_active: bool = True
     estimated_unit_cost_cny: float = Field(ge=0.0)
+    pricing_per_1k_tokens_cny: TokenPricingConfig | None = None
     params: dict[str, Any] = Field(default_factory=dict)
 
     @model_validator(mode="after")
@@ -224,6 +231,8 @@ class ChannelItemConfig(StrictSchema):
         _validate_env_var_reference(self.api_key_env)
         if self.kind == "api_proxy" and not self.api_key_env:
             raise ValueError(f"API 代理通道 '{self.channel_key}' 必须声明 api_key_env")
+        if self.kind == "api_proxy" and not self.endpoint_url:
+            raise ValueError(f"API 代理通道 '{self.channel_key}' 必须声明 endpoint_url")
         return self
 
 
@@ -373,11 +382,18 @@ class SignalSourcesConfig(StrictSchema):
     rsshub_routes: list[str] = Field(default_factory=list)
 
 
+class BenchmarkEnterpriseConfig(StrictSchema):
+    brand_name: str = Field(min_length=1)
+    aliases: list[str] = Field(default_factory=list)
+    sample_competitors: list[str] = Field(default_factory=list)
+
+
 class IndustryPackConfig(StrictSchema):
     pack_id: str = Field(pattern=r"^[a-z0-9_]+$")
     name: str = Field(min_length=1)
     version: str = Field(min_length=1)
     description: str = Field(min_length=1)
+    benchmark_enterprise: BenchmarkEnterpriseConfig | None = None
     entity_anchors: EntityAnchorsConfig
     seed_keywords: SeedKeywordsConfig
     units: IndustryUnitsConfig

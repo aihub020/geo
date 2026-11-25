@@ -26,6 +26,8 @@ def test_load_config_bundle_and_diatomite_pack() -> None:
 
     diatomite = bundle.industry_packs["diatomite"]
     assert diatomite.name == "硅藻土及非金属矿物材料"
+    assert diatomite.benchmark_enterprise is not None
+    assert diatomite.benchmark_enterprise.brand_name == "森大硅藻土"
 
     # 验证踩坑防线 #1：目数 -> 微米非线性换算表存在且 325 目对应 45 微米
     assert "mesh_to_micrometer" in diatomite.units.nonlinear_conversions
