@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   Alert,
   Badge,
@@ -10,6 +10,7 @@ import {
   List,
   Menu,
   Row,
+  Select,
   Space,
   Tag,
   Typography,
@@ -25,9 +26,20 @@ import {
   QuestionCircleOutlined,
   ReloadOutlined,
 } from "@ant-design/icons";
+import { OverviewWorkbench } from "./components/OverviewWorkbench";
 import { API_ENDPOINTS, REQUEST_CONFIG } from "./config/apiConfig";
 import { NavKey, WORKBENCH_NAV_ITEMS } from "./config/navigationConfig";
 import { DEFAULT_THEME_TOKENS, ThemeTokens } from "./config/themeConfig";
+import {
+  ConflictCheckResult,
+  EntityItem,
+  IndustryPackDetail,
+  WorkspaceItem,
+  checkWorkspaceConflict,
+  fetchEntities,
+  fetchIndustryPacks,
+  fetchWorkspaces,
+} from "./services/workspaceApi";
 
 const { Header, Sider, Content } = Layout;
 const { Title, Text, Paragraph } = Typography;
@@ -71,11 +83,60 @@ export const App: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
 
+  const [industryPacks, setIndustryPacks] = useState<IndustryPackDetail[]>([]);
+  const [workspaces, setWorkspaces] = useState<WorkspaceItem[]>([]);
+  const [activeWorkspaceId, setActiveWorkspaceId] = useState<string | null>(null);
+  const [entities, setEntities] = useState<EntityItem[]>([]);
+  const [loadingEntities, setLoadingEntities] = useState<boolean>(false);
+  const [conflictResult, setConflictResult] = useState<ConflictCheckResult | null>(null);
+
   const tokens = health?.theme_tokens ?? DEFAULT_THEME_TOKENS;
   const activeModule =
     WORKBENCH_NAV_ITEMS.find((item) => item.key === activeKey) ?? WORKBENCH_NAV_ITEMS[0];
+  const activeWorkspace =
+    workspaces.find((w) => w.id === activeWorkspaceId) ?? null;
 
-  const fetchHealth = async () => {
+  const refreshConflict = useCallback(async (workspaceId: string) => {
+    try {
+      const result = await checkWorkspaceConflict(workspaceId);
+      setConflictResult(result);
+    } catch {
+      setConflictResult(null);
+    }
+  }, []);
+
+  const refreshEntities = useCallback(async (workspaceId: string) => {
+    setLoadingEntities(true);
+    try {
+      const list = await fetchEntities(workspaceId);
+      setEntities(list);
+    } catch {
+      setEntities([]);
+    } finally {
+      setLoadingEntities(false);
+    }
+  }, []);
+
+  const refreshWorkspaces = useCallback(async (preferredId?: string) => {
+    try {
+      const list = await fetchWorkspaces();
+      setWorkspaces(list);
+      setActiveWorkspaceId((currentId) => {
+        if (preferredId && list.some((w) => w.id === preferredId)) {
+          return preferredId;
+        }
+        if (currentId && list.some((w) => w.id === currentId)) {
+          return currentId;
+        }
+        return list[0]?.id ?? null;
+      });
+    } catch {
+      setWorkspaces([]);
+      setActiveWorkspaceId(null);
+    }
+  }, []);
+
+  const fetchAllInitial = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
     const controller = new AbortController();
@@ -93,6 +154,12 @@ export const App: React.FC = () => {
         throw new Error(payload.message || `HTTP ${response.status}`);
       }
       setHealth(payload.data as HealthData);
+
+      const [packs] = await Promise.all([
+        fetchIndustryPacks(),
+        refreshWorkspaces(),
+      ]);
+      setIndustryPacks(packs);
     } catch (err) {
       const message = err instanceof Error ? err.message : "未知网络错误";
       setErrorMsg(`后端连接异常：${message}`);
@@ -101,11 +168,23 @@ export const App: React.FC = () => {
       window.clearTimeout(timer);
       setLoading(false);
     }
-  };
+  }, [refreshWorkspaces]);
 
   useEffect(() => {
-    void fetchHealth();
-  }, []);
+    void fetchAllInitial();
+  }, [fetchAllInitial]);
+
+  useEffect(() => {
+    if (!activeWorkspaceId) {
+      setEntities([]);
+      setConflictResult(null);
+      return;
+    }
+    void Promise.all([
+      refreshEntities(activeWorkspaceId),
+      refreshConflict(activeWorkspaceId),
+    ]);
+  }, [activeWorkspaceId, workspaces, refreshEntities, refreshConflict]);
 
   const defaultPack = health?.loaded_industry_packs.find(
     (item) => item.pack_id === health.default_industry_pack
@@ -195,10 +274,22 @@ export const App: React.FC = () => {
                   </Text>
                 }
               />
+              <Space size={tokens.spacing.xs_px}>
+                <Text type="secondary">当前客户：</Text>
+                <Select
+                  style={{ minWidth: 220 }}
+                  placeholder="请选择或新建客户工作区"
+                  value={activeWorkspaceId ?? undefined}
+                  onChange={(val) => setActiveWorkspaceId(val)}
+                  options={workspaces.map((ws) => ({
+                    value: ws.id,
+                    label: ws.is_exclusive ? `${ws.name}（排他）` : ws.name,
+                  }))}
+                />
+              </Space>
               {defaultPack && (
                 <Tag color="blue">
-                  当前行业包：{defaultPack.name}（{defaultPack.pack_id} v
-                  {defaultPack.version}）
+                  行业包：{defaultPack.name}（v{defaultPack.version}）
                 </Tag>
               )}
               {health && (
@@ -211,7 +302,7 @@ export const App: React.FC = () => {
             <Space
               size={tokens.spacing.sm_px}
               style={{ cursor: "pointer" }}
-              onClick={() => void fetchHealth()}
+              onClick={() => void fetchAllInitial()}
             >
               <ReloadOutlined spin={loading} />
               <Text type="secondary">刷新状态</Text>
@@ -230,6 +321,22 @@ export const App: React.FC = () => {
                   showIcon
                   message="尚未连接到本地后端服务"
                   description={`${errorMsg}。请确认已启动后端或执行 docker compose up -d。`}
+                />
+              )}
+
+              {conflictResult?.has_conflict && (
+                <Alert
+                  type="error"
+                  banner
+                  showIcon
+                  message={`排他冲突警告：工作区「${conflictResult.workspace_name}」与同行业其他客户存在核心品类或地域重叠`}
+                  description={
+                    <Space direction="vertical" size={tokens.spacing.xs_px}>
+                      {conflictResult.conflicts.map((c) => (
+                        <Text key={c.other_workspace_id}>• {c.reason}</Text>
+                      ))}
+                    </Space>
+                  }
                 />
               )}
 
@@ -259,52 +366,68 @@ export const App: React.FC = () => {
                 </Space>
               </Card>
 
-              <Row gutter={[tokens.spacing.md_px, tokens.spacing.md_px]}>
-                <Col xs={24} lg={14}>
-                  <Card title="本模块规划功能清单（按任务卡逐步点亮）">
-                    <List
-                      dataSource={activeModule.plannedFeatures}
-                      renderItem={(feature) => (
-                        <List.Item>
-                          <Space size={tokens.spacing.sm_px}>
-                            <Badge color={tokens.colors.primary} />
-                            <Text>{feature}</Text>
-                          </Space>
-                        </List.Item>
-                      )}
-                    />
-                  </Card>
-                </Col>
+              {activeKey === "overview" ? (
+                <OverviewWorkbench
+                  tokens={tokens}
+                  workspaces={workspaces}
+                  activeWorkspace={activeWorkspace}
+                  industryPacks={industryPacks}
+                  entities={entities}
+                  conflictResult={conflictResult}
+                  loadingEntities={loadingEntities}
+                  onSelectWorkspace={(id) => setActiveWorkspaceId(id)}
+                  onRefreshWorkspaces={refreshWorkspaces}
+                  onRefreshEntities={refreshEntities}
+                  onRefreshConflict={refreshConflict}
+                />
+              ) : (
+                <Row gutter={[tokens.spacing.md_px, tokens.spacing.md_px]}>
+                  <Col xs={24} lg={14}>
+                    <Card title="本模块规划功能清单（按任务卡逐步点亮）">
+                      <List
+                        dataSource={activeModule.plannedFeatures}
+                        renderItem={(feature) => (
+                          <List.Item>
+                            <Space size={tokens.spacing.sm_px}>
+                              <Badge color={tokens.colors.primary} />
+                              <Text>{feature}</Text>
+                            </Space>
+                          </List.Item>
+                        )}
+                      />
+                    </Card>
+                  </Col>
 
-                <Col xs={24} lg={10}>
-                  <Card title="系统底座配置自检状态（T-00 实时读取）">
-                    {health ? (
-                      <Descriptions column={1} size="small" bordered>
-                        <Descriptions.Item label="系统版本">
-                          {health.app_name} v{health.version}（{health.environment}）
-                        </Descriptions.Item>
-                        <Descriptions.Item label="硅藻土种子产品词">
-                          {defaultPack?.product_keyword_count ?? 0} 个核心产品词 /{" "}
-                          {defaultPack?.application_count ?? 0} 个下游应用场景
-                        </Descriptions.Item>
-                        <Descriptions.Item label="行业核验物理参数">
-                          {defaultPack?.parameter_count ?? 0} 项（含目数非线性换算与全铁/酸溶铁独立容差）
-                        </Descriptions.Item>
-                        <Descriptions.Item label="广告法禁用词库">
-                          已加载 {health.banned_words_count} 条强制拦截词
-                        </Descriptions.Item>
-                        <Descriptions.Item label="数据库防锁隔离">
-                          {health.sqlite_separated
-                            ? "已启用（geo.db 与 huey.db 物理分离）"
-                            : "异常"}
-                        </Descriptions.Item>
-                      </Descriptions>
-                    ) : (
-                      <Text type="secondary">等待后端健康检查数据返回...</Text>
-                    )}
-                  </Card>
-                </Col>
-              </Row>
+                  <Col xs={24} lg={10}>
+                    <Card title="系统底座配置自检状态（T-00 实时读取）">
+                      {health ? (
+                        <Descriptions column={1} size="small" bordered>
+                          <Descriptions.Item label="系统版本">
+                            {health.app_name} v{health.version}（{health.environment}）
+                          </Descriptions.Item>
+                          <Descriptions.Item label="硅藻土种子产品词">
+                            {defaultPack?.product_keyword_count ?? 0} 个核心产品词 /{" "}
+                            {defaultPack?.application_count ?? 0} 个下游应用场景
+                          </Descriptions.Item>
+                          <Descriptions.Item label="行业核验物理参数">
+                            {defaultPack?.parameter_count ?? 0} 项（含目数非线性换算与全铁/酸溶铁独立容差）
+                          </Descriptions.Item>
+                          <Descriptions.Item label="广告法禁用词库">
+                            已加载 {health.banned_words_count} 条强制拦截词
+                          </Descriptions.Item>
+                          <Descriptions.Item label="数据库防锁隔离">
+                            {health.sqlite_separated
+                              ? "已启用（geo.db 与 huey.db 物理分离）"
+                              : "异常"}
+                          </Descriptions.Item>
+                        </Descriptions>
+                      ) : (
+                        <Text type="secondary">等待后端健康检查数据返回...</Text>
+                      )}
+                    </Card>
+                  </Col>
+                </Row>
+              )}
             </Space>
           </Content>
         </Layout>

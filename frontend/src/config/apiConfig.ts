@@ -6,8 +6,20 @@ export const API_PREFIX = import.meta.env.VITE_API_PREFIX || "/api/v1";
 
 export const API_ENDPOINTS = {
   HEALTH: `${API_PREFIX}/health`,
+  INDUSTRY_PACKS: `${API_PREFIX}/industry-packs`,
+  WORKSPACES: `${API_PREFIX}/workspaces`,
+  workspaceDetail: (workspaceId: string) => `${API_PREFIX}/workspaces/${workspaceId}`,
+  workspaceConflictCheck: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/conflict-check`,
+  workspaceEntities: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/entities`,
+  workspaceEntityDetail: (workspaceId: string, entityId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/entities/${entityId}`,
+  workspaceBootstrapBenchmark: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/entities/bootstrap-benchmark`,
 } as const;
 
 export const REQUEST_CONFIG = {
   HEALTH_TIMEOUT_MS: 6000,
+  DEFAULT_TIMEOUT_MS: 10000,
 } as const;
