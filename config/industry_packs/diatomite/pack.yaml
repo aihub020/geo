@@ -226,3 +226,12 @@ signal_sources:
   rsshub_routes:
     - "/gov/miit/wjfb"          # 工信部文件发布（示例路由，阶段0核验可用性）
     - "/cninfo/announcement"    # 巨潮资讯下游扩产公告关键词过滤
+  suggest_seed_queries:
+    - "硅藻土助滤剂"
+    - "食品级硅藻土"
+    - "硅藻土 锂电池"
+    - "硅藻土 催化剂载体"
+  changedetection_tags:
+    - "diatomite"
+    - "nonmetal_mineral"
+    - "policy"

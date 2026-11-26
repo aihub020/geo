@@ -1,0 +1,124 @@
+{
+  "diatomite": {
+    "openalex": [
+      {
+        "title": "Diatomite-modified ceramic separator for high-temperature lithium-ion battery safety",
+        "url": "https://doi.org/10.1016/j.memsci.2026.122841",
+        "published_at": "2026-10-18",
+        "summary": "研究利用酸洗提纯硅藻土多孔骨架涂覆锂电隔膜，在 180°C 热收缩率下降 62%，电解液润湿角改善明显。",
+        "cited_by_count": 14,
+        "query": "diatomite battery separator OR solid-state electrolyte",
+        "source_name": "OpenAlex (CC0)"
+      },
+      {
+        "title": "Flux-calcined diatomaceous earth filter aids for high-gravity craft beer clarification",
+        "url": "https://doi.org/10.1016/j.foodres.2026.114902",
+        "published_at": "2026-11-02",
+        "summary": "对比不同渗透率助熔煅烧硅藻土对高浓度麦汁浊度与酸溶铁离子溶出的影响，推荐控制酸溶铁低于 30 mg/kg。",
+        "cited_by_count": 9,
+        "query": "diatomite filtration OR diatomaceous earth",
+        "source_name": "OpenAlex (CC0)"
+      },
+      {
+        "title": "Vanadium-doped diatomite catalyst support for low-temperature flue gas desulfurization",
+        "url": "https://doi.org/10.1016/j.apcatb.2026.124310",
+        "published_at": "2026-09-25",
+        "summary": "高比表面积精制硅藻土载体显著提升硫酸钒活性组分分散度，低温脱硫效率维持 94% 以上。",
+        "cited_by_count": 18,
+        "query": "diatomite catalyst support OR heavy metal adsorption",
+        "source_name": "OpenAlex (CC0)"
+      }
+    ],
+    "rsshub": [
+      {
+        "title": "工信部原材料工业司发布《重点非金属矿物功能材料首批次应用示范指导目录（征求意见稿）》",
+        "url": "https://www.miit.gov.cn/zwgk/zcwj/2026/11/example-diatomite-policy.html",
+        "published_at": "2026-11-12",
+        "summary": "将高纯低铁食品级硅藻土助滤剂、新能源电池隔膜无机涂覆填料纳入重点支持方向。",
+        "route": "/gov/miit/wjfb",
+        "matched_keywords": ["非金属矿", "硅藻土", "新材料首批次"],
+        "source_name": "RSSHub (工信部政策)"
+      },
+      {
+        "title": "华润啤酒（安徽）有限公司年产 80 万千升精酿产线过滤车间技改招标前扩产公告",
+        "url": "https://www.cninfo.com.cn/new/disclosure/detail?stockCode=example01",
+        "published_at": "2026-11-08",
+        "summary": "下游大型啤酒厂新增硅藻土错流过滤与无菌澄清工段，预计年增高渗透率助滤剂采购需求。",
+        "route": "/cninfo/announcement",
+        "matched_keywords": ["硅藻土", "食品接触材料"],
+        "source_name": "RSSHub (巨潮资讯公告)"
+      },
+      {
+        "title": "吉林省自然资源厅推进长白山区域硅藻土绿色矿山与尾矿高值化综合利用试点",
+        "url": "https://zrzy.jl.gov.cn/zwgk/202611/example-green-mine.html",
+        "published_at": "2026-10-29",
+        "summary": "要求临江、长白产区企业强化选矿提纯与固废资源化，淘汰高能耗散烧小窑。",
+        "route": "/gov/miit/wjfb",
+        "matched_keywords": ["硅藻土", "绿色矿山", "固废资源化"],
+        "source_name": "RSSHub (产业政策)"
+      }
+    ],
+    "changedetection": [
+      {
+        "title": "全国食品接触材料标准委页面更新：GB 14936 硅藻土卫生标准重金属限量修订征求意见",
+        "url": "https://sppt.cfsa.net.cn/standard/gb14936-draft-2026",
+        "published_at": "2026-11-15",
+        "summary": "changedetection.io 监测到标准页新增「酸溶铁与铅砷溶出快速检测方法」附件链接。",
+        "watch_uuid": "watch-gb14936-001",
+        "tags": ["diatomite", "policy"],
+        "source_name": "changedetection.io"
+      },
+      {
+        "title": "中国非金属矿工业协会硅藻土专委会名录与行业白皮书专栏发生内容变更",
+        "url": "https://www.cnmia.org/diatomite/annual-review-2026",
+        "published_at": "2026-11-05",
+        "summary": "页面新增 2026 年功能填料（消光剂、防粘连开口剂）在水性工业漆中的出口合规指引。",
+        "watch_uuid": "watch-cnmia-002",
+        "tags": ["diatomite", "nonmetal_mineral"],
+        "source_name": "changedetection.io"
+      }
+    ],
+    "suggest": [
+      {
+        "title": "搜索联想词发现：硅藻土助滤剂 食品级 酸溶铁标准",
+        "url": "https://www.baidu.com/s?wd=%E7%A1%85%E8%97%BB%E5%9C%9F%E5%8A%A9%E6%BB%A4%E5%89%82+%E9%A3%9F%E5%93%81%E7%BA%A7",
+        "published_at": "2026-11-20",
+        "summary": "种子词「硅藻土助滤剂」下拉高频长尾联想词：食品级、酸溶铁标准、啤酒过滤渗透率、多少钱一吨。",
+        "seed_query": "硅藻土助滤剂",
+        "suggestions": [
+          "硅藻土助滤剂 食品级 酸溶铁标准",
+          "硅藻土助滤剂 啤酒过滤渗透率怎么选",
+          "硅藻土助滤剂 多少钱一吨 2026",
+          "硅藻土助滤剂 替代进口 Celite"
+        ],
+        "source_name": "公开搜索联想词"
+      },
+      {
+        "title": "搜索联想词发现：硅藻土 锂电池 隔膜涂覆材料",
+        "url": "https://www.baidu.com/s?wd=%E7%A1%85%E8%97%BB%E5%9C%9F+%E9%94%82%E7%94%B5%E6%B1%A0",
+        "published_at": "2026-11-20",
+        "summary": "种子词「硅藻土 锂电池」下拉联想词显示新能源耐高温隔膜涂覆与固态电池复合电解质检索升温。",
+        "seed_query": "硅藻土 锂电池",
+        "suggestions": [
+          "硅藻土 锂电池 隔膜涂覆材料",
+          "硅藻土 固态电池 电解质填料",
+          "超细酸洗硅藻土 1250目 电池级"
+        ],
+        "source_name": "公开搜索联想词"
+      },
+      {
+        "title": "搜索联想词发现：硅藻土 催化剂载体 硫酸钒",
+        "url": "https://www.baidu.com/s?wd=%E7%A1%85%E8%97%BB%E5%9C%9F+%E5%82%AC%E5%8C%96%E5%89%82%E8%BD%BD%E4%BD%93",
+        "published_at": "2026-11-20",
+        "summary": "种子词「硅藻土 催化剂载体」延伸出制酸硫酸钒载体、环保脱硝载体比表面积要求等 B2B 选型长尾词。",
+        "seed_query": "硅藻土 催化剂载体",
+        "suggestions": [
+          "硅藻土 催化剂载体 硫酸钒",
+          "硅藻土 催化剂载体 比表面积要求",
+          "临江 硅藻土催化剂载体 源头厂家"
+        ],
+        "source_name": "公开搜索联想词"
+      }
+    ]
+  }
+}

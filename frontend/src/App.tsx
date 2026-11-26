@@ -27,6 +27,7 @@ import {
   ReloadOutlined,
 } from "@ant-design/icons";
 import { AuditWorkbench } from "./components/AuditWorkbench";
+import { BlueOceanWorkbench } from "./components/BlueOceanWorkbench";
 import { FactsWorkbench, type FactConfigMeta } from "./components/FactsWorkbench";
 import { OverviewWorkbench } from "./components/OverviewWorkbench";
 import { QuestionBankWorkbench } from "./components/QuestionBankWorkbench";
@@ -378,6 +379,12 @@ export const App: React.FC = () => {
                   onRefreshWorkspaces={refreshWorkspaces}
                   onRefreshEntities={refreshEntities}
                   onRefreshConflict={refreshConflict}
+                />
+              ) : activeKey === "blue_ocean" ? (
+                <BlueOceanWorkbench
+                  tokens={tokens}
+                  activeWorkspace={activeWorkspace}
+                  industryPacks={industryPacks}
                 />
               ) : activeKey === "question_bank" ? (
                 <QuestionBankWorkbench

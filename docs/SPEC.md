@@ -428,7 +428,7 @@ output_schema: "EntityMentionJudgment"  # 对应 Pydantic Schema 类名
 | 系统与工作区 | `GET /health`、`POST/GET /workspaces`、`GET /workspaces/{id}/conflict-check`、`POST/GET /workspaces/{id}/entities` |
 | 资料与事实 | `POST /workspaces/{id}/documents/upload`、`POST /documents/{doc_id}/parse`、`GET/PATCH /workspaces/{id}/facts`、`POST /workspaces/{id}/facts/export-signoff` |
 | 体检与流程 | `POST /workspaces/{id}/audits/run`、`GET /workspaces/{id}/audits`、`POST /workspaces/{id}/inquiries/import`、`GET /workspaces/{id}/process-diagnosis` |
-| 蓝海情报 | `POST /signals/fetch`、`POST /workspaces/{id}/blue-ocean/analyze`、`GET /workspaces/{id}/opportunities`、`POST /blue-ocean/industry-report` |
+| 蓝海情报 | `GET /signals/providers`、`POST /signals/fetch`、`GET /signals`、`POST /signals/topics/analyze`、`GET /signals/topics`、`POST /workspaces/{id}/blue-ocean/analyze`、`GET /workspaces/{id}/opportunities`、`PATCH /workspaces/{id}/opportunities/{card_id}`、`POST /workspaces/{id}/opportunities/{card_id}/promote-questions`、`POST /blue-ocean/industry-report` |
 | 问题库 | `POST /workspaces/{id}/questions/mine`、`POST /workspaces/{id}/questions/cluster`、`POST /workspaces/{id}/question-sets/freeze` |
 | 实测与校准 | `POST /workspaces/{id}/runs/estimate`、`POST /workspaces/{id}/runs`、`GET /runs/{run_id}`、`POST /calibration/capture` |
 | 判定与指标 | `POST /runs/{run_id}/judge`、`GET /workspaces/{id}/metrics/overview`、`GET /workspaces/{id}/metrics/diff` |

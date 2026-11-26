@@ -53,6 +53,9 @@ opportunity:
 trend:
   window_weeks: 8
   min_docs: 5
+  cluster_similarity_threshold: 0.22
+  top_keywords_per_topic: 6
+  max_topics: 20
 
 quadrant:
   thresholds:
@@ -113,3 +116,27 @@ paths:
   uploads_dir: "data/uploads"
   exports_dir: "data/exports"
   screenshots_dir: "data/screenshots"
+
+signals:
+  http_timeout_s: 10
+  max_items_per_provider: 20
+  fixture_path: "backend/tests/fixtures/stage3_signals.json"
+  openalex:
+    base_url: "https://api.openalex.org/works"
+    mailto: "geo-workbench@example.com"
+    per_query_limit: 5
+  rsshub:
+    base_url: "http://127.0.0.1:1200"
+    per_route_limit: 10
+  changedetection:
+    base_url: "http://127.0.0.1:5000"
+    max_watches: 20
+  suggest:
+    endpoint_url: "https://suggestion.baidu.com/su"
+    max_queries: 6
+    per_query_limit: 8
+  competitor_spike:
+    min_valid_samples: 3
+    min_delta_mention_rate: 0.15
+    high_delta_mention_rate: 0.30
+    min_relative_growth: 0.50

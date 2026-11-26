@@ -89,6 +89,20 @@ export const API_ENDPOINTS = {
     `${API_PREFIX}/workspaces/${workspaceId}/metrics/diff`,
   workspaceVisibilityReport: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/reports/visibility-audit`,
+  SIGNAL_PROVIDERS: `${API_PREFIX}/signals/providers`,
+  SIGNALS_FETCH: `${API_PREFIX}/signals/fetch`,
+  SIGNALS_LIST: `${API_PREFIX}/signals`,
+  SIGNALS_TOPICS_ANALYZE: `${API_PREFIX}/signals/topics/analyze`,
+  SIGNALS_TOPICS_LIST: `${API_PREFIX}/signals/topics`,
+  workspaceBlueOceanAnalyze: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/blue-ocean/analyze`,
+  workspaceOpportunities: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/opportunities`,
+  workspaceOpportunityDetail: (workspaceId: string, cardId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/opportunities/${cardId}`,
+  workspaceOpportunityPromoteQuestions: (workspaceId: string, cardId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/opportunities/${cardId}/promote-questions`,
+  BLUE_OCEAN_INDUSTRY_REPORT: `${API_PREFIX}/blue-ocean/industry-report`,
 } as const;
 
 export const REQUEST_CONFIG = {

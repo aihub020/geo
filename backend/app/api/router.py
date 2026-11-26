@@ -10,6 +10,7 @@ from app.api.v1.judges import router as judges_router
 from app.api.v1.metrics import router as metrics_router
 from app.api.v1.questions import router as questions_router
 from app.api.v1.runs import router as runs_router
+from app.api.v1.signals import router as signals_router
 from app.api.v1.workspaces import router as workspaces_router
 
 api_v1_router = APIRouter()
@@ -22,3 +23,4 @@ api_v1_router.include_router(runs_router)
 api_v1_router.include_router(calibration_router)
 api_v1_router.include_router(judges_router)
 api_v1_router.include_router(metrics_router)
+api_v1_router.include_router(signals_router)

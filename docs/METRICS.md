@@ -49,8 +49,9 @@
    - 点估计：$\Delta = (\bar{T}_{\text{后}} - \bar{T}_{\text{前}}) - (\bar{C}_{\text{后}} - \bar{C}_{\text{前}})$；
    - 95% 置信区间：因前后复测基于同一冻结题库，先按题目计算配对提升量 $d_{q} = y_{q,\text{后}} - y_{q,\text{前}}$，再分别在实验组 $\{d_{q \in T}\}$ 与对照组 $\{d_{q \in C}\}$ 内独立 Bootstrap 重采样求差值分布分位数。
 5. **蓝海机会综合评分与趋势加速度**：
-   - 趋势加速度 $G$：主题近 $W$ 周（默认 $8$ 周）文档计数线性斜率相对前 $W$ 周斜率的变化（总文档数低于 `trend.min_docs` 时不参与高分排序）；
-   - 综合分 $S = w_1 D + w_2 G + w_3(1 - C) + w_4 V_{\text{gap}} + w_5 M$，权重严格读取 `opportunity.weights`，至少具备 `opportunity.min_evidence_types`（默认 $2$）类独立证据方可标为 `credible`。
+   - 趋势加速度 $G$：以连续 $2W$ 周（默认 $16$ 周）的周度公开文档序列为输入，分别对前 $W$ 周（$0 \dots W-1$）与近 $W$ 周（$W \dots 2W-1$）做普通最小二乘（OLS）线性回归得斜率 $k_{\text{prev}}$ 与 $k_{\text{recent}}$，取 $\text{acceleration} = k_{\text{recent}} - k_{\text{prev}}$；总文档数低于 `trend.min_docs`（默认 `5`）时标记 `is_qualified = False`（`insufficient_docs`），其归一得分 `growth_score` 封顶在 `0.45`，不参与高分排序；
+   - 综合分 $S = w_1 D + w_2 G + w_3(1 - C) + w_4 V_{\text{gap}} + w_5 M$，权重严格读取 `opportunity.weights`，至少具备 `opportunity.min_evidence_types`（默认 $2$）类独立证据方可标为 `credible`（否则标为 `hypothesis`）；
+   - 企业能力匹配度 $M$（实现于 `metrics/opportunities.py`）：仅基于工作区 `status IN ('verified', 'client_signed')` 的已核验事实卡计算关键词覆盖率（权重 `0.70`）与命中事实支持度（权重 `0.30`），无已核验事实卡时记 `0.0`。
 
 ---
 
@@ -67,3 +68,17 @@
    - 含品牌词题目（`is_branded=True`）严禁进入 `treatment` 或 `control`；
    - 实验组至少 1 题，且对照组题数满足 `control_count >= ceil(treatment_count * design.control_ratio_min)`（默认 `0.30`）；
    - 对比实验组与对照组意图分布，若存在实验组覆盖而对照组完全缺失的意图，输出非阻断建议告警。
+
+---
+
+## 五、竞品 AI 声量异动监测口径（T-11，实现于 `metrics/signals.py`）
+
+1. **计算对象与隔离规则**：
+   - 仅评估所属工作区内 `role == 'competitor'` 的追踪实体；计算结果作为私有商情信号绑定非空 `workspace_id` 写入 `market_signals`，严禁跨工作区共享。
+2. **前后批次有效样本门槛**：
+   - 对比当前工作区最近两轮 `status == 'completed'` 批次（前轮 `prev`、本轮 `curr`），均仅统计 `AnswerRecord.is_valid == True` 的有效回答与最新 `judge_version` 的 `AnswerMention`；
+   - 两轮有效样本数均须达到 `signals.competitor_spike.min_valid_samples`（默认 `3`），否则跳过以防止极小样本噪音误报。
+3. **突增判定与分级**：
+   - 计算提及率绝对增幅 $\Delta M = M_{\text{curr}} - M_{\text{prev}}$ 与相对增幅 $g = \Delta M / M_{\text{prev}}$（当 $M_{\text{prev}} = 0$ 且 $M_{\text{curr}} > 0$ 时记 $g = 1.0$）；
+   - 当 $\Delta M \ge \text{min\_delta\_mention\_rate}$（默认 `0.15`）且（$M_{\text{prev}} = 0$ 或 $g \ge \text{min\_relative\_growth}$，默认 `0.50`）时触发异动信号；
+   - 若 $\Delta M \ge \text{high\_delta\_mention\_rate}$（默认 `0.30`）标为 `high`（高危飙升），否则标为 `medium`（显著上升）。

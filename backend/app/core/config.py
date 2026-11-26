@@ -127,6 +127,9 @@ class OpportunityConfig(StrictSchema):
 class TrendConfig(StrictSchema):
     window_weeks: int = Field(ge=2, le=52)
     min_docs: int = Field(ge=1)
+    cluster_similarity_threshold: float = Field(gt=0.0, lt=1.0)
+    top_keywords_per_topic: int = Field(ge=2, le=20)
+    max_topics: int = Field(ge=1, le=100)
 
 
 class QuadrantThresholdsConfig(StrictSchema):
@@ -198,6 +201,46 @@ class ConfigPaths(StrictSchema):
     screenshots_dir: str = Field(min_length=1)
 
 
+class OpenAlexSignalConfig(StrictSchema):
+    base_url: str = Field(min_length=1)
+    mailto: str = Field(min_length=1)
+    per_query_limit: int = Field(ge=1, le=50)
+
+
+class RssHubSignalConfig(StrictSchema):
+    base_url: str = Field(min_length=1)
+    per_route_limit: int = Field(ge=1, le=50)
+
+
+class ChangedetectionSignalConfig(StrictSchema):
+    base_url: str = Field(min_length=1)
+    max_watches: int = Field(ge=1, le=200)
+
+
+class SuggestSignalConfig(StrictSchema):
+    endpoint_url: str = Field(min_length=1)
+    max_queries: int = Field(ge=1, le=30)
+    per_query_limit: int = Field(ge=1, le=20)
+
+
+class CompetitorSpikeConfig(StrictSchema):
+    min_valid_samples: int = Field(ge=1, le=100)
+    min_delta_mention_rate: float = Field(gt=0.0, le=1.0)
+    high_delta_mention_rate: float = Field(gt=0.0, le=1.0)
+    min_relative_growth: float = Field(ge=0.0, le=10.0)
+
+
+class SignalsConfig(StrictSchema):
+    http_timeout_s: int = Field(ge=1, le=120)
+    max_items_per_provider: int = Field(ge=1, le=200)
+    fixture_path: str = Field(min_length=1)
+    openalex: OpenAlexSignalConfig
+    rsshub: RssHubSignalConfig
+    changedetection: ChangedetectionSignalConfig
+    suggest: SuggestSignalConfig
+    competitor_spike: CompetitorSpikeConfig
+
+
 class SettingsConfig(StrictSchema):
     app: AppMetaConfig
     sampling: SamplingConfig
@@ -218,6 +261,7 @@ class SettingsConfig(StrictSchema):
     report: ReportConfig
     ui: UiRefConfig
     paths: ConfigPaths
+    signals: SignalsConfig
 
 
 # ==============================================================================
@@ -421,6 +465,8 @@ class SignalSourcesConfig(StrictSchema):
     openalex_queries: list[str] = Field(default_factory=list)
     policy_watch_keywords: list[str] = Field(default_factory=list)
     rsshub_routes: list[str] = Field(default_factory=list)
+    suggest_seed_queries: list[str] = Field(default_factory=list)
+    changedetection_tags: list[str] = Field(default_factory=list)
 
 
 class BenchmarkEnterpriseConfig(StrictSchema):
@@ -462,6 +508,9 @@ class EnvSettings(BaseSettings):
     database_url: str = "sqlite:///./data/geo.db"
     huey_db_path: str = "./data/huey.db"
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
+    rsshub_base_url: str | None = None
+    changedetection_base_url: str | None = None
+    changedetection_api_key: str | None = None
 
     @model_validator(mode="after")
     def ensure_sqlite_db_separation(self) -> "EnvSettings":
