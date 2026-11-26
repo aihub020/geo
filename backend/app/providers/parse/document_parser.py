@@ -1,0 +1,268 @@
+"""企业资料文档解析适配器（支持 python-docx、Docling + RapidOCR、Markdown/TXT）。
+
+严格遵循：
+- 保留 1-indexed 页码与逐字原文摘录，支撑事实卡溯源；
+- PDF 解析优先使用 Docling + RapidOCR（启用表格结构识别与扫描件 OCR）；
+- 当环境未安装重型可选依赖 docling 时抛出明确提示，不静默返回假数据。
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Protocol
+
+from docx import Document as DocxDocument
+from docx.oxml.ns import qn
+from pydantic import BaseModel, Field
+
+
+class ParserDependencyError(RuntimeError):
+    """缺少重型按需解析依赖（如 docling / rapidocr-onnxruntime）时抛出。"""
+
+
+class ParsedTable(BaseModel):
+    """解析提取的结构化表格。"""
+
+    table_index: int
+    page_number: int = 1
+    headers: list[str] = Field(default_factory=list)
+    rows: list[list[str]] = Field(default_factory=list)
+
+
+class ParsedPage(BaseModel):
+    """按页聚合的文档文本与表格片段。"""
+
+    page_number: int
+    paragraphs: list[str] = Field(default_factory=list)
+    tables: list[ParsedTable] = Field(default_factory=list)
+
+
+class ParsedDocument(BaseModel):
+    """文档统一解析结果模型。"""
+
+    filename: str
+    parser_used: str
+    page_count: int
+    pages: list[ParsedPage] = Field(default_factory=list)
+
+
+class DocumentParser(Protocol):
+    """文档解析器协议，便于测试环境注入 MockParser。"""
+
+    def parse(self, file_path: Path) -> ParsedDocument:
+        ...
+
+
+def _paragraph_has_page_break(paragraph: object) -> bool:
+    """检测 Word 段落 XML 中是否包含显式分页符或分节渲染分页符。"""
+    p_elem = getattr(paragraph, "_p", None)
+    if p_elem is None:
+        return False
+    for br in p_elem.iter(qn("w:br")):
+        if br.get(qn("w:type")) == "page":
+            return True
+    for _ in p_elem.iter(qn("w:lastRenderedPageBreak")):
+        return True
+    return False
+
+
+def _ensure_page(pages_map: dict[int, ParsedPage], page_number: int) -> ParsedPage:
+    if page_number not in pages_map:
+        pages_map[page_number] = ParsedPage(page_number=page_number)
+    return pages_map[page_number]
+
+
+def parse_docx_document(file_path: Path) -> ParsedDocument:
+    """使用 python-docx 解析 Word 手册/参数表，支持分页符页码追踪。"""
+    doc = DocxDocument(str(file_path))
+    pages_map: dict[int, ParsedPage] = {1: ParsedPage(page_number=1)}
+    current_page = 1
+    table_seq = 0
+
+    body = doc.element.body
+    para_lookup = {p._p: p for p in doc.paragraphs}
+    table_lookup = {t._tbl: t for t in doc.tables}
+
+    for child in body:
+        if child in para_lookup:
+            para = para_lookup[child]
+            if _paragraph_has_page_break(para) and (
+                pages_map[current_page].paragraphs or pages_map[current_page].tables
+            ):
+                current_page += 1
+                _ensure_page(pages_map, current_page)
+            text = para.text.strip()
+            if text:
+                _ensure_page(pages_map, current_page).paragraphs.append(text)
+        elif child in table_lookup:
+            tbl = table_lookup[child]
+            matrix = [[cell.text.strip() for cell in row.cells] for row in tbl.rows]
+            if not matrix:
+                continue
+            table_seq += 1
+            _ensure_page(pages_map, current_page).tables.append(
+                ParsedTable(
+                    table_index=table_seq,
+                    page_number=current_page,
+                    headers=matrix[0],
+                    rows=matrix[1:],
+                )
+            )
+
+    pages = [pages_map[idx] for idx in sorted(pages_map.keys())]
+    return ParsedDocument(
+        filename=file_path.name,
+        parser_used="python-docx",
+        page_count=len(pages),
+        pages=pages,
+    )
+
+
+def _parse_markdown_tables(text: str, page_number: int, start_table_idx: int) -> tuple[list[str], list[ParsedTable]]:
+    """从纯文本/Markdown 片段中分离普通段落与 Markdown 表格。"""
+    lines = text.splitlines()
+    paragraphs: list[str] = []
+    tables: list[ParsedTable] = []
+    table_idx = start_table_idx
+
+    idx = 0
+    while idx < len(lines):
+        line = lines[idx].strip()
+        if line.startswith("|") and line.endswith("|") and idx + 1 < len(lines):
+            next_line = lines[idx + 1].strip()
+            if re.match(r"^\|[\s:\-\|]+\|$", next_line):
+                headers = [cell.strip() for cell in line.strip("|").split("|")]
+                rows: list[list[str]] = []
+                idx += 2
+                while idx < len(lines):
+                    row_line = lines[idx].strip()
+                    if not (row_line.startswith("|") and row_line.endswith("|")):
+                        break
+                    rows.append([cell.strip() for cell in row_line.strip("|").split("|")])
+                    idx += 1
+                table_idx += 1
+                tables.append(
+                    ParsedTable(
+                        table_index=table_idx,
+                        page_number=page_number,
+                        headers=headers,
+                        rows=rows,
+                    )
+                )
+                continue
+        if line:
+            paragraphs.append(line)
+        idx += 1
+
+    return paragraphs, tables
+
+
+def parse_text_document(file_path: Path) -> ParsedDocument:
+    """解析 TXT / Markdown 文本资料，支持 \\f 分页符与 Markdown 参数表格。"""
+    content = file_path.read_text(encoding="utf-8")
+    raw_pages = content.split("\f") if "\f" in content else [content]
+    pages: list[ParsedPage] = []
+    table_seq = 0
+    for page_no, chunk in enumerate(raw_pages, start=1):
+        paragraphs, tables = _parse_markdown_tables(chunk, page_no, table_seq)
+        table_seq += len(tables)
+        pages.append(ParsedPage(page_number=page_no, paragraphs=paragraphs, tables=tables))
+
+    return ParsedDocument(
+        filename=file_path.name,
+        parser_used="markdown-text",
+        page_count=max(len(pages), 1),
+        pages=pages,
+    )
+
+
+def parse_pdf_with_docling(file_path: Path) -> ParsedDocument:
+    """使用 Docling + RapidOCR 解析 PDF 画册与扫描检测报告（含真实页码与表格）。"""
+    try:
+        from docling.datamodel.base_models import InputFormat  # type: ignore[import-not-found]
+        from docling.datamodel.pipeline_options import (  # type: ignore[import-not-found]
+            PdfPipelineOptions,
+            RapidOcrOptions,
+        )
+        from docling.document_converter import (  # type: ignore[import-not-found]
+            DocumentConverter,
+            PdfFormatOption,
+        )
+    except ImportError as exc:
+        raise ParserDependencyError(
+            "当前环境未安装重型 PDF/OCR 解析依赖（docling / rapidocr-onnxruntime）。"
+            "请执行 `pip install docling rapidocr-onnxruntime` 后再解析 PDF 文件，"
+            "或先上传 .docx / .md / .txt 格式企业规格书。"
+        ) from exc
+
+    pipeline_options = PdfPipelineOptions()
+    pipeline_options.do_ocr = True
+    pipeline_options.do_table_structure = True
+    pipeline_options.ocr_options = RapidOcrOptions()
+
+    converter = DocumentConverter(
+        format_options={
+            InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options),
+        }
+    )
+    conv_res = converter.convert(str(file_path))
+    doc = conv_res.document
+
+    pages_map: dict[int, ParsedPage] = {}
+
+    for text_item in getattr(doc, "texts", []):
+        raw_text = (getattr(text_item, "text", "") or "").strip()
+        if not raw_text:
+            continue
+        prov = getattr(text_item, "prov", None) or []
+        page_no = int(getattr(prov[0], "page_no", 1)) if prov else 1
+        _ensure_page(pages_map, page_no).paragraphs.append(raw_text)
+
+    for t_idx, tbl in enumerate(getattr(doc, "tables", []), start=1):
+        prov = getattr(tbl, "prov", None) or []
+        page_no = int(getattr(prov[0], "page_no", 1)) if prov else 1
+        df = tbl.export_to_dataframe()
+        headers = [str(col).strip() for col in df.columns.tolist()]
+        rows = [[str(cell).strip() for cell in row] for row in df.values.tolist()]
+        _ensure_page(pages_map, page_no).tables.append(
+            ParsedTable(
+                table_index=t_idx,
+                page_number=page_no,
+                headers=headers,
+                rows=rows,
+            )
+        )
+
+    if not pages_map:
+        md_text = doc.export_to_markdown()
+        paragraphs, tables = _parse_markdown_tables(md_text, 1, 0)
+        pages_map[1] = ParsedPage(page_number=1, paragraphs=paragraphs, tables=tables)
+
+    total_pages = max(
+        len(getattr(doc, "pages", {}) or {}),
+        max(pages_map.keys(), default=1),
+    )
+    for page_no in range(1, total_pages + 1):
+        _ensure_page(pages_map, page_no)
+
+    return ParsedDocument(
+        filename=file_path.name,
+        parser_used="docling+rapidocr",
+        page_count=total_pages,
+        pages=[pages_map[idx] for idx in sorted(pages_map.keys())],
+    )
+
+
+class DefaultDocumentParser:
+    """默认文档解析器路由器：按后缀分发到 python-docx / Docling+RapidOCR / Text。"""
+
+    def parse(self, file_path: Path) -> ParsedDocument:
+        suffix = file_path.suffix.lower()
+        if suffix == ".docx":
+            return parse_docx_document(file_path)
+        if suffix == ".pdf":
+            return parse_pdf_with_docling(file_path)
+        if suffix in {".txt", ".md"}:
+            return parse_text_document(file_path)
+        raise ValueError(f"不支持的文档格式: {suffix}")

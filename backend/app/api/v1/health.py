@@ -43,6 +43,7 @@ def get_health() -> ApiResponse[dict[str, Any]]:
             "active_channels_by_kind": channels_by_kind,
             "banned_words_count": len(bundle.banned_words),
             "sqlite_separated": True,
+            "fact_config": bundle.settings.fact.model_dump(),
             "theme_tokens": bundle.theme_tokens.model_dump(),
         }
     )

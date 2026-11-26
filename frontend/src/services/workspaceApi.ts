@@ -1,4 +1,5 @@
-import { API_ENDPOINTS, REQUEST_CONFIG } from "../config/apiConfig";
+import { API_ENDPOINTS } from "../config/apiConfig";
+import { requestApiJson } from "./apiClient";
 
 export type WorkspaceTier = "audit" | "managed" | "exclusive";
 export type EntityRole = "self" | "competitor";
@@ -128,36 +129,8 @@ export interface IndustryPackDetail {
   };
 }
 
-interface ApiEnvelope<T> {
-  code: number;
-  message: string;
-  data: T;
-}
-
-async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const controller = new AbortController();
-  const timer = window.setTimeout(
-    () => controller.abort(),
-    REQUEST_CONFIG.DEFAULT_TIMEOUT_MS
-  );
-
-  try {
-    const response = await fetch(url, {
-      ...init,
-      headers: {
-        "Content-Type": "application/json",
-        ...(init?.headers ?? {}),
-      },
-      signal: controller.signal,
-    });
-    const payload = (await response.json()) as ApiEnvelope<T>;
-    if (!response.ok || payload.code !== 0) {
-      throw new Error(payload.message || `HTTP ${response.status}`);
-    }
-    return payload.data;
-  } finally {
-    window.clearTimeout(timer);
-  }
+function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  return requestApiJson<T>(url, init);
 }
 
 export function fetchIndustryPacks(): Promise<IndustryPackDetail[]> {

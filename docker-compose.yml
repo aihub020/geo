@@ -10,18 +10,19 @@ services:
     environment:
       - APP_ENV=${APP_ENV:-development}
       - CONFIG_DIR=/app/config
-      - DATABASE_URL=${DATABASE_URL:-sqlite:////app/data/geo.db}
-      - HUEY_DB_PATH=${HUEY_DB_PATH:-/app/data/huey.db}
+      - DATABASE_URL=${DOCKER_DATABASE_URL:-sqlite:////app/data/geo.db}
+      - HUEY_DB_PATH=${DOCKER_HUEY_DB_PATH:-/app/data/huey.db}
     volumes:
       - ./config:/app/config:ro
-      - geo_app_data:/app/data
+      - ./data:/app/data
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health')"]
-      interval: 15s
+      interval: 5s
       timeout: 5s
-      retries: 3
+      retries: 10
+      start_period: 10s
     restart: unless-stopped
 
   frontend:
@@ -30,7 +31,8 @@ services:
       dockerfile: Dockerfile
     container_name: geo_frontend
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     ports:
       - "${FRONTEND_PORT:-5173}:80"
     restart: unless-stopped
@@ -57,5 +59,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  geo_app_data:
   changedetection_data:

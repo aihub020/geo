@@ -26,10 +26,12 @@ import {
   QuestionCircleOutlined,
   ReloadOutlined,
 } from "@ant-design/icons";
+import { FactsWorkbench, type FactConfigMeta } from "./components/FactsWorkbench";
 import { OverviewWorkbench } from "./components/OverviewWorkbench";
 import { API_ENDPOINTS, REQUEST_CONFIG } from "./config/apiConfig";
 import { NavKey, WORKBENCH_NAV_ITEMS } from "./config/navigationConfig";
 import { DEFAULT_THEME_TOKENS, ThemeTokens } from "./config/themeConfig";
+import { requestApiJson } from "./services/apiClient";
 import {
   ConflictCheckResult,
   EntityItem,
@@ -64,6 +66,7 @@ interface HealthData {
   active_channels_by_kind: Record<string, number>;
   banned_words_count: number;
   sqlite_separated: boolean;
+  fact_config?: FactConfigMeta;
   theme_tokens: ThemeTokens;
 }
 
@@ -139,21 +142,13 @@ export const App: React.FC = () => {
   const fetchAllInitial = useCallback(async () => {
     setLoading(true);
     setErrorMsg(null);
-    const controller = new AbortController();
-    const timer = window.setTimeout(
-      () => controller.abort(),
-      REQUEST_CONFIG.HEALTH_TIMEOUT_MS
-    );
-
     try {
-      const response = await fetch(API_ENDPOINTS.HEALTH, {
-        signal: controller.signal,
-      });
-      const payload = await response.json();
-      if (!response.ok || payload.code !== 0) {
-        throw new Error(payload.message || `HTTP ${response.status}`);
-      }
-      setHealth(payload.data as HealthData);
+      const healthData = await requestApiJson<HealthData>(
+        API_ENDPOINTS.HEALTH,
+        undefined,
+        REQUEST_CONFIG.HEALTH_TIMEOUT_MS
+      );
+      setHealth(healthData);
 
       const [packs] = await Promise.all([
         fetchIndustryPacks(),
@@ -165,7 +160,6 @@ export const App: React.FC = () => {
       setErrorMsg(`后端连接异常：${message}`);
       setHealth(null);
     } finally {
-      window.clearTimeout(timer);
       setLoading(false);
     }
   }, [refreshWorkspaces]);
@@ -379,6 +373,12 @@ export const App: React.FC = () => {
                   onRefreshWorkspaces={refreshWorkspaces}
                   onRefreshEntities={refreshEntities}
                   onRefreshConflict={refreshConflict}
+                />
+              ) : activeKey === "facts_and_assets" ? (
+                <FactsWorkbench
+                  tokens={tokens}
+                  activeWorkspace={activeWorkspace}
+                  factConfig={health?.fact_config}
                 />
               ) : (
                 <Row gutter={[tokens.spacing.md_px, tokens.spacing.md_px]}>

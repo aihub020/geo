@@ -1,0 +1,23 @@
+# 《客户事实确认单》—— {{ workspace_name }}
+
+- **所属行业包**：{{ industry_pack_name }}（`{{ industry_pack }}`）
+- **生成时间（UTC）**：{{ generated_at }}
+- **纳入确认事实数**：{{ fact_count }} 条（仅包含「已核验」与「客户已签收」事实卡，草稿 / 驳回 / 过期记录已自动剔除）
+
+---
+
+| 序号 | 分类 | 主体 / 牌号 | 属性指标 | 原文数值 | 标准归一值 | 来源文件与页码 | 原文摘录溯源 | 当前状态 | 证书有效期 |
+|---:|---|---|---|---|---|---|---|---|---|
+{% for item in facts -%}
+| {{ loop.index }} | {{ item.category_label }} | {{ item.subject }} | {{ item.attribute }} | {{ item.raw_value }}{% if item.unit %} ({{ item.unit }}){% endif %} | {% if item.normalized_value is not none %}{{ item.normalized_value }} {{ item.normalized_unit or "" }}{% else %}—{% endif %} | {{ item.source_filename }} / 第 {{ item.source_page or "-" }} 页 | {{ (item.source_excerpt or "—") | replace("\n", " ") | replace("|", "\\|") }} | {{ item.status_label }} | {{ item.expires_at or "长期有效 / 无" }} |
+{% endfor %}
+
+---
+
+## 客户确认签收栏
+
+> 上述技术参数、资质认证、工艺及企业概况均已核对原始检测报告与企业画册，确认真实有效，可作为后续 AI 搜索可见度优化与公开档案编译的唯一事实底座。
+
+- 客户确认人（签字）：______________________
+- 客户公章：______________________
+- 确认日期：____ 年 __ 月 __ 日

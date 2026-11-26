@@ -64,6 +64,15 @@ crawl:
 
 fact:
   cert_expiry_warn_days: 30
+  max_upload_size_mb: 50
+  allowed_extensions: [".pdf", ".docx", ".txt", ".md"]
+  allowed_categories:
+    - "product_spec"
+    - "certification"
+    - "company_profile"
+    - "application"
+    - "process"
+    - "case_study"
 
 report:
   font_path: "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
@@ -77,3 +86,5 @@ paths:
   banned_words_file: "config/compliance/banned_words.txt"
   url_normalize_config: "config/url_normalize.yaml"
   ai_bot_ua_config: "config/ai_bot_user_agents.yaml"
+  uploads_dir: "data/uploads"
+  exports_dir: "data/exports"

@@ -9,3 +9,5 @@
 5. **机器代码文件严禁注入自然语言合规文案**：`JSON-LD`、`robots.txt`、`sitemap.xml`、`catalog.json` 等结构化文件过合规闸门时只校验事实溯源与无 `[待确认]` 占位符，严禁追加自然语言 AIGC 声明破坏语法。
 6. **阿里云百炼联网引用必须调用原生 Generation 接口**：百炼 OpenAI 兼容接口（`compatible-mode`）会丢弃 `search_info.search_results` 引用网页列表；需要采集引用 URL 时必须调用原生接口 `/api/v1/services/aigc/text-generation/generation` 并传入 `search_options.enable_source=true`。
 7. **未经用户同意严禁触发任何真实 AI 请求，且报告必须聚焦目标企业「森大硅藻土」相关性**：任何在线大模型请求必须先询问用户获批；输出分析报告时严禁只列纯技术名词问答，必须重点呈现目标企业「森大硅藻土」及竞品厂家的提及率、推荐位次与背后的引用信源。
+8. **生产导入必须同步 `requirements/base.txt` 且 Compose 必须等待 `service_healthy`**：向 `backend/app/` 新增任何非可选（非 `try/except ImportError`）第三方库导入时，必须同步写入 Docker 构建用的 `backend/requirements/base.txt` 并通过自动化导入门禁测试；`docker-compose.yml` 中前端必须依赖 `backend: condition: service_healthy`，严禁在后端启动崩溃时呈现前端“假正常”。
+9. **容器内 `REPO_ROOT` 必须按特征文件动态定位且持久化目录必须直接绑定宿主机 `./data`**：`config.py` 严禁写死 `parents[3]` 定位根目录（容器内会错算为系统 `/`），`docker-compose.yml` 必须通过 `./data:/app/data` 与独立 `DOCKER_DATABASE_URL` 防止宿主机 `.env` 相对路径把库文件写入容器临时层导致重建丢数据。

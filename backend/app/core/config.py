@@ -14,7 +14,19 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
+def _detect_repo_root() -> Path:
+    """动态定位项目根目录（兼容宿主机 backend/app 与 Docker 容器 /app/app 两种目录层级）。"""
+    here = Path(__file__).resolve()
+    for parent in here.parents:
+        if (parent / "config" / "settings.yaml").exists():
+            return parent
+    for parent in here.parents:
+        if (parent / "alembic.ini").exists():
+            return parent
+    return here.parents[3]
+
+
+REPO_ROOT = _detect_repo_root()
 
 
 def resolve_project_path(raw_path: str | Path, base_root: Path = REPO_ROOT) -> Path:
@@ -140,6 +152,9 @@ class CrawlConfig(StrictSchema):
 
 class FactConfig(StrictSchema):
     cert_expiry_warn_days: int = Field(ge=1, le=365)
+    max_upload_size_mb: int = Field(ge=1, le=500)
+    allowed_extensions: list[str] = Field(min_length=1)
+    allowed_categories: list[str] = Field(min_length=1)
 
 
 class ReportConfig(StrictSchema):
@@ -156,6 +171,8 @@ class ConfigPaths(StrictSchema):
     banned_words_file: str = Field(min_length=1)
     url_normalize_config: str = Field(min_length=1)
     ai_bot_ua_config: str = Field(min_length=1)
+    uploads_dir: str = Field(min_length=1)
+    exports_dir: str = Field(min_length=1)
 
 
 class SettingsConfig(StrictSchema):

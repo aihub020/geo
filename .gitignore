@@ -20,6 +20,7 @@ data/*.db
 data/*.db-wal
 data/*.db-shm
 data/uploads/
+data/exports/
 data/sample_docs/
 dist/
 

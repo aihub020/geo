@@ -1,6 +1,10 @@
 """T-00 核心测试：零硬编码配置强校验、红线拦截与 /api/v1/health 接口契约校验。"""
 
 from copy import deepcopy
+import ast
+import re
+import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -90,3 +94,77 @@ def test_health_endpoint_contract() -> None:
     assert data["active_channels_count"] >= 1
     assert data["banned_words_count"] >= 10
     assert "colors" in data["theme_tokens"]
+
+
+def _collect_required_third_party_modules(app_dir: Path) -> set[str]:
+    """扫描 backend/app 下所有非 try/except ImportError 包裹的第三方顶层导入。"""
+    stdlib = sys.stdlib_module_names
+    required: set[str] = set()
+
+    def _visit(node: ast.AST, in_optional_try: bool) -> None:
+        if isinstance(node, ast.Try):
+            handles_import_err = any(
+                isinstance(h.type, ast.Name) and h.type.id in {"ImportError", "ModuleNotFoundError"}
+                or (
+                    isinstance(h.type, ast.Tuple)
+                    and any(
+                        isinstance(elt, ast.Name) and elt.id in {"ImportError", "ModuleNotFoundError"}
+                        for elt in h.type.elts
+                    )
+                )
+                for h in node.handlers
+            )
+            for child in node.body:
+                _visit(child, in_optional_try or handles_import_err)
+            for handler in node.handlers:
+                _visit(handler, in_optional_try)
+            for child in node.orelse + node.finalbody:
+                _visit(child, in_optional_try)
+            return
+
+        if not in_optional_try:
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    top = alias.name.split(".")[0]
+                    if top not in stdlib and top != "app":
+                        required.add(top)
+            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                top = node.module.split(".")[0]
+                if top not in stdlib and top != "app":
+                    required.add(top)
+
+        for child in ast.iter_child_nodes(node):
+            _visit(child, in_optional_try)
+
+    for py_file in app_dir.rglob("*.py"):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"))
+        _visit(tree, in_optional_try=False)
+    return required
+
+
+def test_production_imports_declared_in_base_requirements() -> None:
+    """防复发门禁：确保 backend/app 全部强制第三方导入均已声明在 requirements/base.txt 中（PITFALLS #8）。"""
+    repo_root = Path(__file__).resolve().parents[2]
+    req_file = repo_root / "backend" / "requirements" / "base.txt"
+    app_dir = repo_root / "backend" / "app"
+
+    declared_packages: set[str] = set()
+    for line in req_file.read_text(encoding="utf-8").splitlines():
+        stripped = line.split("#", 1)[0].strip()
+        if not stripped:
+            continue
+        pkg_name = re.split(r"[<>=!~;\[\s]", stripped, maxsplit=1)[0].lower().replace("-", "_")
+        declared_packages.add(pkg_name)
+
+    import_to_pkg = {
+        "yaml": "pyyaml",
+        "docx": "python_docx",
+        "multipart": "python_multipart",
+    }
+    required_modules = _collect_required_third_party_modules(app_dir)
+    missing = [
+        mod
+        for mod in sorted(required_modules)
+        if import_to_pkg.get(mod, mod.lower().replace("-", "_")) not in declared_packages
+    ]
+    assert not missing, f"以下生产代码导入未写入 backend/requirements/base.txt，将导致 Docker 容器启动崩溃: {missing}"

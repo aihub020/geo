@@ -17,6 +17,20 @@ export const API_ENDPOINTS = {
     `${API_PREFIX}/workspaces/${workspaceId}/entities/${entityId}`,
   workspaceBootstrapBenchmark: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/entities/bootstrap-benchmark`,
+  workspaceDocuments: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/documents`,
+  workspaceDocumentUpload: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/documents/upload`,
+  documentParse: (documentId: string) =>
+    `${API_PREFIX}/documents/${documentId}/parse`,
+  workspaceFacts: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/facts`,
+  workspaceFactDetail: (workspaceId: string, factId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/facts/${factId}`,
+  workspaceFactExpiryAlerts: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/facts/expiry-alerts`,
+  workspaceFactExportSignoff: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/facts/export-signoff`,
 } as const;
 
 export const REQUEST_CONFIG = {
