@@ -1,0 +1,89 @@
+"""引用 URL 规范化、公众号指纹兜底与信源实体/平台/台账归因引擎。"""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+from app.core.config import IndustryPackConfig
+from app.providers.ai.probe_client import extract_domain
+from app.services.run_service import normalize_citation_url
+
+
+def compute_wechat_fingerprint(title: str, publish_date: str) -> str:
+    """计算微信公众号文章稳定指纹：sha256(normalize(title) + '|' + publish_date)。"""
+    norm_title = re.sub(r"[\s\W_]+", "", (title or "").strip().lower())
+    clean_date = (publish_date or "").strip()
+    raw = f"{norm_title}|{clean_date}".encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def _domain_matches(domain: str, target_domain: str) -> bool:
+    d = (domain or "").strip().lower()
+    t = (target_domain or "").strip().lower()
+    if not d or not t:
+        return False
+    return d == t or d.endswith(f".{t}")
+
+
+def classify_platform_type(
+    domain: str,
+    pack: IndustryPackConfig,
+    entity_domains: set[str] | None = None,
+) -> str:
+    """依据实体官网域名与行业包高权重平台清单归类信源类型。"""
+    clean_domain = (domain or "").strip().lower()
+    if entity_domains and any(_domain_matches(clean_domain, ed) for ed in entity_domains):
+        return "official"
+
+    for entry in pack.platforms.b2b:
+        if _domain_matches(clean_domain, entry.domain):
+            return "b2b"
+    for entry in pack.platforms.media_and_associations:
+        if _domain_matches(clean_domain, entry.domain):
+            return "media_and_associations"
+    for entry in pack.platforms.wiki_and_registry:
+        if _domain_matches(clean_domain, entry.domain):
+            return "wiki_and_registry"
+    return "other"
+
+
+def match_citation_attribution(
+    raw_url: str,
+    entities: Sequence[Mapping[str, Any]],
+    action_logs: Sequence[Mapping[str, Any]],
+    pack: IndustryPackConfig,
+    url_rules: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """对单条引用 URL 执行规范化、平台分类、追踪实体匹配与发布台账命中匹配。"""
+    norm_url = normalize_citation_url(raw_url, url_rules)
+    domain = extract_domain(norm_url or raw_url)
+
+    all_entity_domains: set[str] = set()
+    matched_entity_id: str | None = None
+    for ent in entities:
+        ent_domains = [str(d).strip().lower() for d in (ent.get("domains") or []) if str(d).strip()]
+        all_entity_domains.update(ent_domains)
+        if matched_entity_id is None and any(_domain_matches(domain, ed) for ed in ent_domains):
+            matched_entity_id = str(ent.get("id"))
+
+    matched_action_log_id: str | None = None
+    for log in action_logs:
+        pub_raw = str(log.get("published_url") or "").strip()
+        if not pub_raw:
+            continue
+        pub_norm = normalize_citation_url(pub_raw, url_rules)
+        if pub_norm and norm_url and pub_norm == norm_url:
+            matched_action_log_id = str(log.get("id"))
+            break
+
+    platform_type = classify_platform_type(domain, pack, all_entity_domains)
+    return {
+        "normalized_url": norm_url,
+        "domain": domain,
+        "platform_type": platform_type,
+        "matched_entity_id": matched_entity_id,
+        "matched_action_log_id": matched_action_log_id,
+    }

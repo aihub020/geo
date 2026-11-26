@@ -74,6 +74,8 @@ class SamplingConfig(StrictSchema):
     alpha: float = Field(gt=0.0, lt=0.5)
     power: float = Field(gt=0.0, lt=1.0)
     bootstrap_iters: int = Field(ge=100, le=50000)
+    min_answer_chars: int = Field(ge=1, le=500)
+    refusal_keywords: list[str] = Field(min_length=1)
 
 
 class VisibilityConfig(StrictSchema):
@@ -131,10 +133,29 @@ class QuadrantThresholdsConfig(StrictSchema):
     visibility_mid: float = Field(gt=0.0, lt=1.0)
     demand_mid: float = Field(gt=0.0, lt=1.0)
     hhi_mid: float = Field(gt=0.0, lt=1.0)
+    avg_brands_blue_ocean_max: float = Field(gt=0.0, le=20.0)
 
 
 class QuadrantConfig(StrictSchema):
     thresholds: QuadrantThresholdsConfig
+
+
+class SourceDemandScoresConfig(StrictSchema):
+    inquiry: float = Field(ge=0.0, le=1.0)
+    sales_form: float = Field(ge=0.0, le=1.0)
+    tender: float = Field(ge=0.0, le=1.0)
+    ai_followup: float = Field(ge=0.0, le=1.0)
+    qa: float = Field(ge=0.0, le=1.0)
+    suggest: float = Field(ge=0.0, le=1.0)
+    competitor: float = Field(ge=0.0, le=1.0)
+    llm_expand: float = Field(ge=0.0, le=1.0)
+
+
+class QuestionMiningConfig(StrictSchema):
+    cluster_similarity_threshold: float = Field(gt=0.0, le=1.0)
+    max_template_expand_default: int = Field(ge=1, le=500)
+    min_question_chars: int = Field(ge=2, le=50)
+    source_demand_scores: SourceDemandScoresConfig
 
 
 class RetestConfig(StrictSchema):
@@ -174,6 +195,7 @@ class ConfigPaths(StrictSchema):
     audit_rules_config: str = Field(min_length=1)
     uploads_dir: str = Field(min_length=1)
     exports_dir: str = Field(min_length=1)
+    screenshots_dir: str = Field(min_length=1)
 
 
 class SettingsConfig(StrictSchema):
@@ -188,6 +210,7 @@ class SettingsConfig(StrictSchema):
     opportunity: OpportunityConfig
     trend: TrendConfig
     quadrant: QuadrantConfig
+    question_mining: QuestionMiningConfig
     retest: RetestConfig
     directory: DirectoryConfig
     crawl: CrawlConfig

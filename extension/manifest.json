@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "GEO 工作台 · C 端校准采集助手",
+  "version": "0.1.0",
+  "description": "白帽合规辅助插件：仅在用户主动点击时读取当前激活标签页可见 AI 回答、引用链接与推荐追问并截屏上报至本地 GEO 工作台。",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "GEO C 端校准抓取"
+  }
+}

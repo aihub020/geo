@@ -367,6 +367,7 @@ sampling:
   alpha: 0.05
   power: 0.80
   bootstrap_iters: 2000
+  min_answer_chars: 20
 visibility:
   position_decay: 0.90
 design:
@@ -388,7 +389,11 @@ trend:
   window_weeks: 8
   min_docs: 5
 quadrant:
-  thresholds: { visibility_mid: 0.30, demand_mid: 0.50, hhi_mid: 0.25 }
+  thresholds: { visibility_mid: 0.30, demand_mid: 0.50, hhi_mid: 0.25, avg_brands_blue_ocean_max: 1.5 }
+question_mining:
+  cluster_similarity_threshold: 0.62
+  max_template_expand_default: 30
+  min_question_chars: 5
 retest:
   interval_days: 14
 directory:

@@ -6,10 +6,10 @@
 
 ## 一、有效样本过滤条件（集合 $V$）
 
-一条采集记录（`answer_records`）计入统计分母 $V$，必须同时满足以下 6 个条件：
+一条采集记录（`answer_records`）计入统计分母 $V$，必须同时满足以下 6+1 个条件（`OQ-01` 方案 A，实现于 `metrics/sampling.py`）：
 1. 请求成功且响应结构完整；
-2. 回答正文 `answer_text` 非空且未被异常截断；
-3. 非拒答、非安全合规拦截话术；
+2. 回答正文 `answer_text` 非空、未被异常截断且长度不少于 `sampling.min_answer_chars`（默认 `20` 字符）；
+3. 非拒答、非安全合规拦截话术（命中 `sampling.refusal_keywords` 任一关键词即过滤）；
 4. 当通道配置要求联网搜索时，`search_triggered == True`；
 5. 关联问题属于当前考核的冻结题库版本（`question_sets.is_frozen == True`）；
 6. 通道指纹与批次一致，且所属批次状态不为 `suspected_outage` 或 `judge_bug_blocked`。
@@ -51,3 +51,19 @@
 5. **蓝海机会综合评分与趋势加速度**：
    - 趋势加速度 $G$：主题近 $W$ 周（默认 $8$ 周）文档计数线性斜率相对前 $W$ 周斜率的变化（总文档数低于 `trend.min_docs` 时不参与高分排序）；
    - 综合分 $S = w_1 D + w_2 G + w_3(1 - C) + w_4 V_{\text{gap}} + w_5 M$，权重严格读取 `opportunity.weights`，至少具备 `opportunity.min_evidence_types`（默认 $2$）类独立证据方可标为 `credible`。
+
+---
+
+## 四、商机四象限分级与考核题库设计校验（T-06，实现于 `metrics/quadrant.py`）
+
+1. **商机四象限判定（`classify_question_quadrant`，落实 `OQ-02` 方案 A）**：
+   - 全部阈值统一读取 `config/settings.yaml` 中 `quadrant.thresholds`（`demand_mid=0.50`、`visibility_mid=0.30`、`hhi_mid=0.25`、`avg_brands_blue_ocean_max=1.5`）；
+   - **放弃区 (`drop`)**：`demand_score < demand_mid`；
+   - **蓝海区 (`blue_ocean`)**：高需求（`demand_score >= demand_mid`），且同时满足 `avg_brands_mentioned < avg_brands_blue_ocean_max`、`hhi < hhi_mid` 与 `competitor_visibility < visibility_mid`；
+   - **红海区 (`red_ocean`)**：高需求，且呈现多强混战（`avg_brands_mentioned >= avg_brands_blue_ocean_max` 且 `hhi < hhi_mid`，即使 HHI 偏低也防止误判为蓝海）或我方/竞品已充分竞争；
+   - **同行偷家区 (`competitor_steal`)**：高需求、非多强分散混战，且我方低可见度（`self_visibility < visibility_mid`）但少数头部竞品高频占坑（`competitor_visibility >= visibility_mid`）。
+2. **考核题库设计校验（`validate_question_set_design`）**：
+   - 组别仅允许 `treatment` / `control` / `explore`；禁止重复题目 ID；
+   - 含品牌词题目（`is_branded=True`）严禁进入 `treatment` 或 `control`；
+   - 实验组至少 1 题，且对照组题数满足 `control_count >= ceil(treatment_count * design.control_ratio_min)`（默认 `0.30`）；
+   - 对比实验组与对照组意图分布，若存在实验组覆盖而对照组完全缺失的意图，输出非阻断建议告警。

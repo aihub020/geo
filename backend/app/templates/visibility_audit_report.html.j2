@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>{{ workspace.name }} · AI 可见度体检报告（{{ tier_label }}）</title>
+  <style>
+    @page { size: A4; margin: 16mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #1d2129;
+      background: #f4f6f9;
+      margin: 0;
+      padding: 24px;
+      line-height: 1.6;
+      font-size: 13px;
+    }
+    .page {
+      max-width: 920px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 28px 34px;
+      border-radius: 10px;
+      border: 1px solid #e5e6eb;
+    }
+    .header {
+      border-bottom: 2px solid #165dff;
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+    .title { font-size: 22px; font-weight: 700; color: #0f172a; margin: 0; }
+    .sub { color: #4e5969; margin-top: 4px; font-size: 12px; }
+    .badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: #e8f3ff;
+      color: #165dff;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .notice {
+      background: #fff7e8;
+      border: 1px solid #ffd591;
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin-bottom: 18px;
+      font-size: 12px;
+      color: #8c4a00;
+    }
+    h2 {
+      font-size: 15px;
+      color: #0f172a;
+      border-left: 4px solid #165dff;
+      padding-left: 10px;
+      margin: 22px 0 10px 0;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .kpi-card {
+      background: #f7f8fa;
+      border: 1px solid #e5e6eb;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .kpi-label { font-size: 12px; color: #4e5969; }
+    .kpi-val { font-size: 20px; font-weight: 700; color: #165dff; margin: 2px 0; }
+    .kpi-ci { font-size: 11px; color: #86909c; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 12px;
+    }
+    th, td {
+      border: 1px solid #e5e6eb;
+      padding: 7px 9px;
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #f2f3f5; font-weight: 600; color: #1d2129; }
+    .tag-self { color: #165dff; font-weight: 700; }
+    .tag-danger { color: #f53f3f; font-weight: 600; }
+    .tag-warn { color: #ff7d00; font-weight: 600; }
+    .footer {
+      margin-top: 26px;
+      padding-top: 12px;
+      border-top: 1px dashed #c9cdd4;
+      color: #86909c;
+      font-size: 11px;
+    }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .page { border: none; padding: 0; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="header">
+      <div>
+        <h1 class="title">{{ workspace.name }} · AI 搜索可见度与排雷体检报告</h1>
+        <div class="sub">
+          行业包：{{ industry_name }} ｜ 采集通道：{{ overview.run.channel_name if overview.run else "暂无已完成实测" }} ｜ 生成时间：{{ generated_at }}
+        </div>
+      </div>
+      <span class="badge">{{ tier_label }}</span>
+    </div>
+
+    <div class="notice">
+      <strong>口径声明：</strong>本报告统计严格采用「问题级 Bootstrap 95% 区间 + Wilson 95% 辅区间 + 曝光率 E ≥ 提及率 M ≥ 推荐率 R」防倒挂口径。若当前处于试运行演示期，请以负责人核验签收后的正式基线批次作为业务考核依据。
+    </div>
+
+    <h2>一、核心 AI 可见度指标总览（有效样本：{{ overview.self_metrics.sample_count }} 条 / 考核题目：{{ overview.self_metrics.question_count }} 题）</h2>
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">曝光率 E（提及或引用）</div>
+        <div class="kpi-val">{{ (overview.self_metrics.exposure_rate * 100) | round(1) }}%</div>
+        <div class="kpi-ci">95% CI: [{{ (overview.self_metrics.ci_bootstrap.exposure_rate[0] * 100) | round(1) }}%, {{ (overview.self_metrics.ci_bootstrap.exposure_rate[1] * 100) | round(1) }}%]</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">提及率 M（正文点名）</div>
+        <div class="kpi-val">{{ (overview.self_metrics.mention_rate * 100) | round(1) }}%</div>
+        <div class="kpi-ci">95% CI: [{{ (overview.self_metrics.ci_bootstrap.mention_rate[0] * 100) | round(1) }}%, {{ (overview.self_metrics.ci_bootstrap.mention_rate[1] * 100) | round(1) }}%]</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">推荐率 R（正向推荐）</div>
+        <div class="kpi-val">{{ (overview.self_metrics.recommendation_rate * 100) | round(1) }}%</div>
+        <div class="kpi-ci">95% CI: [{{ (overview.self_metrics.ci_bootstrap.recommendation_rate[0] * 100) | round(1) }}%, {{ (overview.self_metrics.ci_bootstrap.recommendation_rate[1] * 100) | round(1) }}%]</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">位置加权可见度</div>
+        <div class="kpi-val">{{ (overview.self_metrics.weighted_visibility * 100) | round(1) }}%</div>
+        <div class="kpi-ci">首位率 {{ (overview.self_metrics.top1_rate * 100) | round(1) }}% ｜ 声量份额 {{ (overview.self_metrics.share_of_voice * 100) | round(1) }}%</div>
+      </div>
+    </div>
+
+    <table>
+      <tr>
+        <th>引用份额</th>
+        <th>事实准确率</th>
+        <th>负面提及率</th>
+        <th>API–C端一致性系数</th>
+      </tr>
+      <tr>
+        <td>{{ (overview.self_metrics.citation_share * 100) | round(1) }}%</td>
+        <td>{% if overview.self_metrics.fact_accuracy is not none %}{{ (overview.self_metrics.fact_accuracy * 100) | round(1) }}%{% else %}暂无已核验声明比对{% endif %}</td>
+        <td>{{ (overview.self_metrics.negative_rate * 100) | round(1) }}%</td>
+        <td>{% if overview.api_app_consistency.consistency_rate is not none %}{{ (overview.api_app_consistency.consistency_rate * 100) | round(1) }}%（比对 {{ overview.api_app_consistency.compared_questions }} 题）{% else %}暂未录入 C 端校准{% endif %}</td>
+      </tr>
+    </table>
+
+    <h2>二、我方与同业竞品 AI 声量横向对比</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>企业实体</th>
+          <th>角色</th>
+          <th>曝光率 E</th>
+          <th>提及率 M</th>
+          <th>推荐率 R</th>
+          <th>位置加权可见度</th>
+          <th>首位率</th>
+          <th>负面风险数</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in overview.entity_comparison %}
+        <tr>
+          <td class="{% if row.role == 'self' %}tag-self{% endif %}">{{ row.entity_name }}</td>
+          <td>{{ "我方目标" if row.role == "self" else "同业竞品" }}</td>
+          <td>{{ (row.exposure_rate * 100) | round(1) }}%</td>
+          <td>{{ (row.mention_rate * 100) | round(1) }}%</td>
+          <td>{{ (row.recommendation_rate * 100) | round(1) }}%</td>
+          <td>{{ (row.weighted_visibility * 100) | round(1) }}%</td>
+          <td>{{ (row.top1_rate * 100) | round(1) }}%</td>
+          <td>{{ row.negative_count }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h2>三、商机四象限问题分布与 AI 高频引用信源作战图</h2>
+    <table>
+      <tr>
+        <th>蓝海区（优先抢占）</th>
+        <th>同行偷家区（重点反攻）</th>
+        <th>红海区（长尾切入）</th>
+        <th>放弃区（节省成本）</th>
+      </tr>
+      <tr>
+        <td>{{ overview.quadrant_summary.blue_ocean | default(0) }} 题</td>
+        <td>{{ overview.quadrant_summary.competitor_steal | default(0) }} 题</td>
+        <td>{{ overview.quadrant_summary.red_ocean | default(0) }} 题</td>
+        <td>{{ overview.quadrant_summary.drop | default(0) }} 题</td>
+      </tr>
+    </table>
+
+    <table>
+      <thead>
+        <tr>
+          <th>AI 高频引用域名</th>
+          <th>信源分类</th>
+          <th>引用次数</th>
+          <th>占比</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for dom in overview.source_battlemap.top_domains[:top_domains_limit] %}
+        <tr>
+          <td>{{ dom.domain }}{% if dom.is_self_owned %}（我方信源）{% endif %}</td>
+          <td>{{ dom.platform_type }}</td>
+          <td>{{ dom.count }}</td>
+          <td>{{ (dom.share * 100) | round(1) }}%</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4">当前批次暂未捕获外部网页引用</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <h2>四、AI 幻觉冲突与负面排雷清单（共检出 {{ hallucinations | length }} 条风险）</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>涉及实体</th>
+          <th>问题</th>
+          <th>风险详情（AI 错说 vs 事实卡）</th>
+          <th>疑似误导信源 URL</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for h in hallucinations[:hallucination_limit] %}
+        <tr>
+          <td>
+            <strong>{{ h.entity_name }}</strong><br />
+            {% if h.has_hallucination %}<span class="tag-danger">参数幻觉</span>{% endif %}
+            {% if h.has_negative_risk %}<span class="tag-warn">负面风险</span>{% endif %}
+          </td>
+          <td>{{ h.question_text }}</td>
+          <td>
+            {% for ck in h.conflicts %}
+              <div>{{ ck.attribute }}：AI「{{ ck.actual }}」≠ 事实卡「{{ ck.expected }}」</div>
+            {% else %}
+              <div>命中负面评价风险词</div>
+            {% endfor %}
+          </td>
+          <td>
+            {% for s in h.suspected_misleading_sources %}
+              <div>{{ s.raw_url }}</div>
+            {% else %}
+              <div>无外部引用 URL</div>
+            {% endfor %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="4">未发现参数事实幻觉或负面风险</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <div class="footer">
+      本报告由「工业 B2B · GEO 与蓝海获客智能工作台」自动生成（依据《人工智能生成合成内容标识办法》附加显式生成标识）。所有引用链接与回答存证均可追溯至原始采集批次。
+    </div>
+  </div>
+</body>
+</html>

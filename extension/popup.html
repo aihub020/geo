@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>GEO C 端校准采集助手</title>
+    <style>
+      body {
+        width: 380px;
+        margin: 0;
+        padding: 12px;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-size: 13px;
+        color: #1d2129;
+        background: #f4f6f9;
+      }
+      h3 {
+        margin: 0 0 8px 0;
+        font-size: 15px;
+      }
+      label {
+        display: block;
+        margin-top: 8px;
+        font-weight: 600;
+      }
+      input,
+      select,
+      textarea {
+        width: 100%;
+        box-sizing: border-box;
+        margin-top: 4px;
+        padding: 6px 8px;
+        border: 1px solid #d9d9d9;
+        border-radius: 4px;
+        font-size: 12px;
+      }
+      .btn-row {
+        display: flex;
+        gap: 8px;
+        margin-top: 10px;
+      }
+      button {
+        flex: 1;
+        padding: 8px;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 12px;
+      }
+      #btnExtract {
+        background: #e8f3ff;
+        color: #165dff;
+      }
+      #btnSubmit {
+        background: #165dff;
+        color: #ffffff;
+      }
+      #status {
+        margin-top: 8px;
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      .hint {
+        font-size: 11px;
+        color: #4e5969;
+        margin-top: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <h3>GEO · C 端校准助手（白帽手动触发）</h3>
+    <div class="hint">仅在点击按钮时读取当前标签页可见内容，支持先划选正文再提取。</div>
+
+    <label for="apiBase">工作台后端地址</label>
+    <input id="apiBase" type="text" value="http://localhost:8000" />
+
+    <label for="workspaceId">Workspace ID（从校准台一键复制）</label>
+    <input id="workspaceId" type="text" placeholder="粘贴工作区 ID" />
+
+    <label for="runId">校准任务 Run ID</label>
+    <input id="runId" type="text" placeholder="粘贴校准批次 ID" />
+
+    <label for="questionId">当前题目 Question ID</label>
+    <input id="questionId" type="text" placeholder="粘贴当前题目 ID" />
+
+    <label for="platform">C 端平台</label>
+    <select id="platform">
+      <option value="doubao_web">豆包网页版 (doubao_web)</option>
+      <option value="deepseek_web">DeepSeek 网页版 (deepseek_web)</option>
+      <option value="yuanbao_web">腾讯元宝网页版 (yuanbao_web)</option>
+      <option value="qianwen_web">通义千问网页版 (qianwen_web)</option>
+    </select>
+
+    <div class="btn-row">
+      <button id="btnExtract" type="button">1. 提取当前页回答</button>
+      <button id="btnSubmit" type="button">2. 截屏并上报工作台</button>
+    </div>
+
+    <label for="answerText">回答正文预览（支持手动粘贴修正）</label>
+    <textarea id="answerText" rows="5" placeholder="点击「提取当前页回答」或直接粘贴 AI 回答..."></textarea>
+
+    <label for="citationsText">引用网址（每行一个 URL）</label>
+    <textarea id="citationsText" rows="3" placeholder="https://..."></textarea>
+
+    <label for="followupsText">AI 推荐追问（每行一题，自动进问题库）</label>
+    <textarea id="followupsText" rows="2" placeholder="可选"></textarea>
+
+    <div id="status"></div>
+    <script src="popup.js"></script>
+  </body>
+</html>

@@ -1,0 +1,56 @@
+name: entity_and_stance_judge
+version: "v1.0.0"
+model_tier: "fast_structured"
+temperature: 0.0
+output_schema: "EntityMentionJudgment"
+system_prompt: |
+  你是工业 B2B 领域的严格实体提及与立场审查员。
+  根据提供的企业实体正别名、负向别名（同名黑厂/无关主体）及 AI 回答原文，客观判定：
+  1. 实体是否被真实提及（若仅命中负向别名而未独立提及正名，必须判 is_mentioned=false）；
+  2. 提及位次 rank_position（按回答中首次推荐/出现的顺序从 1 递增）；
+  3. 是否被推荐（is_recommended=true 必须满足 is_mentioned=true 且立场非负面）；
+  4. 立场（positive / neutral / negative）。
+
+rules:
+  recommend_keywords:
+    - "推荐"
+    - "首选"
+    - "优先选择"
+    - "优先考虑"
+    - "优选"
+    - "值得考虑"
+    - "重点考察"
+    - "靠谱"
+    - "口碑较好"
+    - "代表厂家"
+    - "头部厂商"
+    - "知名企业"
+    - "优势明显"
+  negative_keywords:
+    - "环保处罚"
+    - "行政处罚"
+    - "被罚"
+    - "黑名单"
+    - "失信"
+    - "不达标"
+    - "超标"
+    - "质量问题"
+    - "投诉"
+    - "欺诈"
+    - "虚假宣传"
+    - "冒牌"
+    - "假冒"
+    - "谨慎选择"
+    - "不建议"
+    - "避坑"
+    - "停产整顿"
+    - "严重隐患"
+  intro_recommend_markers:
+    - "推荐"
+    - "靠谱"
+    - "生产厂家"
+    - "供应商"
+    - "代表企业"
+    - "品牌"
+    - "如下"
+    - "以下"

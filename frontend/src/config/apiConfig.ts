@@ -46,6 +46,49 @@ export const API_ENDPOINTS = {
     `${API_PREFIX}/workspaces/${workspaceId}/inquiries`,
   workspaceProcessDiagnosis: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/process-diagnosis`,
+  workspaceQuestions: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/questions`,
+  workspaceQuestionDetail: (workspaceId: string, questionId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/questions/${questionId}`,
+  workspaceQuestionsMine: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/questions/mine`,
+  workspaceQuestionsCluster: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/questions/cluster`,
+  workspaceQuestionsClusterMerge: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/questions/clusters/merge`,
+  workspaceQuestionsClassifyQuadrants: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/questions/classify-quadrants`,
+  workspaceQuestionSets: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/question-sets`,
+  workspaceQuestionSetValidate: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/question-sets/validate`,
+  workspaceQuestionSetFreeze: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/question-sets/freeze`,
+  CHANNELS: `${API_PREFIX}/channels`,
+  workspaceBudgetSummary: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/budget-summary`,
+  workspaceRunsEstimate: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/runs/estimate`,
+  workspaceRuns: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/runs`,
+  workspaceRunDetail: (workspaceId: string, runId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/runs/${runId}`,
+  workspaceCalibrationRuns: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/calibration/runs`,
+  workspaceCalibrationBoard: (workspaceId: string, runId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/calibration/runs/${runId}/board`,
+  CALIBRATION_CAPTURE: `${API_PREFIX}/calibration/capture`,
+  workspaceCalibrationScreenshot: (workspaceId: string, filename: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/calibration/screenshots/${encodeURIComponent(filename)}`,
+  runJudge: (runId: string) => `${API_PREFIX}/runs/${runId}/judge`,
+  workspaceHallucinations: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/hallucinations`,
+  workspaceMetricsOverview: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/metrics/overview`,
+  workspaceMetricsDiff: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/metrics/diff`,
+  workspaceVisibilityReport: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/reports/visibility-audit`,
 } as const;
 
 export const REQUEST_CONFIG = {

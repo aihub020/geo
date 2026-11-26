@@ -29,6 +29,9 @@ import {
 import { AuditWorkbench } from "./components/AuditWorkbench";
 import { FactsWorkbench, type FactConfigMeta } from "./components/FactsWorkbench";
 import { OverviewWorkbench } from "./components/OverviewWorkbench";
+import { QuestionBankWorkbench } from "./components/QuestionBankWorkbench";
+import { ReportWorkbench } from "./components/ReportWorkbench";
+import type { QuestionConfigMeta } from "./services/questionApi";
 import { API_ENDPOINTS, REQUEST_CONFIG } from "./config/apiConfig";
 import { NavKey, WORKBENCH_NAV_ITEMS } from "./config/navigationConfig";
 import { DEFAULT_THEME_TOKENS, ThemeTokens } from "./config/themeConfig";
@@ -68,6 +71,7 @@ interface HealthData {
   banned_words_count: number;
   sqlite_separated: boolean;
   fact_config?: FactConfigMeta;
+  question_config?: QuestionConfigMeta;
   theme_tokens: ThemeTokens;
 }
 
@@ -375,6 +379,13 @@ export const App: React.FC = () => {
                   onRefreshEntities={refreshEntities}
                   onRefreshConflict={refreshConflict}
                 />
+              ) : activeKey === "question_bank" ? (
+                <QuestionBankWorkbench
+                  tokens={tokens}
+                  activeWorkspace={activeWorkspace}
+                  industryPacks={industryPacks}
+                  questionConfig={health?.question_config}
+                />
               ) : activeKey === "audit_and_run" ? (
                 <AuditWorkbench
                   tokens={tokens}
@@ -386,6 +397,11 @@ export const App: React.FC = () => {
                   tokens={tokens}
                   activeWorkspace={activeWorkspace}
                   factConfig={health?.fact_config}
+                />
+              ) : activeKey === "retest_and_report" ? (
+                <ReportWorkbench
+                  tokens={tokens}
+                  activeWorkspace={activeWorkspace}
                 />
               ) : (
                 <Row gutter={[tokens.spacing.md_px, tokens.spacing.md_px]}>

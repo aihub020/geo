@@ -1,0 +1,343 @@
+"""批次判定编排服务（实体识别、幻觉排雷、URL 归因、版本化入库与三率防倒挂阻断）。
+
+严格遵循 AGENTS.md 与 docs/SPEC.md 3.5 / 4.3 节：
+1. 强制 workspace_id 多租户隔离；
+2. 判定结果按 (answer_record_id, entity_id, judge_version) 版本化写入 answer_mentions，严禁覆盖历史版本；
+3. 幻觉比对仅认 status in ('verified', 'client_signed') 且未过期的事实卡；
+4. 若第二级三率防倒挂断言触发，置批次状态为 judge_bug_blocked 并阻断进入报表。
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import REPO_ROOT, get_config_bundle, load_yaml_dict
+from app.core.errors import AppError, ErrorCode
+from app.db.models import (
+    ActionLog,
+    AnswerMention,
+    AnswerRecord,
+    Citation,
+    Entity,
+    EntityRole,
+    FactCard,
+    FactCardStatus,
+    MentionStance,
+    MonitoringRun,
+    MonitoringRunStatus,
+    Question,
+)
+from app.judges.entity_judge import judge_entities_in_answer
+from app.judges.hallucination_judge import check_claims_against_fact_cards
+from app.judges.url_matcher import match_citation_attribution
+from app.metrics.visibility import compute_emr_rates
+from app.services import run_service, workspace_service
+
+
+def load_judge_prompt_config() -> dict[str, Any]:
+    """读取 prompts/entity_and_stance_judge.yaml 版本化判定配置。"""
+    prompt_path = REPO_ROOT / "backend" / "app" / "prompts" / "entity_and_stance_judge.yaml"
+    return load_yaml_dict(prompt_path)
+
+
+def judge_monitoring_run(
+    db: Session,
+    run_id: str,
+    *,
+    workspace_id: str | None = None,
+    judge_version_override: str | None = None,
+) -> dict[str, Any]:
+    """对指定采集批次执行全量实体识别、幻觉排雷与 URL 归因判定。"""
+    run = db.get(MonitoringRun, run_id)
+    if run is None or (workspace_id is not None and run.workspace_id != workspace_id):
+        raise AppError(
+            code=ErrorCode.RESOURCE_NOT_FOUND,
+            message=f"未找到采集批次 '{run_id}'",
+            http_status=404,
+        )
+
+    ws = workspace_service.get_workspace(db, run.workspace_id)
+    bundle = get_config_bundle()
+    pack = bundle.industry_packs[ws.industry_pack]
+    prompt_cfg = load_judge_prompt_config()
+    judge_version = (judge_version_override or str(prompt_cfg.get("version") or "v1.0.0")).strip()
+    judge_rules = prompt_cfg.get("rules") or {}
+
+    entities = list(
+        db.scalars(select(Entity).where(Entity.workspace_id == ws.id)).all()
+    )
+    entity_dicts = [
+        {
+            "id": e.id,
+            "name": e.name,
+            "role": e.role.value,
+            "aliases": list(e.aliases or []),
+            "negative_aliases": list(e.negative_aliases or []),
+            "domains": list(e.domains or []),
+        }
+        for e in entities
+    ]
+    self_entity_ids = {e.id for e in entities if e.role == EntityRole.SELF}
+
+    # 仅加载已核验且未过期的权威事实卡
+    today = date.today()
+    raw_facts = list(
+        db.scalars(
+            select(FactCard).where(
+                FactCard.workspace_id == ws.id,
+                FactCard.status.in_([FactCardStatus.VERIFIED, FactCardStatus.CLIENT_SIGNED]),
+            )
+        ).all()
+    )
+    fact_dicts = [
+        {
+            "id": fc.id,
+            "category": fc.category,
+            "subject": fc.subject,
+            "attribute": fc.attribute,
+            "raw_value": fc.raw_value,
+            "unit": fc.unit,
+            "normalized_value": fc.normalized_value,
+            "normalized_unit": fc.normalized_unit,
+            "status": fc.status.value,
+            "expires_at": fc.expires_at,
+        }
+        for fc in raw_facts
+        if fc.expires_at is None or fc.expires_at >= today
+    ]
+
+    action_logs = list(
+        db.scalars(select(ActionLog).where(ActionLog.workspace_id == ws.id)).all()
+    )
+    action_dicts = [{"id": a.id, "published_url": a.published_url} for a in action_logs]
+
+    records = list(
+        db.scalars(
+            select(AnswerRecord)
+            .where(
+                AnswerRecord.run_id == run.id,
+                AnswerRecord.workspace_id == ws.id,
+            )
+            .order_by(AnswerRecord.created_at.asc())
+        ).all()
+    )
+
+    url_rules = run_service._load_url_norm_rules()
+    record_ids = [r.id for r in records]
+    cites_by_rec: dict[str, list[Citation]] = {rid: [] for rid in record_ids}
+    if record_ids:
+        for cite in db.scalars(
+            select(Citation).where(
+                Citation.workspace_id == ws.id,
+                Citation.answer_record_id.in_(record_ids),
+            )
+        ).all():
+            cites_by_rec.setdefault(cite.answer_record_id, []).append(cite)
+
+    # 查询该版本已有的判定记录，避免重复覆盖历史数据
+    existing_mentions: dict[tuple[str, str], AnswerMention] = {}
+    if record_ids:
+        for am in db.scalars(
+            select(AnswerMention).where(
+                AnswerMention.workspace_id == ws.id,
+                AnswerMention.answer_record_id.in_(record_ids),
+                AnswerMention.judge_version == judge_version,
+            )
+        ).all():
+            existing_mentions[(am.answer_record_id, am.entity_id)] = am
+
+    created_mentions = 0
+    conflict_total = 0
+    negative_total = 0
+    emr_samples: list[dict[str, Any]] = []
+
+    for rec in records:
+        rec_cites = cites_by_rec.get(rec.id, [])
+        has_self_citation = False
+        for cite in rec_cites:
+            attr_info = match_citation_attribution(
+                raw_url=cite.raw_url,
+                entities=entity_dicts,
+                action_logs=action_dicts,
+                pack=pack,
+                url_rules=url_rules,
+            )
+            cite.normalized_url = attr_info["normalized_url"]
+            cite.domain = attr_info["domain"]
+            cite.platform_type = attr_info["platform_type"]
+            cite.matched_entity_id = attr_info["matched_entity_id"]
+            cite.matched_action_log_id = attr_info["matched_action_log_id"]
+            if attr_info["matched_entity_id"] in self_entity_ids or attr_info["matched_action_log_id"]:
+                has_self_citation = True
+
+        judgments = judge_entities_in_answer(
+            answer_text=rec.answer_text,
+            entities=entity_dicts,
+            fuzzy_threshold=bundle.settings.judge.entity_fuzzy_threshold,
+            judge_rules=judge_rules,
+        )
+
+        # 仅当实体被提及或需要做事实核验时抽取参数声明
+        claims_checked: list[dict[str, Any]] | None = None
+        self_mentioned = False
+        self_recommended = False
+        self_stance = "neutral"
+
+        for j in judgments:
+            existing = existing_mentions.get((rec.id, j.entity_id))
+            if existing is not None:
+                mention_obj = existing
+            else:
+                claim_checks: list[dict[str, Any]] = []
+                if j.is_mentioned and j.entity_id in self_entity_ids:
+                    if claims_checked is None:
+                        claims_checked = check_claims_against_fact_cards(
+                            answer_text=rec.answer_text,
+                            fact_cards=fact_dicts,
+                            pack=pack,
+                            default_tolerance=bundle.settings.judge.numeric_tolerance,
+                            today=today,
+                        )
+                    claim_checks = claims_checked
+
+                mention_obj = AnswerMention(
+                    workspace_id=ws.id,
+                    answer_record_id=rec.id,
+                    entity_id=j.entity_id,
+                    is_mentioned=j.is_mentioned,
+                    rank_position=j.rank_position,
+                    is_recommended=j.is_recommended,
+                    stance=MentionStance(j.stance),
+                    claim_checks=claim_checks,
+                    judge_version=judge_version,
+                )
+                db.add(mention_obj)
+                created_mentions += 1
+
+            conflict_total += sum(
+                1 for ck in (mention_obj.claim_checks or []) if ck.get("result") == "conflict"
+            )
+            if mention_obj.is_mentioned and mention_obj.stance == MentionStance.NEGATIVE:
+                negative_total += 1
+
+            if j.entity_id in self_entity_ids and mention_obj.is_mentioned:
+                self_mentioned = True
+                if mention_obj.is_recommended:
+                    self_recommended = True
+                if mention_obj.stance == MentionStance.NEGATIVE:
+                    self_stance = "negative"
+                elif mention_obj.stance == MentionStance.POSITIVE and self_stance != "negative":
+                    self_stance = "positive"
+
+        if rec.is_valid and run.status != MonitoringRunStatus.SUSPECTED_OUTAGE:
+            emr_samples.append(
+                {
+                    "is_mentioned": self_mentioned,
+                    "has_self_citation": has_self_citation,
+                    "is_recommended": self_recommended,
+                    "stance": self_stance,
+                }
+            )
+
+    # 第二级三率防倒挂硬断言
+    try:
+        self_emr = compute_emr_rates(emr_samples)
+    except ValueError as exc:
+        run.status = MonitoringRunStatus.JUDGE_BUG_BLOCKED
+        db.commit()
+        raise AppError(
+            code=ErrorCode.JUDGE_INVERSION_BLOCKED,
+            message=f"判定器触发三率倒挂保护，批次已阻断（judge_bug_blocked）：{exc}",
+            http_status=500,
+        ) from exc
+
+    db.commit()
+    return {
+        "run_id": run.id,
+        "workspace_id": ws.id,
+        "judge_version": judge_version,
+        "judged_records": len(records),
+        "mention_rows_created": created_mentions,
+        "self_metrics": self_emr,
+        "conflict_count": conflict_total,
+        "negative_count": negative_total,
+    }
+
+
+def list_workspace_hallucinations(
+    db: Session,
+    workspace_id: str,
+    run_id: str | None = None,
+) -> list[dict[str, Any]]:
+    """汇总当前工作区的 AI 幻觉冲突与负面风险，并直达疑似误导信源 URL 清单。"""
+    workspace_service.get_workspace(db, workspace_id)
+    stmt = (
+        select(AnswerMention, AnswerRecord, Entity, Question)
+        .join(AnswerRecord, AnswerMention.answer_record_id == AnswerRecord.id)
+        .join(Entity, AnswerMention.entity_id == Entity.id)
+        .join(Question, AnswerRecord.question_id == Question.id)
+        .where(
+            AnswerMention.workspace_id == workspace_id,
+            AnswerRecord.workspace_id == workspace_id,
+        )
+        .order_by(AnswerMention.created_at.desc())
+    )
+    if run_id:
+        stmt = stmt.where(AnswerRecord.run_id == run_id)
+
+    rows = db.execute(stmt).all()
+    risk_rows: list[tuple[AnswerMention, AnswerRecord, Entity, Question, list[dict[str, Any]]]] = []
+    rec_ids: list[str] = []
+
+    for mention, rec, ent, q in rows:
+        conflicts = [ck for ck in (mention.claim_checks or []) if ck.get("result") == "conflict"]
+        is_negative = mention.is_mentioned and mention.stance == MentionStance.NEGATIVE
+        if conflicts or is_negative:
+            risk_rows.append((mention, rec, ent, q, conflicts))
+            rec_ids.append(rec.id)
+
+    cites_by_rec: dict[str, list[dict[str, Any]]] = {rid: [] for rid in rec_ids}
+    if rec_ids:
+        for cite in db.scalars(
+            select(Citation).where(
+                Citation.workspace_id == workspace_id,
+                Citation.answer_record_id.in_(rec_ids),
+            )
+        ).all():
+            cites_by_rec.setdefault(cite.answer_record_id, []).append(
+                {
+                    "raw_url": cite.raw_url,
+                    "normalized_url": cite.normalized_url,
+                    "domain": cite.domain,
+                    "platform_type": cite.platform_type or "other",
+                }
+            )
+
+    items: list[dict[str, Any]] = []
+    for mention, rec, ent, q, conflicts in risk_rows:
+        is_negative = mention.is_mentioned and mention.stance == MentionStance.NEGATIVE
+        items.append(
+            {
+                "mention_id": mention.id,
+                "run_id": rec.run_id,
+                "answer_record_id": rec.id,
+                "question_id": q.id,
+                "question_text": q.text,
+                "entity_id": ent.id,
+                "entity_name": ent.name,
+                "entity_role": ent.role.value,
+                "judge_version": mention.judge_version,
+                "stance": mention.stance.value,
+                "has_hallucination": len(conflicts) > 0,
+                "has_negative_risk": is_negative,
+                "conflicts": conflicts,
+                "answer_excerpt": rec.answer_text[:280],
+                "suspected_misleading_sources": cites_by_rec.get(rec.id, []),
+                "created_at": mention.created_at,
+            }
+        )
+    return items

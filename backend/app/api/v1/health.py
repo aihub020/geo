@@ -44,6 +44,12 @@ def get_health() -> ApiResponse[dict[str, Any]]:
             "banned_words_count": len(bundle.banned_words),
             "sqlite_separated": True,
             "fact_config": bundle.settings.fact.model_dump(),
+            "question_config": {
+                "control_ratio_min": bundle.settings.design.control_ratio_min,
+                "quadrant_thresholds": bundle.settings.quadrant.thresholds.model_dump(),
+                "cluster_similarity_threshold": bundle.settings.question_mining.cluster_similarity_threshold,
+                "max_template_expand_default": bundle.settings.question_mining.max_template_expand_default,
+            },
             "theme_tokens": bundle.theme_tokens.model_dump(),
         }
     )

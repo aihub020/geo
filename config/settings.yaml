@@ -12,6 +12,14 @@ sampling:
   alpha: 0.05
   power: 0.80
   bootstrap_iters: 2000
+  min_answer_chars: 20            # OQ-01裁决(方案A): 低于20字视为无效废样本
+  refusal_keywords:
+    - "无法回答"
+    - "抱歉，我无法"
+    - "不能提供"
+    - "不符合安全规范"
+    - "无法满足该请求"
+    - "我无法为您提供"
 
 visibility:
   position_decay: 0.90
@@ -51,6 +59,21 @@ quadrant:
     visibility_mid: 0.30
     demand_mid: 0.50
     hhi_mid: 0.25
+    avg_brands_blue_ocean_max: 1.5  # OQ-02裁决(方案A): 平均每条回答提及品牌数<1.5才判真蓝海
+
+question_mining:
+  cluster_similarity_threshold: 0.62
+  max_template_expand_default: 30
+  min_question_chars: 5
+  source_demand_scores:
+    inquiry: 0.90
+    sales_form: 0.85
+    tender: 0.80
+    ai_followup: 0.72
+    qa: 0.65
+    suggest: 0.60
+    competitor: 0.55
+    llm_expand: 0.50
 
 retest:
   interval_days: 14
@@ -89,3 +112,4 @@ paths:
   audit_rules_config: "config/audit_rules.yaml"
   uploads_dir: "data/uploads"
   exports_dir: "data/exports"
+  screenshots_dir: "data/screenshots"

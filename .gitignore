@@ -23,6 +23,7 @@ data/uploads/
 data/exports/
 data/logs/
 data/sample_docs/
+data/screenshots/
 dist/
 
 # 前端构建与依赖

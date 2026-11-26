@@ -42,6 +42,9 @@ import {
 import { API_ENDPOINTS } from "../config/apiConfig";
 import type { ThemeTokens } from "../config/themeConfig";
 import type { IndustryPackDetail, WorkspaceItem } from "../services/workspaceApi";
+import { CalibrationWorkbench } from "./CalibrationWorkbench";
+import { HallucinationWorkbench } from "./HallucinationWorkbench";
+import { RunWorkbench } from "./RunWorkbench";
 import {
   AuditDimension,
   AuditIssueItem,
@@ -437,6 +440,21 @@ export const AuditWorkbench: React.FC<AuditWorkbenchProps> = ({
 
       <Tabs
         items={[
+          {
+            key: "ai_runs",
+            label: "AI 批量实测与预算闸门（T-07）",
+            children: <RunWorkbench tokens={tokens} activeWorkspace={activeWorkspace} />,
+          },
+          {
+            key: "c_calibration",
+            label: "C 端 10 题校准台（T-08）",
+            children: <CalibrationWorkbench tokens={tokens} activeWorkspace={activeWorkspace} />,
+          },
+          {
+            key: "hallucinations",
+            label: "AI 幻觉与负面排雷清单（T-09）",
+            children: <HallucinationWorkbench tokens={tokens} activeWorkspace={activeWorkspace} />,
+          },
           {
             key: "presence_audit",
             label: "全网 6 维体检（官网 / SEO / B2B / 百科 / 工商 / 自媒体）",
