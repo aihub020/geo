@@ -1,0 +1,45 @@
+# 《网络营销体检与获客流程诊断清单》—— {{ workspace_name }}
+
+- **所属行业包**：{{ industry_pack_name }}（`{{ industry_pack }}`）
+- **生成时间（UTC）**：{{ generated_at }}
+- **综合健康评分**：{{ overall_score if overall_score is not none else "暂无完整评分" }}
+
+---
+
+## 一、全网 6 维与内部流程评分总览
+
+| 体检维度 | 最新得分 | 检出问题数 | 检测目标 |
+|---|---:|---:|---|
+{% for item in dimension_summary -%}
+| {{ item.dimension_label }} | {{ item.latest_score if item.latest_score is not none else "待体检" }} | {{ item.issue_count }} | {{ item.target_url or "—" }} |
+{% endfor %}
+
+---
+
+## 二、全网硬伤问题与整改清单（共 {{ issues|length }} 项）
+
+{% if issues %}
+| 严重度 | 维度 | 问题描述与业务影响 | 实测证据与出处链接 | 整改建议 |
+|---|---|---|---|---|
+{% for iss in issues -%}
+| {{ iss.severity }} | {{ iss.dimension_label }} | **{{ iss.title }}**（`{{ iss.code }}`）<br/>影响：{{ iss.business_impact or "—" }} | {{ iss.evidence | replace("\n", " ") | replace("|", "\\|") }}{% if iss.affected_urls %}<br/>出处：{{ iss.affected_urls | join(", ") }}{% endif %} | {{ iss.recommendation | replace("\n", " ") | replace("|", "\\|") }} |
+{% endfor %}
+{% else %}
+暂未检出硬伤问题，或尚未完成对应维度体检。
+{% endif %}
+
+---
+
+## 三、内部获客流程与脱敏询盘诊断（样本数：{{ diagnosis.total_inquiries }} 条）
+
+- **平均首次响应时长**：{{ diagnosis.avg_first_response_mins if diagnosis.avg_first_response_mins is not none else "—" }} 分钟（SLA 阈值：{{ diagnosis.sla_target_mins }} 分钟，超时占比：{{ (diagnosis.sla_breach_rate * 100) | round(1) }}%）
+- **平均跟进次数**：{{ diagnosis.avg_followup_count }} 次
+- **历史成交转化率**：{{ (diagnosis.conversion_rate * 100) | round(1) }}%
+- **AI 渠道归因占比**：{{ (diagnosis.ai_source_rate * 100) | round(1) }}%（已识别 {{ diagnosis.ai_source_count }} 条）
+
+{% if diagnosis.recommendations %}
+### 流程优化建议
+{% for rec in diagnosis.recommendations %}
+- {{ rec }}
+{% endfor %}
+{% endif %}

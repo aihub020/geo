@@ -86,5 +86,6 @@ paths:
   banned_words_file: "config/compliance/banned_words.txt"
   url_normalize_config: "config/url_normalize.yaml"
   ai_bot_ua_config: "config/ai_bot_user_agents.yaml"
+  audit_rules_config: "config/audit_rules.yaml"
   uploads_dir: "data/uploads"
   exports_dir: "data/exports"

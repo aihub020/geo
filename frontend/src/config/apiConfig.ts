@@ -31,6 +31,21 @@ export const API_ENDPOINTS = {
     `${API_PREFIX}/workspaces/${workspaceId}/facts/expiry-alerts`,
   workspaceFactExportSignoff: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/facts/export-signoff`,
+  workspaceAuditsRun: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/audits/run`,
+  workspaceAudits: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/audits`,
+  workspaceAuditExportChecklist: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/audits/export-checklist`,
+  workspaceInquiriesImport: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/inquiries/import`,
+  workspaceInquiriesImportCsv: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/inquiries/import-csv`,
+  INQUIRY_TEMPLATE_CSV: `${API_PREFIX}/inquiries/template-csv`,
+  workspaceInquiries: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/inquiries`,
+  workspaceProcessDiagnosis: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/process-diagnosis`,
 } as const;
 
 export const REQUEST_CONFIG = {

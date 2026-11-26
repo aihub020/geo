@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>网络营销体检与获客流程诊断清单 - {{ workspace_name }}</title>
+  <style>
+    body { font-family: "Noto Sans SC", "Microsoft YaHei", sans-serif; color: #1D2129; margin: 32px; line-height: 1.6; }
+    h1 { font-size: 22px; margin-bottom: 6px; }
+    h2 { font-size: 17px; margin-top: 24px; border-left: 4px solid #165DFF; padding-left: 10px; }
+    .meta { background: #F4F6F9; border: 1px solid #E5E6EB; border-radius: 8px; padding: 14px 18px; margin-bottom: 20px; font-size: 14px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 13px; }
+    th, td { border: 1px solid #E5E6EB; padding: 8px 10px; text-align: left; vertical-align: top; }
+    th { background: #F4F6F9; font-weight: 600; }
+    .sev-critical { color: #F53F3F; font-weight: 700; }
+    .sev-high { color: #FF7D00; font-weight: 700; }
+    .sev-medium { color: #165DFF; font-weight: 600; }
+    .sev-low { color: #4E5969; }
+  </style>
+</head>
+<body>
+  <h1>《网络营销体检与获客流程诊断清单》—— {{ workspace_name }}</h1>
+  <div class="meta">
+    <div><strong>所属行业包：</strong>{{ industry_pack_name }}（{{ industry_pack }}）</div>
+    <div><strong>生成时间（UTC）：</strong>{{ generated_at }}</div>
+    <div><strong>综合健康评分：</strong>{{ overall_score if overall_score is not none else "暂无完整评分" }}</div>
+  </div>
+
+  <h2>一、全网 6 维与内部流程评分总览</h2>
+  <table>
+    <thead>
+      <tr>
+        <th>体检维度</th>
+        <th>最新得分</th>
+        <th>检出问题数</th>
+        <th>检测目标 / 说明</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for item in dimension_summary %}
+      <tr>
+        <td>{{ item.dimension_label }}</td>
+        <td>{{ item.latest_score if item.latest_score is not none else "待体检" }}</td>
+        <td>{{ item.issue_count }}</td>
+        <td>{{ item.target_url or "— " }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <h2>二、全网硬伤问题与整改清单（共 {{ issues|length }} 项）</h2>
+  {% if issues %}
+  <table>
+    <thead>
+      <tr>
+        <th>严重度</th>
+        <th>问题描述与业务影响</th>
+        <th>实测证据与出处链接</th>
+        <th>整改建议</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for iss in issues %}
+      <tr>
+        <td class="sev-{{ iss.severity }}">{{ iss.severity }}</td>
+        <td>
+          <div><strong>{{ iss.title }}</strong>（{{ iss.dimension_label }} / <code>{{ iss.code }}</code>）</div>
+          {% if iss.business_impact %}<div>影响：{{ iss.business_impact }}</div>{% endif %}
+        </td>
+        <td>
+          <div>{{ iss.evidence }}</div>
+          {% if iss.affected_urls %}
+          <div>出处：{% for u in iss.affected_urls %}<a href="{{ u }}">{{ u }}</a>{% if not loop.last %}；{% endif %}{% endfor %}</div>
+          {% endif %}
+        </td>
+        <td>{{ iss.recommendation }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>暂未检出硬伤问题，或尚未完成对应维度体检。</p>
+  {% endif %}
+
+  <h2>三、内部获客流程与脱敏询盘诊断（样本数：{{ diagnosis.total_inquiries }} 条）</h2>
+  <div class="meta">
+    <div><strong>平均首次响应时长：</strong>{{ diagnosis.avg_first_response_mins if diagnosis.avg_first_response_mins is not none else "—" }} 分钟（SLA 阈值：{{ diagnosis.sla_target_mins }} 分钟，超时占比：{{ (diagnosis.sla_breach_rate * 100) | round(1) }}%）</div>
+    <div><strong>平均跟进次数：</strong>{{ diagnosis.avg_followup_count }} 次 | <strong>历史成交转化率：</strong>{{ (diagnosis.conversion_rate * 100) | round(1) }}%</div>
+    <div><strong>AI 渠道归因占比：</strong>{{ (diagnosis.ai_source_rate * 100) | round(1) }}%（已识别 {{ diagnosis.ai_source_count }} 条）</div>
+  </div>
+
+  {% if diagnosis.recommendations %}
+  <ul>
+    {% for rec in diagnosis.recommendations %}
+    <li>{{ rec }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+</body>
+</html>

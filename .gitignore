@@ -21,6 +21,7 @@ data/*.db-wal
 data/*.db-shm
 data/uploads/
 data/exports/
+data/logs/
 data/sample_docs/
 dist/
 
@@ -33,3 +34,4 @@ frontend/.vite/
 .DS_Store
 Thumbs.db
 *.log
+.dev_pids.json

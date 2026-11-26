@@ -1,0 +1,187 @@
+# 全网 6 维体检问题码字典、内部获客流程阈值与询盘脱敏配置
+# 警告：所有扣分、阈值、业务影响说明、整改建议与脱敏占位符均在此集中维护，禁止业务代码硬编码
+
+thresholds:
+  first_response_sla_mins: 30
+  min_followup_target: 3
+  max_crawl_sample_pages: 10
+  min_visible_text_chars: 120
+  min_social_monthly_posts: 4
+  min_seo_indexed_pages: 20
+
+masking:
+  phone_placeholder: "[手机号已脱敏]"
+  email_placeholder: "[邮箱已脱敏]"
+  person_placeholder: "[联系人已脱敏]"
+  company_placeholder: "[客户企业已脱敏]"
+  social_placeholder: "[社交账号已脱敏]"
+
+rules:
+  - code: "WEB_UNREACHABLE"
+    dimension: "website"
+    severity: "critical"
+    title: "官网首页无法访问或域名无法解析"
+    business_impact: "采购商和豆包/DeepSeek 等 AI 联网搜索完全打不开企业官网，导致官网彻底失去官方背书与线索入口。"
+    deduction: 60
+    recommendation: "确认输入的是真实可访问网址（如 https://www.xxx.com）；若真实网址打不开，需排查域名解析、HTTPS 证书与服务器防火墙。"
+  - code: "WEB_MISSING_TITLE"
+    dimension: "website"
+    severity: "high"
+    title: "官网页面缺少 <title> 标题标签"
+    business_impact: "搜索引擎和 AI 不知道该页面主营什么产品，无法按「硅藻土助滤剂」等采购词匹配展示。"
+    deduction: 15
+    recommendation: "为首页与核心产品页补充包含「品牌名 + 核心产品词 + 应用工况」的标准 Title 标题。"
+  - code: "WEB_DUPLICATE_TITLE"
+    dimension: "website"
+    severity: "medium"
+    title: "多页面 <title> 标题完全重复"
+    business_impact: "多个产品页在搜索结果里长成一个样，AI 难以区分具体牌号与规格，降低被精准引用概率。"
+    deduction: 10
+    recommendation: "按「产品牌号/应用工况 - 品牌名」规则差异化每个子页 Title。"
+  - code: "WEB_MISSING_DESCRIPTION"
+    dimension: "website"
+    severity: "medium"
+    title: "官网页面缺少 Meta Description 摘要"
+    business_impact: "搜索结果摘要会随机抓取页面导航乱码，影响买家点击率与 AI 对核心卖点的快速提取。"
+    deduction: 8
+    recommendation: "补充 120–160 字包含关键技术参数、产能与资质背书的页面描述。"
+  - code: "WEB_DUPLICATE_DESCRIPTION"
+    dimension: "website"
+    severity: "low"
+    title: "多页面 Meta Description 摘要重复"
+    business_impact: "降低各细分工况页面的独立索引权重。"
+    deduction: 5
+    recommendation: "为各产品与解决方案页面编写独立摘要，提高搜索引擎与 AI 抓取信源区分度。"
+  - code: "WEB_MISSING_H1"
+    dimension: "website"
+    severity: "medium"
+    title: "页面缺少主标题 <h1> 结构"
+    business_impact: "AI 爬虫解析网页正文时无法定位核心主题句，弱化页面核心词权重。"
+    deduction: 8
+    recommendation: "确保每个页面存在唯一 <h1> 标签明确核心工业品主题。"
+  - code: "WEB_MISSING_JSONLD"
+    dimension: "website"
+    severity: "high"
+    title: "缺少 JSON-LD 结构化数据（机器可读名片）"
+    business_impact: "AI 只能靠猜来读普通网页文字，极易把企业产能、牌号参数读错或直接跳过不引用。"
+    deduction: 15
+    recommendation: "嵌入合法 Organization / Product / FAQPage JSON-LD 结构化数据，让 AI 直接读取标准事实参数。"
+  - code: "WEB_NO_VIEWPORT"
+    dimension: "website"
+    severity: "medium"
+    title: "缺少移动端 viewport 适配声明"
+    business_impact: "采购经理在手机微信/App 里点开官网排版错乱，在移动端搜索排名中会被降权。"
+    deduction: 6
+    recommendation: "在网页 <head> 添加 <meta name='viewport' content='width=device-width, initial-scale=1.0'>。"
+  - code: "WEB_JS_RENDER_RISK"
+    dimension: "website"
+    severity: "high"
+    title: "疑似纯前端 JS 渲染空壳，纯 HTML 正文过少"
+    business_impact: "多数 AI 抓取器不等待复杂 JS 执行，抓回去的网页正文几乎是空白，导致官网完全不被 AI 收录。"
+    deduction: 15
+    recommendation: "采用服务端渲染或静态 HTML 预渲染，或配合 L1 工业企业 AI 档案库提供零 JS 障碍的纯文本信源。"
+  - code: "WEB_MISSING_ROBOTS"
+    dimension: "website"
+    severity: "medium"
+    title: "站点根目录缺少 robots.txt 爬虫指引文件"
+    business_impact: "无法主动引导 AI 搜索与搜索引擎抓取站点地图，抓取效率偏低。"
+    deduction: 8
+    recommendation: "在官网根目录新增 robots.txt，明确放行主流搜索引擎与 AI 爬虫并指向 sitemap.xml。"
+  - code: "WEB_ROBOTS_BLOCK_AI_BOT"
+    dimension: "website"
+    severity: "critical"
+    title: "robots.txt 封禁了主流 AI 搜索或大模型爬虫"
+    business_impact: "等于把豆包（Bytespider）、百度、千问、GPT 等 AI 抓站机器人直接关在门外，官网内容几乎不可能进 AI 回答！"
+    deduction: 20
+    recommendation: "立即在 robots.txt 中移除对 Bytespider、Baiduspider、SogouSpider、YisouSpider、GPTBot 等 UA 的 Disallow 限制。"
+  - code: "WEB_MISSING_SITEMAP"
+    dimension: "website"
+    severity: "medium"
+    title: "缺少可用 sitemap.xml 站点地图"
+    business_impact: "新增的产品页和案例页很难被搜索引擎和 AI 爬虫及时发现收录。"
+    deduction: 8
+    recommendation: "生成标准 sitemap.xml 并向百度站长、必应 IndexNow 等平台主动提交。"
+  - code: "SEO_LOW_BRAND_COVERAGE"
+    dimension: "seo"
+    severity: "high"
+    title: "品牌词与核心品类词搜索引擎自然收录偏弱"
+    business_impact: "客户在百度或 AI 里搜企业名称/核心品类时找不到官方阵地，流量被竞品广告或同行截胡。"
+    deduction: 25
+    recommendation: "补全官网 TDK、高权重 B2B 平台词条与行业媒体权威报道，抢占首页品牌结果。"
+  - code: "SEO_NEGATIVE_SERP"
+    dimension: "seo"
+    severity: "critical"
+    title: "搜索结果首页存在负面舆情或同名黑厂误导链接"
+    business_impact: "采购商做背调和 AI 联网引用时，极易把同名作坊的环保/诉讼/劣质负面安在自己头上，直接丢单！"
+    deduction: 35
+    recommendation: "立即记录误导信源 URL，通过官方声明、百科纠错与正面深度事实内容压制。"
+  - code: "B2B_MISSING_HIGH_PRIORITY"
+    dimension: "b2b"
+    severity: "high"
+    title: "未入驻行业高权重 B2B 平台（爱采购 / 1688 / 中国粉体网等）"
+    business_impact: "国内大模型搜「硅藻土厂家」时极高频引用爱采购、1688、粉体网等平台，缺席等于拱手把推荐位让给同行。"
+    deduction: 25
+    recommendation: "优先补齐行业包清单中的 high 优先级 B2B 店铺并同步最新已核验事实卡参数。"
+  - code: "B2B_FACT_INCONSISTENT"
+    dimension: "b2b"
+    severity: "high"
+    title: "B2B 平台展示参数或资质与已核验事实卡存在冲突"
+    business_impact: "不同平台写着矛盾的渗透率、产能或过期证书，AI 抓回去后会直接产生「参数幻觉」或判定不可信。"
+    deduction: 20
+    recommendation: "对照《客户事实确认单》逐平台修正过时产能、牌号参数与过期证书信息。"
+  - code: "WIKI_MISSING_ENTRY"
+    dimension: "wiki"
+    severity: "high"
+    title: "缺少百度百科或行业权威名录企业词条"
+    business_impact: "AI 判断「是不是行业正规头部厂」时极看重百科等权威中立信源，无词条会大幅拉低推荐顺位。"
+    deduction: 25
+    recommendation: "整理营业执照、商标、标准起草与检测报告等客观参考资料创建合规百科词条。"
+  - code: "WIKI_OUTDATED_INFO"
+    dimension: "wiki"
+    severity: "medium"
+    title: "百科词条年份/产品线/产能信息陈旧或缺失关键锚点"
+    business_impact: "AI 回答时会复述十年前的老产能、老地址或漏掉新拿到的食品级/涉水资质。"
+    deduction: 15
+    recommendation: "更新词条中的核心工业品线、ISO/涉水资质与生产基地信息。"
+  - code: "REGISTRY_INCONSISTENT"
+    dimension: "registry"
+    severity: "high"
+    title: "企查查/天眼查工商简介与事实卡口径不一致"
+    business_impact: "大量 AI 幻觉直接源自天眼查/企查查上的过时经营范围和错误官网链接。"
+    deduction: 20
+    recommendation: "认领并同步工商平台企业简介、官网链接、产品标签与认证荣誉。"
+  - code: "SOCIAL_MISSING_OFFICIAL"
+    dimension: "social"
+    severity: "high"
+    title: "缺少微信公众号或知乎机构号等官方自媒体矩阵"
+    business_impact: "失去在豆包/元宝（高频引公众号）和 DeepSeek/Kimi（高频引知乎）中的核心长尾选型曝光位。"
+    deduction: 25
+    recommendation: "开通企业公众号与知乎专业内容号，沉淀中立技术选型与工况案例长文。"
+  - code: "SOCIAL_LOW_FREQUENCY"
+    dimension: "social"
+    severity: "medium"
+    title: "自媒体内容更新频率低于月均标准"
+    business_impact: "账号长期停更会导致 AI 降低信源新鲜度权重，难以覆盖新应用工况提问。"
+    deduction: 15
+    recommendation: "围绕客户高频选型痛点与工况故障排查保持稳定月更节奏，积累 AI 可引用科普信源。"
+  - code: "PROCESS_SLOW_FIRST_RESPONSE"
+    dimension: "process"
+    severity: "high"
+    title: "销售首次响应时长超过 SLA 阈值"
+    business_impact: "工业采购通常同时对比 3–5 家供应商，超过 30 分钟回复会导致前面辛辛苦苦引流来的高意向线索白白流失。"
+    deduction: 25
+    recommendation: "建立线索自动分配与 30 分钟首次响应 SLA 告警，缩短工业采购商等待流失。"
+  - code: "PROCESS_LOW_FOLLOWUP"
+    dimension: "process"
+    severity: "medium"
+    title: "历史询盘平均跟进次数不足，缺乏技术话术沉淀"
+    business_impact: "工业品涉及寄样小试和指标对标，报完价不跟进 3 次以上会导致大量意向客户半途流失。"
+    deduction: 15
+    recommendation: "制定「初筛-寄样-技术对标-复盘」标准化跟进 SOP，沉淀高频技术问答话术库。"
+  - code: "PROCESS_NO_AI_SOURCE_TRACKING"
+    dimension: "process"
+    severity: "high"
+    title: "内部线索表单未统计「AI 搜索渠道」来源"
+    business_impact: "无法分辨哪些订单来自豆包/DeepSeek 推荐，后续极难向老板量化证明 GEO 优化带来的真实获客 ROI。"
+    deduction: 20
+    recommendation: "在官网表单与客服话术中增设「您通过哪个 AI/搜索平台了解到我们」必填项，闭环考核 GEO 转化效果。"

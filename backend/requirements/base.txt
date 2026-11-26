@@ -10,6 +10,7 @@ sqlalchemy>=2.0.0,<3.0.0         # MIT License
 alembic>=1.13.0,<2.0.0           # MIT License
 python-multipart>=0.0.12,<1.0.0  # Apache-2.0 License（FastAPI 文件上传）
 python-docx>=1.1.2,<2.0.0        # MIT License（Word 参数表解析）
+lxml>=5.3.0,<7.0.0               # BSD-3-Clause License（官网 HTML/TDK/JSON-LD 解析）
 huey>=2.5.0,<3.0.0               # MIT License（独立 SQLite huey.db 异步队列）
 pint>=0.24.0,<1.0.0              # BSD-3-Clause License（工业计量单位归一换算）
 jinja2>=3.1.4,<4.0.0             # BSD-3-Clause License（确认单与报告模板渲染）

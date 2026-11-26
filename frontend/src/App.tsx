@@ -26,6 +26,7 @@ import {
   QuestionCircleOutlined,
   ReloadOutlined,
 } from "@ant-design/icons";
+import { AuditWorkbench } from "./components/AuditWorkbench";
 import { FactsWorkbench, type FactConfigMeta } from "./components/FactsWorkbench";
 import { OverviewWorkbench } from "./components/OverviewWorkbench";
 import { API_ENDPOINTS, REQUEST_CONFIG } from "./config/apiConfig";
@@ -373,6 +374,12 @@ export const App: React.FC = () => {
                   onRefreshWorkspaces={refreshWorkspaces}
                   onRefreshEntities={refreshEntities}
                   onRefreshConflict={refreshConflict}
+                />
+              ) : activeKey === "audit_and_run" ? (
+                <AuditWorkbench
+                  tokens={tokens}
+                  activeWorkspace={activeWorkspace}
+                  industryPacks={industryPacks}
                 />
               ) : activeKey === "facts_and_assets" ? (
                 <FactsWorkbench

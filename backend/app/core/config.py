@@ -171,6 +171,7 @@ class ConfigPaths(StrictSchema):
     banned_words_file: str = Field(min_length=1)
     url_normalize_config: str = Field(min_length=1)
     ai_bot_ua_config: str = Field(min_length=1)
+    audit_rules_config: str = Field(min_length=1)
     uploads_dir: str = Field(min_length=1)
     exports_dir: str = Field(min_length=1)
 
@@ -453,6 +454,59 @@ class EnvSettings(BaseSettings):
         return self
 
 
+class AIBotEntry(StrictSchema):
+    name: str = Field(min_length=1)
+    vendor: str = Field(min_length=1)
+    ua_substrings: list[str] = Field(min_length=1)
+
+
+class AIBotUserAgentsConfig(StrictSchema):
+    domestic_ai_and_search_bots: list[AIBotEntry] = Field(default_factory=list)
+    global_ai_bots: list[AIBotEntry] = Field(default_factory=list)
+
+
+class AuditThresholdsConfig(StrictSchema):
+    first_response_sla_mins: int = Field(ge=1, le=1440)
+    min_followup_target: int = Field(ge=1, le=20)
+    max_crawl_sample_pages: int = Field(ge=1, le=50)
+    min_visible_text_chars: int = Field(ge=10, le=5000)
+    min_social_monthly_posts: int = Field(ge=1, le=100)
+    min_seo_indexed_pages: int = Field(ge=1, le=1000)
+
+
+class InquiryMaskingConfig(StrictSchema):
+    phone_placeholder: str = Field(min_length=1)
+    email_placeholder: str = Field(min_length=1)
+    person_placeholder: str = Field(min_length=1)
+    company_placeholder: str = Field(min_length=1)
+    social_placeholder: str = Field(min_length=1)
+
+
+class AuditRuleItem(StrictSchema):
+    code: str = Field(min_length=1)
+    dimension: Literal["website", "seo", "b2b", "wiki", "registry", "social", "process"]
+    severity: Literal["critical", "high", "medium", "low"]
+    title: str = Field(min_length=1)
+    business_impact: str = Field(min_length=1)
+    deduction: int = Field(ge=0, le=100)
+    recommendation: str = Field(min_length=1)
+
+
+class AuditRulesConfig(StrictSchema):
+    thresholds: AuditThresholdsConfig
+    masking: InquiryMaskingConfig
+    rules: list[AuditRuleItem] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def ensure_unique_rule_codes(self) -> "AuditRulesConfig":
+        seen: set[str] = set()
+        for rule in self.rules:
+            if rule.code in seen:
+                raise ValueError(f"audit_rules.yaml 存在重复问题码: {rule.code}")
+            seen.add(rule.code)
+        return self
+
+
 class AppConfigBundle(BaseModel):
     """已完成全部校验的系统只读配置总成。"""
 
@@ -462,6 +516,8 @@ class AppConfigBundle(BaseModel):
     theme_tokens: ThemeTokensConfig
     industry_packs: dict[str, IndustryPackConfig]
     banned_words: list[str]
+    ai_bot_user_agents: AIBotUserAgentsConfig
+    audit_rules: AuditRulesConfig
 
 
 def _load_banned_words(file_path: Path) -> list[str]:
@@ -526,9 +582,14 @@ def load_config_bundle(
     banned_words_path = resolve_project_path(settings.paths.banned_words_file, base_root=base_root)
     banned_words = _load_banned_words(banned_words_path)
 
-    # 同时验证 URL 规范化与 AI 爬虫 UA 配置文件存在且格式合法
+    # 同时验证 URL 规范化、AI 爬虫 UA 与体检规则配置文件存在且格式合法
     load_yaml_dict(resolve_project_path(settings.paths.url_normalize_config, base_root=base_root))
-    load_yaml_dict(resolve_project_path(settings.paths.ai_bot_ua_config, base_root=base_root))
+    ai_bot_user_agents = AIBotUserAgentsConfig.model_validate(
+        load_yaml_dict(resolve_project_path(settings.paths.ai_bot_ua_config, base_root=base_root))
+    )
+    audit_rules = AuditRulesConfig.model_validate(
+        load_yaml_dict(resolve_project_path(settings.paths.audit_rules_config, base_root=base_root))
+    )
 
     return AppConfigBundle(
         env=env,
@@ -537,6 +598,8 @@ def load_config_bundle(
         theme_tokens=theme_tokens,
         industry_packs=industry_packs,
         banned_words=banned_words,
+        ai_bot_user_agents=ai_bot_user_agents,
+        audit_rules=audit_rules,
     )
 
 
