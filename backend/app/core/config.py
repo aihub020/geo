@@ -165,8 +165,17 @@ class RetestConfig(StrictSchema):
     interval_days: int = Field(ge=1, le=365)
 
 
+class DirectoryIndexPlatformConfig(StrictSchema):
+    key: str = Field(min_length=1)
+    name: str = Field(min_length=1)
+    url: str = Field(min_length=1)
+
+
 class DirectoryConfig(StrictSchema):
     min_facts_for_index: int = Field(ge=1)
+    base_url: str = Field(min_length=1)
+    output_dir: str = Field(min_length=1)
+    index_platforms: list[DirectoryIndexPlatformConfig] = Field(min_length=1)
 
 
 class CrawlConfig(StrictSchema):
@@ -193,12 +202,23 @@ class ConfigPaths(StrictSchema):
     channels_config: str = Field(min_length=1)
     industry_packs_dir: str = Field(min_length=1)
     banned_words_file: str = Field(min_length=1)
+    compliance_rules_config: str = Field(min_length=1)
     url_normalize_config: str = Field(min_length=1)
     ai_bot_ua_config: str = Field(min_length=1)
     audit_rules_config: str = Field(min_length=1)
     uploads_dir: str = Field(min_length=1)
     exports_dir: str = Field(min_length=1)
+    assets_dir: str = Field(min_length=1)
     screenshots_dir: str = Field(min_length=1)
+
+
+class ComplianceRulesConfig(StrictSchema):
+    unconfirmed_markers: list[str] = Field(min_length=1)
+    template_placeholder_markers: list[str] = Field(min_length=1)
+    fake_review_phrases: list[str] = Field(min_length=1)
+    aigc_disclosure_text: str = Field(min_length=1)
+    self_media_interest_disclosure: str = Field(min_length=1)
+    machine_structured_formats: list[str] = Field(min_length=1)
 
 
 class OpenAlexSignalConfig(StrictSchema):
@@ -588,6 +608,7 @@ class AppConfigBundle(BaseModel):
     theme_tokens: ThemeTokensConfig
     industry_packs: dict[str, IndustryPackConfig]
     banned_words: list[str]
+    compliance_rules: ComplianceRulesConfig
     ai_bot_user_agents: AIBotUserAgentsConfig
     audit_rules: AuditRulesConfig
 
@@ -653,6 +674,9 @@ def load_config_bundle(
 
     banned_words_path = resolve_project_path(settings.paths.banned_words_file, base_root=base_root)
     banned_words = _load_banned_words(banned_words_path)
+    compliance_rules = ComplianceRulesConfig.model_validate(
+        load_yaml_dict(resolve_project_path(settings.paths.compliance_rules_config, base_root=base_root))
+    )
 
     # 同时验证 URL 规范化、AI 爬虫 UA 与体检规则配置文件存在且格式合法
     load_yaml_dict(resolve_project_path(settings.paths.url_normalize_config, base_root=base_root))
@@ -670,6 +694,7 @@ def load_config_bundle(
         theme_tokens=theme_tokens,
         industry_packs=industry_packs,
         banned_words=banned_words,
+        compliance_rules=compliance_rules,
         ai_bot_user_agents=ai_bot_user_agents,
         audit_rules=audit_rules,
     )

@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.api.v1.assets import router as assets_router
 from app.api.v1.audits import router as audits_router
 from app.api.v1.calibration import router as calibration_router
 from app.api.v1.facts import router as facts_router
@@ -24,3 +25,4 @@ api_v1_router.include_router(calibration_router)
 api_v1_router.include_router(judges_router)
 api_v1_router.include_router(metrics_router)
 api_v1_router.include_router(signals_router)
+api_v1_router.include_router(assets_router)

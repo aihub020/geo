@@ -1,0 +1,28 @@
+# 合规闸门规则中心（严禁在业务代码中硬编码拦截词或声明模板）
+
+unconfirmed_markers:
+  - "[待确认]"
+  - "【待确认】"
+  - "TODO_CONFIRM"
+
+template_placeholder_markers:
+  - "{{"
+  - "}}"
+
+fake_review_phrases:
+  - "第三方权威实测"
+  - "独立机构盲测第一"
+  - "匿名评测第一名"
+  - "全网公认最佳"
+  - "非官方实测吊打"
+  - "真实买家暗访推荐"
+
+aigc_disclosure_text: "【内容生成标识】本文由「工业 B2B · GEO 与蓝海获客智能工作台」基于已核验企业事实辅助生成，依据《人工智能生成合成内容标识办法》附加显式标识。"
+self_media_interest_disclosure: "【利益关系说明】本内容由行业营销服务方基于公开技术资料与合作企业已核验参数整理发布，仅供参考，选型请以实测检测报告为准。"
+
+# 纯机器结构化代码格式：仅校验事实溯源、占位符与语法合法性，严禁注入自然语言声明（PITFALLS #5）
+machine_structured_formats:
+  - "json_ld"
+  - "catalog_json"
+  - "robots_txt"
+  - "sitemap_xml"

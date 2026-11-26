@@ -432,7 +432,7 @@ output_schema: "EntityMentionJudgment"  # 对应 Pydantic Schema 类名
 | 问题库 | `POST /workspaces/{id}/questions/mine`、`POST /workspaces/{id}/questions/cluster`、`POST /workspaces/{id}/question-sets/freeze` |
 | 实测与校准 | `POST /workspaces/{id}/runs/estimate`、`POST /workspaces/{id}/runs`、`GET /runs/{run_id}`、`POST /calibration/capture` |
 | 判定与指标 | `POST /runs/{run_id}/judge`、`GET /workspaces/{id}/metrics/overview`、`GET /workspaces/{id}/metrics/diff` |
-| 资产与台账 | `POST /workspaces/{id}/assets/generate`、`POST /assets/{asset_id}/compliance-check`、`POST /workspaces/{id}/directory/compile`、`POST/GET /workspaces/{id}/action-logs` |
+| 资产与台账 | `GET /assets/generators`、`POST/GET /workspaces/{id}/assets`、`POST /workspaces/{id}/assets/generate`、`POST /assets/{asset_id}/compliance-check`、`PATCH /workspaces/{id}/assets/{asset_id}/status`、`GET /workspaces/{id}/directory`、`POST /workspaces/{id}/directory/compile`、`PATCH /workspaces/{id}/directory/index-submissions`、`POST/GET /workspaces/{id}/action-logs` |
 
 ### 5.5 C 端校准插件 (`extension/`) 与 L1 档案库静态编译规格
 - **C 端插件合规与结构**：

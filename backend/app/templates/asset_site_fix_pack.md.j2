@@ -1,0 +1,41 @@
+# {{ title }}
+
+> **改造目标**：零 JS 渲染障碍 · AI 爬虫友好放行 · 完整 JSON-LD 结构化事实信源（{{ workspace.name }}）
+
+## 一、官网体检硬伤修复清单
+
+| 优先级 | 问题码 / 检查项 | 现状与业务影响 | 改造动作建议 |
+|---|---|---|---|
+{% if website_issues %}
+{% for issue in website_issues %}
+| {{ issue.severity | upper }} | {{ issue.code }}：{{ issue.title }} | {{ issue.business_impact }} | {{ issue.recommendation }} |
+{% endfor %}
+{% else %}
+| HIGH | BASELINE-HTML | 尚未运行官网深度体检，建议优先确认产品详情页为服务端直出 HTML | 将产品参数表与 FAQ 改为静态 HTML 表格输出，避免仅靠前端 JS 异步加载 |
+{% endif %}
+
+## 二、AI 爬虫放行配置（建议部署至官网根目录 `/robots.txt`）
+
+> 以下清单自动读取自系统配置 `config/ai_bot_user_agents.yaml`，覆盖国内与海外主流 AI 搜索及大模型抓取爬虫：
+
+```text
+{{ robots_txt_snippet }}
+```
+
+## 三、Agent-Ready 结构化 JSON-LD 代码片段（嵌入官网 `<head>`）
+
+{% if not verified_facts %}
+> **阻断提示**：当前尚无已核验事实卡，以下参数存在未核验占位符 **[待确认]**，请先核验事实卡后再部署至官网！
+{% endif %}
+
+```html
+<script type="application/ld+json">
+{{ json_ld_snippet }}
+</script>
+```
+
+## 四、TDK 与页面语义改造检查表
+
+1. **Title 规范**：统一调整为 `{{ workspace.name }} - {{ core_products_summary }}生产厂家与技术参数档案`，避免全站重复标题。
+2. **H1 唯一性**：每个产品/工况页面保留唯一 `<h1>`，正文参数统一采用标准 HTML `<table>` 输出，禁止仅用图片展示参数表。
+3. **TDK 与权威锚点**：在页面正文自然出现行业标准号（{{ standards_summary }}）与材质/工艺规范表述，方便 AI 检索精确锚定。

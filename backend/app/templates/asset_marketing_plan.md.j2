@@ -1,0 +1,44 @@
+# {{ title }}
+
+> **交付对象**：{{ workspace.name }} ｜ **所属行业**：{{ industry_name }} ｜ **规划周期**：90 天标准化交付
+
+## 一、全网 6 维获客现状与诊断基线
+
+| 诊断维度 | 评分 | 核心发现与短板数 | 优化优先级 |
+|---|---|---|---|
+{% if audit_rows %}
+{% for a in audit_rows %}
+| {{ a.dimension_label }} | {{ a.score_text }} | 发现 {{ a.issue_count }} 项待改进问题 | {{ a.priority }} |
+{% endfor %}
+{% else %}
+| 全网 6 维基线 | 待采集 | 尚未执行全网体检，建议签约第 1 周完成 6 维排查与询盘导入 | 高 |
+{% endif %}
+
+- **已核验可信事实底座**：当前已核验 **{{ verified_facts | length }}** 条事实卡（{{ fact_subjects_summary }}）。
+- **内部询盘与转化基线**：累计分析 **{{ process_diag.total_inquiries }}** 条脱敏询盘，AI 搜索渠道占比 **{{ (process_diag.ai_source_rate * 100) | round(1) }}%**，转化率 **{{ (process_diag.conversion_rate * 100) | round(1) }}%**。
+
+## 二、蓝海商机方向与核心切入点
+
+{% if opportunities %}
+{% for opp in opportunities %}
+{{ loop.index }}. **{{ opp.title }}**（综合分：{{ (opp.total_score * 100) | round(1) }} 分｜置信度：{{ opp.confidence_label }}｜窗口：{{ opp.time_window or '持续验证' }}）
+   - {{ opp.summary }}
+{% endfor %}
+{% else %}
+- 建议先运行「蓝海情报引擎」完成公开商情采集与主题聚类，锁定高需求低竞争切入方向。
+{% endif %}
+
+## 三、三层内容载体与高权重信源投放矩阵
+
+1. **L1 自有综合档案库（核心复利资产）**：沉淀 {{ workspace.name }} 结构化产品参数、认证证书、工况 FAQ、`catalog.json` 与 `profile.md`。
+2. **L2 高权重第三方信源（早期主抓手）**：
+   - **B2B 垂类平台**：{{ b2b_platforms_summary }}
+   - **行业媒体与科普号**：{{ media_platforms_summary }}
+   - **百科与工商名录纠错**：{{ wiki_platforms_summary }}
+3. **L3 企业官网改造**：部署 Agent-ready `robots.txt` 与 `JSON-LD` 改造包，打通官网权威溯源。
+
+## 四、90 天分阶段实施路线图
+
+- **第 1–30 天（底座与排雷期）**：完成画册/检测报告事实卡核验与客户签收 → 全网 6 维硬伤修复 → 冻结考核题库（含对照组 $\ge 30\%$）→ 完成 AI 基线摸底与幻觉/负面信源排雷。
+- **第 31–60 天（语料编译与高频覆盖期）**：上线 L1 档案页并提交主流搜索引擎索引 → 针对「同行偷家区」与「蓝海区」问题批量投喂 L2 高权重平台合规稿件 → 登记执行台账 URL。
+- **第 61–90 天（复测验证与蓝海扩题期）**：每两周同通道复测 → 每月 C 端人工校准 → 产出含动作时间轴叠加与对照组 DiD 的月度考核报告，复盘并扩充新蓝海机会词。

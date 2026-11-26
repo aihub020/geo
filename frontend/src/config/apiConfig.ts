@@ -103,6 +103,23 @@ export const API_ENDPOINTS = {
   workspaceOpportunityPromoteQuestions: (workspaceId: string, cardId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/opportunities/${cardId}/promote-questions`,
   BLUE_OCEAN_INDUSTRY_REPORT: `${API_PREFIX}/blue-ocean/industry-report`,
+  workspaceAssets: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/assets`,
+  workspaceAssetDetail: (workspaceId: string, assetId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/assets/${assetId}`,
+  workspaceAssetStatus: (workspaceId: string, assetId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/assets/${assetId}/status`,
+  assetComplianceCheck: (assetId: string) =>
+    `${API_PREFIX}/assets/${assetId}/compliance-check`,
+  ASSET_GENERATORS: `${API_PREFIX}/assets/generators`,
+  workspaceAssetsGenerate: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/assets/generate`,
+  workspaceDirectory: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/directory`,
+  workspaceDirectoryCompile: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/directory/compile`,
+  workspaceDirectoryIndexSubmissions: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/directory/index-submissions`,
 } as const;
 
 export const REQUEST_CONFIG = {

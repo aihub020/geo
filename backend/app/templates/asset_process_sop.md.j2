@@ -1,0 +1,36 @@
+# {{ title }}
+
+> **适用企业**：{{ workspace.name }}（{{ industry_name }}） ｜ **定位**：轻量级线索承接与销售-技术协同标准 SOP
+
+## 一、历史询盘与响应时效诊断
+
+- **分析样本量**：{{ process_diag.total_inquiries }} 条脱敏历史询盘
+- **首次响应 SLA 目标**：{{ process_diag.sla_target_mins }} 分钟
+- **当前平均首次响应时长**：{% if process_diag.avg_first_response_mins is not none %}{{ process_diag.avg_first_response_mins }} 分钟（中位数 {{ process_diag.median_first_response_mins }} 分钟，超时占比 {{ (process_diag.sla_breach_rate * 100) | round(1) }}%）{% else %}暂无响应时长记录{% endif %}
+- **平均跟进轮次**：{{ process_diag.avg_followup_count }} 次 ｜ **AI 渠道归因占比**：{{ (process_diag.ai_source_rate * 100) | round(1) }}% ｜ **成交转化率**：{{ (process_diag.conversion_rate * 100) | round(1) }}%
+
+### 诊断改善建议
+{% for rec in process_diag.recommendations %}
+- {{ rec }}
+{% endfor %}
+
+## 二、标准线索承接与跟进 SLA 动作表
+
+| 阶段 | 时效要求 | 责任角色 | 标准动作与交付物 |
+|---|---|---|---|
+| **T0 线索接入与归因** | 即时 | 客服 / 销售助理 | 必填来源渠道字段：在表单/微信首问中增加 **「您通过哪个搜索或 AI 工具（如豆包/千问/DeepSeek）了解到我们？」** |
+| **T1 首次专业响应** | $\le$ {{ process_diag.sla_target_mins }} 分钟 | 销售工程师 | 询问三大核心要素：① 目标应用场景；② 当前工艺痛点（浊度/压差/纯度）；③ 现用牌号或目标产能 |
+| **T2 技术参数对齐** | 24 小时内 | 技术支持 + 销售 | 对照已核验事实卡（当前可用 {{ verified_facts | length }} 条）发送对应牌号参数表与批次检测报告摘要，不口头虚报参数 |
+| **T3 寄样与小试追踪** | 第 3 / 7 / 14 天 | 销售工程师 | 至少完成 3 轮结构化跟进，记录小试过滤流速与杂质指标反馈，未成交原因定期回流问题库 |
+
+## 三、高频真实采购问题销售应答话术库
+
+{% if process_diag.top_extracted_questions %}
+{% for q_text in process_diag.top_extracted_questions %}
+{{ loop.index }}. **客户高频提问**：{{ q_text }}
+   - **标准应答原则**：先确认对方具体工况与执行标准（{{ standards_summary }}），再引用{{ workspace.name }}已核验实测数据进行参数匹配，避免绝对化承诺。
+{% endfor %}
+{% else %}
+1. **客户高频提问**：选型推荐与价格区间怎么评估？
+   - **标准应答原则**：优先询问客户应用工艺、目标指标及月用量，结合已核验事实卡提供适配牌号区间并安排样品小试。
+{% endif %}

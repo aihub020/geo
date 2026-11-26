@@ -21,6 +21,7 @@ data/*.db-wal
 data/*.db-shm
 data/uploads/
 data/exports/
+data/assets/
 data/logs/
 data/sample_docs/
 data/screenshots/

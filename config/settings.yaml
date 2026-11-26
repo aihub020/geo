@@ -83,6 +83,14 @@ retest:
 
 directory:
   min_facts_for_index: 10         # 少于 10 条已核验事实强制 noindex
+  base_url: "https://archive.example.com"
+  output_dir: "dist/directory"
+  index_platforms:
+    - { key: "baidu", name: "百度搜索资源平台", url: "https://ziyuan.baidu.com/" }
+    - { key: "toutiao", name: "头条搜索站长平台", url: "https://zhanzhang.toutiao.com/" }
+    - { key: "sogou", name: "搜狗站长平台", url: "https://zhanzhang.sogou.com/" }
+    - { key: "so360", name: "360站长平台", url: "https://zhanzhang.so.com/" }
+    - { key: "bing_indexnow", name: "必应 IndexNow", url: "https://www.bing.com/webmasters" }
 
 crawl:
   max_pages: 50
@@ -110,11 +118,13 @@ paths:
   channels_config: "config/channels.yaml"
   industry_packs_dir: "config/industry_packs"
   banned_words_file: "config/compliance/banned_words.txt"
+  compliance_rules_config: "config/compliance/rules.yaml"
   url_normalize_config: "config/url_normalize.yaml"
   ai_bot_ua_config: "config/ai_bot_user_agents.yaml"
   audit_rules_config: "config/audit_rules.yaml"
   uploads_dir: "data/uploads"
   exports_dir: "data/exports"
+  assets_dir: "data/assets"
   screenshots_dir: "data/screenshots"
 
 signals:

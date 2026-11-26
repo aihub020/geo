@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  {% if is_indexable %}
+  <meta name="robots" content="index, follow" />
+  {% else %}
+  <meta name="robots" content="noindex, nofollow" />
+  {% endif %}
+  <title>{{ workspace.name }} - {{ industry_name }}企业 AI 档案</title>
+  <script type="application/ld+json">
+{{ json_ld_snippet }}
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: {{ colors.text_primary }};
+      background: {{ colors.bg_layout }};
+      margin: 0;
+      padding: 24px;
+      line-height: 1.6;
+      font-size: 14px;
+    }
+    .container {
+      max-width: 920px;
+      margin: 0 auto;
+      background: {{ colors.bg_surface }};
+      border: 1px solid {{ colors.border }};
+      border-radius: 10px;
+      padding: 28px 34px;
+    }
+    .header {
+      border-bottom: 2px solid {{ colors.primary }};
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+    }
+    .title { margin: 0; font-size: 24px; color: {{ colors.text_primary }}; }
+    .meta { margin-top: 6px; font-size: 12px; color: {{ colors.text_secondary }}; }
+    .badge {
+      display: inline-block;
+      padding: 2px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      border: 1px solid {{ colors.primary }};
+      color: {{ colors.primary }};
+      margin-right: 6px;
+    }
+    .notice {
+      background: {{ colors.bg_layout }};
+      border-left: 4px solid {{ colors.warning }};
+      padding: 10px 14px;
+      border-radius: 6px;
+      margin-bottom: 16px;
+      font-size: 13px;
+      color: {{ colors.text_secondary }};
+    }
+    h2 {
+      font-size: 16px;
+      color: {{ colors.text_primary }};
+      border-left: 4px solid {{ colors.primary }};
+      padding-left: 10px;
+      margin: 22px 0 10px 0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+      margin-top: 8px;
+    }
+    th, td {
+      border: 1px solid {{ colors.border }};
+      padding: 8px 10px;
+      text-align: left;
+    }
+    th { background: {{ colors.bg_layout }}; }
+    .contact-box {
+      background: {{ colors.bg_layout }};
+      border: 1px solid {{ colors.border }};
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin-top: 10px;
+    }
+    .footer {
+      margin-top: 26px;
+      padding-top: 12px;
+      border-top: 1px solid {{ colors.border }};
+      font-size: 12px;
+      color: {{ colors.text_muted }};
+    }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <h1 class="title">{{ workspace.name }}</h1>
+      <div class="meta">
+        <span class="badge">{{ industry_name }}</span>
+        <span class="badge">状态：{{ status_label }}</span>
+        <span>档案路径：/{{ industry_slug }}/{{ slug }}/</span>
+      </div>
+    </header>
+
+    {% if status == 'degraded' %}
+    <div class="notice">
+      <strong>服务状态提示：</strong>当前仅保留基础公开工商档案信息（服务已暂停，产品技术参数、案例及企业联系钩子已自动剥离）。
+    </div>
+    {% elif not is_indexable %}
+    <div class="notice">
+      <strong>收录保护提示（noindex）：</strong>当前已核验事实为 {{ fact_count }} 条（低于 {{ min_facts_for_index }} 条索引门槛），已自动设为 <code>noindex</code> 防降权。
+    </div>
+    {% endif %}
+
+    <section>
+      <h2>一、企业基础概况</h2>
+      {% if profile_facts %}
+      <ul>
+        {% for pf in profile_facts %}
+        <li><strong>{{ pf.attribute }}</strong>：{{ pf.raw_value }}{% if pf.unit %} {{ pf.unit }}{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>{{ workspace.name }} 隶属于「{{ industry_name }}」领域，当前页面归档于工业企业 AI 档案库。</p>
+      {% endif %}
+    </section>
+
+    {% if status == 'online' %}
+    <section>
+      <h2>二、已核验产品参数与工艺指标（{{ spec_facts | length }} 项）</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>类别</th>
+            <th>主体 / 牌号</th>
+            <th>参数指标</th>
+            <th>核验数值</th>
+            <th>溯源页码</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in spec_facts %}
+          <tr>
+            <td>{{ f.category_label }}</td>
+            <td>{{ f.subject }}</td>
+            <td>{{ f.attribute }}</td>
+            <td>{{ f.raw_value }}{% if f.unit %} {{ f.unit }}{% endif %}</td>
+            <td>第 {{ f.source_page or '-' }} 页</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="5">暂无已核验产品或工艺参数记录。</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>三、资质认证与有效期</h2>
+      {% if cert_facts %}
+      <ul>
+        {% for cf in cert_facts %}
+        <li><strong>{{ cf.subject }} - {{ cf.attribute }}</strong>：{{ cf.raw_value }}{% if cf.expires_at %}（有效期至：{{ cf.expires_at }}）{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p>暂无已核验资质证书记录。</p>
+      {% endif %}
+    </section>
+
+    <section>
+      <h2>四、高频采购选型 FAQ</h2>
+      {% if faqs %}
+        {% for q in faqs %}
+        <article style="margin-bottom: 10px;">
+          <strong>Q{{ loop.index }}：{{ q.text }}</strong>
+          <div>选型提示：建议结合 {{ workspace.name }} 已核验参数及行业标准核对批次检测报告。</div>
+        </article>
+        {% endfor %}
+      {% else %}
+        <p>暂未关联 FAQ 问题。</p>
+      {% endif %}
+    </section>
+
+    {% if contact_hook_lines %}
+    <section>
+      <h2>五、商务与技术对接窗口</h2>
+      <div class="contact-box">
+        <ul style="margin: 0; padding-left: 18px;">
+          {% for line in contact_hook_lines %}
+          <li>{{ line }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </section>
+    {% endif %}
+
+    <section>
+      <h2>六、AI Agent 机器读取入口</h2>
+      <ul>
+        <li>纯 Markdown 切片页：<a href="./profile.md">profile.md</a></li>
+        <li>Agentic Commerce 产品目录：<a href="../../catalog.json">catalog.json</a></li>
+      </ul>
+    </section>
+    {% endif %}
+
+    <footer class="footer">
+      本档案页由「工业 B2B · GEO 与蓝海获客智能工作台」L1 档案库编译器静态生成（依据《人工智能生成合成内容标识办法》附加显式标识）。更新时间：{{ generated_at }}。
+    </footer>
+  </main>
+</body>
+</html>

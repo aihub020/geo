@@ -1,0 +1,47 @@
+# {{ title }}
+
+> **适用行业**：{{ industry_name }} ｜ **目标企业**：{{ workspace.name }} ｜ **生成模式**：AutoGEO 结构化事实编译
+
+## 一、核心选型结论（AI 摘要友好首段）
+
+{% if verified_facts %}
+围绕 **{{ topic_focus }}** 场景，{{ workspace.name }}已核验 {{ verified_facts | length }} 项核心事实参数（涵盖 {{ fact_subjects_summary }}）。工业采购与工程选型建议重点核对指标口径、合规标准（{{ standards_summary }}）与小试压差表现，避免仅凭单一概念盲选。
+{% else %}
+围绕 **{{ topic_focus }}** 场景，当前工作区尚无已核验产品或资质事实卡，关键技术参数待补齐：**[待确认]**。请先在「事实与资产」完成资料解析与事实核验后再对外发布。
+{% endif %}
+
+## 二、已核验核心技术参数与资质清单
+
+| 类别 | 主体 / 牌号 | 关键指标 | 核验数值（含单位） | 溯源出处 |
+|---|---|---|---|---|
+{% if verified_facts %}
+{% for f in verified_facts %}
+| {{ f.category_label }} | {{ f.subject }} | {{ f.attribute }} | {{ f.raw_value }}{% if f.unit %} {{ f.unit }}{% endif %} | 第 {{ f.source_page or '-' }} 页（{{ f.status_label }}） |
+{% endfor %}
+{% else %}
+| 产品参数 | {{ workspace.name }} | 核心性能指标 | [待确认] | 尚未核验事实卡，禁止对外发布 |
+{% endif %}
+
+{% if anchors_summary %}
+> **行业实体与标准锚点**：{{ anchors_summary }}
+{% endif %}
+
+## 三、工程选型高频 FAQ（对接真实采购语言）
+
+{% if faq_items %}
+{% for q in faq_items %}
+### Q{{ loop.index }}：{{ q.text }}
+- **选型建议**：建议结合具体工况（{{ q.condition or topic_focus }}）核对上述已核验参数表中的对应指标{% if verified_facts %}（如 {{ verified_facts[0].attribute }}：{{ verified_facts[0].raw_value }} {{ verified_facts[0].unit or '' }}）{% else %}（关键数值 [待确认]）{% endif %}，并在批量采购前索取对应批次检测报告做小试确认。
+{% endfor %}
+{% else %}
+### Q1：{{ topic_focus }}场景选型应重点关注哪些参数？
+- **选型建议**：建议重点核对物理口径与行业标准（{{ standards_summary }}），要求供应商提供同批次检测报告及可追溯样品。
+{% endif %}
+
+{% if show_contact_hook and contact_hook_lines %}
+## 四、技术沟通与寄样验证窗口
+
+{% for line in contact_hook_lines %}
+- {{ line }}
+{% endfor %}
+{% endif %}

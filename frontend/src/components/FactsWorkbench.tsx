@@ -16,6 +16,7 @@ import {
   Space,
   Statistic,
   Table,
+  Tabs,
   Tag,
   Typography,
   Upload,
@@ -37,6 +38,9 @@ import {
 import dayjs from "dayjs";
 import type { ThemeTokens } from "../config/themeConfig";
 import type { WorkspaceItem } from "../services/workspaceApi";
+import { AssetGeneratorPanel } from "./AssetGeneratorPanel";
+import { ComplianceGatePanel } from "./ComplianceGatePanel";
+import { DirectoryCompilerPanel } from "./DirectoryCompilerPanel";
 import {
   ExpiryAlertResult,
   ExportSignoffResult,
@@ -373,7 +377,14 @@ export const FactsWorkbench: React.FC<FactsWorkbenchProps> = ({
   }
 
   return (
-    <Space direction="vertical" size={tokens.spacing.md_px} style={{ width: "100%" }}>
+    <Tabs
+      defaultActiveKey="facts"
+      items={[
+        {
+          key: "facts",
+          label: "资料解析与事实卡核验（T-04）",
+          children: (
+            <Space direction="vertical" size={tokens.spacing.md_px} style={{ width: "100%" }}>
       {expiryAlerts && (expiryAlerts.expired_count > 0 || expiryAlerts.expiring_soon_count > 0) && (
         <Alert
           type={expiryAlerts.expired_count > 0 ? "error" : "warning"}
@@ -975,6 +986,40 @@ export const FactsWorkbench: React.FC<FactsWorkbenchProps> = ({
           </Space>
         )}
       </Modal>
-    </Space>
+            </Space>
+          ),
+        },
+        {
+          key: "compliance",
+          label: "合规闸门与资产安检（T-14）",
+          children: (
+            <ComplianceGatePanel
+              tokens={tokens}
+              activeWorkspace={activeWorkspace}
+            />
+          ),
+        },
+        {
+          key: "asset_generator",
+          label: "资产编译向导（T-15）",
+          children: (
+            <AssetGeneratorPanel
+              tokens={tokens}
+              activeWorkspace={activeWorkspace}
+            />
+          ),
+        },
+        {
+          key: "directory_preview",
+          label: "L1 档案库静态编译（T-16）",
+          children: (
+            <DirectoryCompilerPanel
+              tokens={tokens}
+              activeWorkspace={activeWorkspace}
+            />
+          ),
+        },
+      ]}
+    />
   );
 };

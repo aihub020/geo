@@ -1,0 +1,54 @@
+# {{ workspace.name }}（{{ industry_name }}）
+
+- **档案状态**：{{ status_label }}
+- **访问路径**：`/{{ industry_slug }}/{{ slug }}/`
+- **索引许可**：{{ "允许收录 (index)" if is_indexable else "防降权保护 (noindex)" }}
+- **更新时间**：{{ generated_at }}
+
+## 企业基础概况
+
+{% if profile_facts %}
+{% for pf in profile_facts %}
+- **{{ pf.attribute }}**：{{ pf.raw_value }}{% if pf.unit %} {{ pf.unit }}{% endif %}
+{% endfor %}
+{% else %}
+- {{ workspace.name }}（{{ industry_name }}）基础工商公开档案。
+{% endif %}
+
+{% if status == 'online' %}
+## 已核验核心参数与资质（{{ spec_facts | length }} 项）
+
+| 类别 | 主体 / 牌号 | 参数指标 | 核验数值 | 出处页码 |
+|---|---|---|---|---|
+{% for f in spec_facts %}
+| {{ f.category_label }} | {{ f.subject }} | {{ f.attribute }} | {{ f.raw_value }}{% if f.unit %} {{ f.unit }}{% endif %} | 第 {{ f.source_page or '-' }} 页 |
+{% else %}
+| - | - | 暂无已核验产品参数 | - | - |
+{% endfor %}
+
+{% if cert_facts %}
+## 资质认证
+
+{% for cf in cert_facts %}
+- **{{ cf.subject }} - {{ cf.attribute }}**：{{ cf.raw_value }}{% if cf.expires_at %}（有效期至 {{ cf.expires_at }}）{% endif %}
+{% endfor %}
+{% endif %}
+
+{% if faqs %}
+## 选型常见问题（FAQ）
+
+{% for q in faqs %}
+- **Q{{ loop.index }}：{{ q.text }}**
+{% endfor %}
+{% endif %}
+
+{% if contact_hook_lines %}
+## 商务与技术联系窗口
+
+{% for line in contact_hook_lines %}
+- {{ line }}
+{% endfor %}
+{% endif %}
+{% else %}
+> 注：当前档案处于停费降级状态（`degraded`），产品技术参数与商务联系窗口已自动剥离。
+{% endif %}
