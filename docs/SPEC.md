@@ -431,8 +431,8 @@ output_schema: "EntityMentionJudgment"  # 对应 Pydantic Schema 类名
 | 蓝海情报 | `GET /signals/providers`、`POST /signals/fetch`、`GET /signals`、`POST /signals/topics/analyze`、`GET /signals/topics`、`POST /workspaces/{id}/blue-ocean/analyze`、`GET /workspaces/{id}/opportunities`、`PATCH /workspaces/{id}/opportunities/{card_id}`、`POST /workspaces/{id}/opportunities/{card_id}/promote-questions`、`POST /blue-ocean/industry-report` |
 | 问题库 | `POST /workspaces/{id}/questions/mine`、`POST /workspaces/{id}/questions/cluster`、`POST /workspaces/{id}/question-sets/freeze` |
 | 实测与校准 | `POST /workspaces/{id}/runs/estimate`、`POST /workspaces/{id}/runs`、`GET /runs/{run_id}`、`POST /calibration/capture` |
-| 判定与指标 | `POST /runs/{run_id}/judge`、`GET /workspaces/{id}/metrics/overview`、`GET /workspaces/{id}/metrics/diff` |
-| 资产与台账 | `GET /assets/generators`、`POST/GET /workspaces/{id}/assets`、`POST /workspaces/{id}/assets/generate`、`POST /assets/{asset_id}/compliance-check`、`PATCH /workspaces/{id}/assets/{asset_id}/status`、`GET /workspaces/{id}/directory`、`POST /workspaces/{id}/directory/compile`、`PATCH /workspaces/{id}/directory/index-submissions`、`POST/GET /workspaces/{id}/action-logs` |
+| 判定与指标 | `POST /runs/{run_id}/judge`、`GET /workspaces/{id}/metrics/overview`、`GET /workspaces/{id}/metrics/diff`、`GET /workspaces/{id}/metrics/timeline`、`POST /workspaces/{id}/reports/visibility-audit`、`POST /workspaces/{id}/reports/monthly-assessment` |
+| 资产与台账 | `GET /assets/generators`、`POST/GET /workspaces/{id}/assets`、`POST /workspaces/{id}/assets/generate`、`POST /assets/{asset_id}/compliance-check`、`PATCH /workspaces/{id}/assets/{asset_id}/status`、`GET /workspaces/{id}/directory`、`POST /workspaces/{id}/directory/compile`、`PATCH /workspaces/{id}/directory/index-submissions`、`GET /workspaces/{id}/action-logs/meta`、`POST/GET /workspaces/{id}/action-logs`、`PATCH/DELETE /workspaces/{id}/action-logs/{log_id}`、`POST /workspaces/{id}/action-logs/sync-citations` |
 
 ### 5.5 C 端校准插件 (`extension/`) 与 L1 档案库静态编译规格
 - **C 端插件合规与结构**：

@@ -76,6 +76,12 @@ export interface MetricsOverviewResult {
   };
   quadrant_summary: Record<string, number>;
   hallucination_count: number;
+  action_hit_summary?: {
+    total_actions: number;
+    hit_actions: number;
+    action_url_hit_rate: number;
+    total_post_publish_citation_hits: number;
+  };
 }
 
 export interface DidBlock {
@@ -88,10 +94,82 @@ export interface DidBlock {
   is_statistically_positive: boolean;
 }
 
+export interface ComparisonCitationItem {
+  citation_id: string;
+  raw_url: string;
+  normalized_url: string;
+  domain: string;
+  platform_type: string;
+  is_self_owned: boolean;
+  matched_action_log_id: string | null;
+  matched_action_platform: string | null;
+}
+
+export interface RepresentativeAnswerPayload {
+  answer_record_id: string;
+  repeat_index: number;
+  answer_text: string;
+  is_mentioned: boolean;
+  is_recommended: boolean;
+  rank_position: number | null;
+  stance: "positive" | "neutral" | "negative";
+  captured_at: string | null;
+  citations: ComparisonCitationItem[];
+}
+
+export interface QuestionSideBySideItem {
+  question_id: string;
+  question_text: string;
+  group: "treatment" | "control" | "explore" | string;
+  quadrant: string;
+  intent: string;
+  baseline_mention_rate: number;
+  retest_mention_rate: number;
+  mention_delta: number;
+  baseline_weighted_visibility: number;
+  retest_weighted_visibility: number;
+  weighted_delta: number;
+  change_status: "improved" | "unchanged" | "regressed";
+  hit_action_urls: string[];
+  baseline_answer: RepresentativeAnswerPayload | null;
+  retest_answer: RepresentativeAnswerPayload | null;
+}
+
+export interface RetestCitationHitItem {
+  citation_id: string;
+  action_log_id: string;
+  action_type: string;
+  platform: string;
+  published_url: string;
+  published_at: string | null;
+  question_id: string;
+  question_text: string;
+  raw_url: string;
+  normalized_url: string;
+  captured_at: string | null;
+}
+
+export interface ActionBetweenRunsItem {
+  id: string;
+  action_type: string;
+  action_type_label: string;
+  platform: string;
+  published_url: string;
+  published_at: string | null;
+  index_submitted: boolean;
+  in_between_window: boolean;
+  is_hit: boolean;
+  post_publish_hit_count: number;
+}
+
 export interface MetricsDiffResult {
   workspace_id: string;
   baseline_run_id: string;
   retest_run_id: string;
+  baseline_question_set_version: string;
+  retest_question_set_version: string;
+  question_set_changed: boolean;
+  question_set_warning: string | null;
   baseline_fingerprint: string;
   retest_fingerprint: string;
   fingerprint_changed: boolean;
@@ -101,12 +179,80 @@ export interface MetricsDiffResult {
   retest_metrics: VisibilityMetricsPayload;
   did_mention_rate: DidBlock;
   did_weighted_visibility: DidBlock;
+  highlight_terms: string[];
+  actions_between_runs: ActionBetweenRunsItem[];
+  retest_citation_hits: RetestCitationHitItem[];
+  question_comparisons: QuestionSideBySideItem[];
+}
+
+export interface TimelineRunPoint {
+  run_id: string;
+  x_label: string;
+  run_type: string;
+  channel_id: string;
+  channel_name: string;
+  channel_fingerprint: string;
+  fingerprint_changed_from_prev: boolean;
+  question_set_id: string;
+  question_set_version: string;
+  created_at: string | null;
+  sample_count: number;
+  exposure_rate: number;
+  mention_rate: number;
+  recommendation_rate: number;
+  weighted_visibility: number;
+  top1_rate: number;
+  ci_bootstrap_mention: [number, number];
+}
+
+export interface TimelineActionMarker {
+  action_id: string;
+  action_type: string;
+  action_type_label: string;
+  platform: string;
+  published_url: string;
+  published_at: string | null;
+  aligned_run_index: number | null;
+  aligned_x_label: string | null;
+  is_hit: boolean;
+  post_publish_hit_count: number;
+}
+
+export interface MetricsTimelineResult {
+  workspace_id: string;
+  workspace_name: string;
+  retest_interval_days: number;
+  days_since_last_run: number | null;
+  retest_due: boolean;
+  has_fingerprint_drift: boolean;
+  run_points: TimelineRunPoint[];
+  action_markers: TimelineActionMarker[];
+  action_hit_summary: {
+    total_actions: number;
+    hit_actions: number;
+    action_url_hit_rate: number;
+    total_post_publish_citation_hits: number;
+  };
 }
 
 export interface VisibilityReportResult {
   asset_id: string;
   workspace_id: string;
   report_tier: "fast" | "deep";
+  filename: string;
+  output_path: string;
+  pdf_generated: boolean;
+  fallback_mode: string | null;
+  html_content: string;
+}
+
+export interface MonthlyAssessmentReportResult {
+  asset_id: string;
+  workspace_id: string;
+  period_label: string;
+  baseline_run_id: string;
+  retest_run_id: string;
+  baseline_invalidated: boolean;
   filename: string;
   output_path: string;
   pdf_generated: boolean;
@@ -135,12 +281,42 @@ export function fetchMetricsDiff(
   return requestApiJson<MetricsDiffResult>(url);
 }
 
+export function fetchMetricsTimeline(
+  workspaceId: string,
+  filters?: { question_set_id?: string; channel_id?: string }
+): Promise<MetricsTimelineResult> {
+  const params = new URLSearchParams();
+  if (filters?.question_set_id) params.set("question_set_id", filters.question_set_id);
+  if (filters?.channel_id) params.set("channel_id", filters.channel_id);
+  const qs = params.toString();
+  const base = API_ENDPOINTS.workspaceMetricsTimeline(workspaceId);
+  return requestApiJson<MetricsTimelineResult>(qs ? `${base}?${qs}` : base);
+}
+
 export function exportVisibilityReport(
   workspaceId: string,
   payload: { report_tier: "fast" | "deep"; run_id?: string; export_pdf?: boolean }
 ): Promise<VisibilityReportResult> {
   return requestApiJson<VisibilityReportResult>(
     API_ENDPOINTS.workspaceVisibilityReport(workspaceId),
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function exportMonthlyAssessmentReport(
+  workspaceId: string,
+  payload: {
+    baseline_run_id?: string;
+    retest_run_id?: string;
+    period_label?: string;
+    export_pdf?: boolean;
+  }
+): Promise<MonthlyAssessmentReportResult> {
+  return requestApiJson<MonthlyAssessmentReportResult>(
+    API_ENDPOINTS.workspaceMonthlyAssessmentReport(workspaceId),
     {
       method: "POST",
       body: JSON.stringify(payload),

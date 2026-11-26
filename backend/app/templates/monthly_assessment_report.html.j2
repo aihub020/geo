@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <title>{{ workspace.name }} · GEO 托管月度考核报告（{{ period_label }}）</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      color: #1d2129;
+      background: #f4f6f9;
+      margin: 0;
+      padding: 20px;
+      line-height: 1.55;
+      font-size: 12.5px;
+    }
+    .page {
+      max-width: 960px;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 26px 32px;
+      border-radius: 10px;
+      border: 1px solid #e5e6eb;
+    }
+    .header {
+      border-bottom: 2px solid #165dff;
+      padding-bottom: 14px;
+      margin-bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+    }
+    .title { font-size: 21px; font-weight: 700; color: #0f172a; margin: 0; }
+    .sub { color: #4e5969; margin-top: 4px; font-size: 12px; }
+    .badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: #e8f3ff;
+      color: #165dff;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    .alert-danger {
+      background: #fff1f0;
+      border: 1px solid #ffccc7;
+      border-left: 4px solid #f53f3f;
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      color: #a8071a;
+      font-size: 12px;
+    }
+    .alert-info {
+      background: #f0f5ff;
+      border: 1px solid #adc6ff;
+      border-radius: 6px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+      color: #1d39c4;
+      font-size: 12px;
+    }
+    .muted-block {
+      opacity: 0.55;
+      filter: grayscale(65%);
+    }
+    h2 {
+      font-size: 15px;
+      color: #0f172a;
+      border-left: 4px solid #165dff;
+      padding-left: 10px;
+      margin: 22px 0 10px 0;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .kpi-card {
+      background: #f7f8fa;
+      border: 1px solid #e5e6eb;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .kpi-label { font-size: 11.5px; color: #4e5969; }
+    .kpi-val { font-size: 19px; font-weight: 700; color: #165dff; margin: 3px 0; }
+    .kpi-val.positive { color: #00b42a; }
+    .kpi-sub { font-size: 11px; color: #86909c; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 12px;
+    }
+    th, td {
+      border: 1px solid #e5e6eb;
+      padding: 6px 8px;
+      text-align: left;
+      vertical-align: top;
+      word-break: break-word;
+    }
+    th { background: #f2f3f5; font-weight: 600; color: #1d2129; }
+    .tag {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .tag-ok { background: #e8ffea; color: #00b42a; }
+    .tag-blue { background: #e8f3ff; color: #165dff; }
+    .tag-warn { background: #fff7e8; color: #ff7d00; }
+    .tag-gray { background: #f2f3f5; color: #4e5969; }
+    .compare-card {
+      border: 1px solid #e5e6eb;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+      page-break-inside: avoid;
+    }
+    .compare-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .ans-box {
+      background: #f7f8fa;
+      border: 1px solid #e5e6eb;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 11.5px;
+    }
+    .ans-box.after {
+      border-color: #b7eb8f;
+      background: #f6ffed;
+    }
+    .footer {
+      margin-top: 24px;
+      padding-top: 12px;
+      border-top: 1px dashed #c9cdd4;
+      color: #86909c;
+      font-size: 11px;
+    }
+    @media print {
+      body { background: #ffffff; padding: 0; }
+      .page { border: none; padding: 0; max-width: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="header">
+      <div>
+        <h1 class="title">{{ workspace.name }} · GEO 托管月度考核报告</h1>
+        <div class="sub">
+          考核周期：{{ period_label }} ｜ 行业包：{{ industry_name }} ｜ 考核题库：{{ diff.retest_question_set_version or diff.baseline_question_set_version or "默认冻结题库" }} ｜ 生成时间：{{ generated_at }}
+        </div>
+      </div>
+      <span class="badge">合同考核交付版</span>
+    </div>
+
+    {% if diff.baseline_invalidated %}
+    <div class="alert-danger">
+      <strong>【通道指纹漂移告警 · 基线已失效】</strong>{{ diff.invalidation_reason }}
+      （基线指纹 {{ diff.baseline_fingerprint[:14] }}… ≠ 复测指纹 {{ diff.retest_fingerprint[:14] }}…，依据合同免责条款，本次对比数据已置灰降权，不作为正式达标判定。）
+    </div>
+    {% else %}
+    <div class="alert-info">
+      <strong>通道指纹核验通过：</strong>基线与复测批次均在相同通道指纹（{{ diff.retest_fingerprint[:14] }}…）下完成采样；
+      API–C 端一致性系数：{% if overview.api_app_consistency.consistency_rate is not none %}{{ "%.1f"|format(overview.api_app_consistency.consistency_rate * 100) }}%（已校准 {{ overview.api_app_consistency.compared_questions }} 题）{% else %}本周期暂无 C 端校准记录{% endif %}。
+    </div>
+    {% endif %}
+
+    {% if diff.question_set_warning %}
+    <div class="alert-danger">
+      <strong>题库一致性提示：</strong>{{ diff.question_set_warning }}
+    </div>
+    {% endif %}
+
+    <h2>一、核心可见度指标前后对比（三率防倒挂 + 95% Bootstrap 区间）</h2>
+    <div class="{% if diff.baseline_invalidated %}muted-block{% endif %}">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">复测曝光率 E（提及或引用）</div>
+          <div class="kpi-val">{{ "%.1f"|format(diff.retest_metrics.exposure_rate * 100) }}%</div>
+          <div class="kpi-sub">基线 {{ "%.1f"|format(diff.baseline_metrics.exposure_rate * 100) }}% · 95% CI [{{ "%.1f"|format(diff.retest_metrics.ci_bootstrap.exposure_rate[0] * 100) }}%, {{ "%.1f"|format(diff.retest_metrics.ci_bootstrap.exposure_rate[1] * 100) }}%]</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">复测提及率 M（正文点名）</div>
+          <div class="kpi-val">{{ "%.1f"|format(diff.retest_metrics.mention_rate * 100) }}%</div>
+          <div class="kpi-sub">基线 {{ "%.1f"|format(diff.baseline_metrics.mention_rate * 100) }}% · 95% CI [{{ "%.1f"|format(diff.retest_metrics.ci_bootstrap.mention_rate[0] * 100) }}%, {{ "%.1f"|format(diff.retest_metrics.ci_bootstrap.mention_rate[1] * 100) }}%]</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">复测推荐率 R（正向推荐）</div>
+          <div class="kpi-val positive">{{ "%.1f"|format(diff.retest_metrics.recommendation_rate * 100) }}%</div>
+          <div class="kpi-sub">基线 {{ "%.1f"|format(diff.baseline_metrics.recommendation_rate * 100) }}% · 加权可见度 {{ "%.1f"|format(diff.retest_metrics.weighted_visibility * 100) }}%</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">发布 URL 引用命中率</div>
+          <div class="kpi-val positive">{{ "%.1f"|format(action_hit_summary.action_url_hit_rate * 100) }}%</div>
+          <div class="kpi-sub">命中台账 {{ action_hit_summary.hit_actions }}/{{ action_hit_summary.total_actions }} · 上线后引用 {{ action_hit_summary.total_post_publish_citation_hits }} 次</div>
+        </div>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>核心考核指标</th>
+            <th>基线批次</th>
+            <th>复测批次</th>
+            <th>绝对变化</th>
+            <th>复测 95% 区间（Bootstrap）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>曝光率 E（提及或引用）</td>
+            <td>{{ "%.1f"|format(diff.baseline_metrics.exposure_rate * 100) }}%</td>
+            <td>{{ "%.1f"|format(diff.retest_metrics.exposure_rate * 100) }}%</td>
+            <td>{{ "%+.1f"|format((diff.retest_metrics.exposure_rate - diff.baseline_metrics.exposure_rate) * 100) }}%</td>
+            <td>[{{ "%.1f"|format(diff.retest_metrics.ci_bootstrap.exposure_rate[0] * 100) }}%, {{ "%.1f"|format(diff.retest_metrics.ci_bootstrap.exposure_rate[1] * 100) }}%]</td>
+          </tr>
+          <tr>
+            <td>提及率 M（正文点名）</td>
+            <td>{{ "%.1f"|format(diff.baseline_metrics.mention_rate * 100) }}%</td>
+            <td>{{ "%.1f"|format(diff.retest_metrics.mention_rate * 100) }}%</td>
+            <td>{{ "%+.1f"|format((diff.retest_metrics.mention_rate - diff.baseline_metrics.mention_rate) * 100) }}%</td>
+            <td>[{{ "%.1f"|format(diff.retest_metrics.ci_bootstrap.mention_rate[0] * 100) }}%, {{ "%.1f"|format(diff.retest_metrics.ci_bootstrap.mention_rate[1] * 100) }}%]</td>
+          </tr>
+          <tr>
+            <td>推荐率 R（正向推荐）</td>
+            <td>{{ "%.1f"|format(diff.baseline_metrics.recommendation_rate * 100) }}%</td>
+            <td>{{ "%.1f"|format(diff.retest_metrics.recommendation_rate * 100) }}%</td>
+            <td>{{ "%+.1f"|format((diff.retest_metrics.recommendation_rate - diff.baseline_metrics.recommendation_rate) * 100) }}%</td>
+            <td>[{{ "%.1f"|format(diff.retest_metrics.ci_bootstrap.recommendation_rate[0] * 100) }}%, {{ "%.1f"|format(diff.retest_metrics.ci_bootstrap.recommendation_rate[1] * 100) }}%]</td>
+          </tr>
+          <tr>
+            <td>位置加权可见度</td>
+            <td>{{ "%.1f"|format(diff.baseline_metrics.weighted_visibility * 100) }}%</td>
+            <td>{{ "%.1f"|format(diff.retest_metrics.weighted_visibility * 100) }}%</td>
+            <td>{{ "%+.1f"|format((diff.retest_metrics.weighted_visibility - diff.baseline_metrics.weighted_visibility) * 100) }}%</td>
+            <td>[{{ "%.1f"|format(diff.retest_metrics.ci_bootstrap.weighted_visibility[0] * 100) }}%, {{ "%.1f"|format(diff.retest_metrics.ci_bootstrap.weighted_visibility[1] * 100) }}%]</td>
+          </tr>
+          <tr>
+            <td>首位率 / 声量份额 SoV</td>
+            <td>{{ "%.1f"|format(diff.baseline_metrics.top1_rate * 100) }}% / {{ "%.1f"|format(diff.baseline_metrics.share_of_voice * 100) }}%</td>
+            <td>{{ "%.1f"|format(diff.retest_metrics.top1_rate * 100) }}% / {{ "%.1f"|format(diff.retest_metrics.share_of_voice * 100) }}%</td>
+            <td>{{ "%+.1f"|format((diff.retest_metrics.top1_rate - diff.baseline_metrics.top1_rate) * 100) }}%</td>
+            <td>事实准确率：{% if diff.retest_metrics.fact_accuracy is not none %}{{ "%.1f"|format(diff.retest_metrics.fact_accuracy * 100) }}%{% else %}暂无冲突声明{% endif %}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>二、直接证据：执行台账落地动作与发布 URL 引用命中明细</h2>
+    {% if diff.actions_between_runs %}
+    <table>
+      <thead>
+        <tr>
+          <th>动作类型</th>
+          <th>发布平台</th>
+          <th>真实发布 URL</th>
+          <th>发布时间</th>
+          <th>索引状态</th>
+          <th>AI 引用命中</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for act in diff.actions_between_runs %}
+        <tr>
+          <td>{{ act.action_type_label }}</td>
+          <td>{{ act.platform }}</td>
+          <td>{{ act.published_url }}</td>
+          <td>{{ (act.published_at or "")[:10] }}</td>
+          <td>{% if act.index_submitted %}<span class="tag tag-ok">已提交</span>{% else %}<span class="tag tag-gray">未提交</span>{% endif %}</td>
+          <td>{% if act.is_hit %}<span class="tag tag-ok">命中 {{ act.post_publish_hit_count }} 次</span>{% else %}<span class="tag tag-gray">待命中</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p>本周期暂未登记新的执行台账上线动作。</p>
+    {% endif %}
+
+    {% if diff.retest_citation_hits %}
+    <table style="margin-top: 10px;">
+      <thead>
+        <tr>
+          <th>复测命中问题</th>
+          <th>命中平台</th>
+          <th>AI 原始返回引用 URL（直接证据）</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for hit in diff.retest_citation_hits %}
+        <tr>
+          <td>{{ hit.question_text }}</td>
+          <td>{{ hit.platform }}</td>
+          <td>{{ hit.raw_url }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+
+    <h2>三、原文证据：同一问题优化前后回答并排核对（展示前 {{ top_comparisons|length }} 题）</h2>
+    {% if top_comparisons %}
+      {% for item in top_comparisons %}
+      <div class="compare-card">
+        <div class="compare-header">
+          <span>
+            <span class="tag tag-blue">{{ item.group }}</span>
+            {{ item.question_text }}
+          </span>
+          <span class="tag {% if item.change_status == 'improved' %}tag-ok{% elif item.change_status == 'regressed' %}tag-warn{% else %}tag-gray{% endif %}">
+            提及率 {{ "%.0f"|format(item.baseline_mention_rate * 100) }}% → {{ "%.0f"|format(item.retest_mention_rate * 100) }}%（{{ "%+.0f"|format(item.mention_delta * 100) }}%）
+          </span>
+        </div>
+        <div class="compare-grid">
+          <div class="ans-box">
+            <strong>优化前（基线）：</strong>
+            {% if item.baseline_answer %}
+              {{ item.baseline_answer.answer_text[:280] }}
+            {% else %}
+              无有效回答记录
+            {% endif %}
+          </div>
+          <div class="ans-box after">
+            <strong>优化后（复测）：</strong>
+            {% if item.retest_answer %}
+              {{ item.retest_answer.answer_text[:280] }}
+            {% else %}
+              无有效回答记录
+            {% endif %}
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+      <p>暂无同题前后配对回答原文。</p>
+    {% endif %}
+
+    <h2>四、统计证据：对照组双重差分（DiD）净效果评估</h2>
+    <div class="{% if diff.baseline_invalidated %}muted-block{% endif %}">
+      <table>
+        <thead>
+          <tr>
+            <th>评估维度</th>
+            <th>实验组均值变化（{{ diff.did_mention_rate.treatment_questions }} 题）</th>
+            <th>对照组均值变化（{{ diff.did_mention_rate.control_questions }} 题）</th>
+            <th>DiD 净提升 Δ = (T后-T前)-(C后-C前)</th>
+            <th>95% 配对 Bootstrap 区间</th>
+            <th>统计显著性</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>提及率 M</td>
+            <td>{{ "%+.1f"|format(diff.did_mention_rate.treatment_mean_delta * 100) }}%</td>
+            <td>{{ "%+.1f"|format(diff.did_mention_rate.control_mean_delta * 100) }}%</td>
+            <td><strong>{{ "%+.1f"|format(diff.did_mention_rate.did_point * 100) }}%</strong></td>
+            <td>[{{ "%+.1f"|format(diff.did_mention_rate.ci_95[0] * 100) }}%, {{ "%+.1f"|format(diff.did_mention_rate.ci_95[1] * 100) }}%]</td>
+            <td>{% if diff.did_mention_rate.is_statistically_positive %}<span class="tag tag-ok">统计显著正向</span>{% else %}<span class="tag tag-gray">区间含 0 / 样本积累中</span>{% endif %}</td>
+          </tr>
+          <tr>
+            <td>位置加权可见度</td>
+            <td>{{ "%+.1f"|format(diff.did_weighted_visibility.treatment_mean_delta * 100) }}%</td>
+            <td>{{ "%+.1f"|format(diff.did_weighted_visibility.control_mean_delta * 100) }}%</td>
+            <td><strong>{{ "%+.1f"|format(diff.did_weighted_visibility.did_point * 100) }}%</strong></td>
+            <td>[{{ "%+.1f"|format(diff.did_weighted_visibility.ci_95[0] * 100) }}%, {{ "%+.1f"|format(diff.did_weighted_visibility.ci_95[1] * 100) }}%]</td>
+            <td>{% if diff.did_weighted_visibility.is_statistically_positive %}<span class="tag tag-ok">统计显著正向</span>{% else %}<span class="tag tag-gray">区间含 0 / 样本积累中</span>{% endif %}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>五、业务证据：脱敏询盘来源与 AI 渠道占比</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>累计脱敏询盘数</th>
+          <th>AI 渠道来源询盘数</th>
+          <th>AI 渠道占比</th>
+          <th>平均首次响应时长</th>
+          <th>成交转化率</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>{{ inquiry_stats.total_inquiries }} 条</td>
+          <td>{{ inquiry_stats.ai_source_inquiries }} 条</td>
+          <td>{{ "%.1f"|format(inquiry_stats.ai_source_share * 100) }}%</td>
+          <td>{% if inquiry_stats.avg_first_response_mins is not none %}{{ "%.1f"|format(inquiry_stats.avg_first_response_mins) }} 分钟{% else %}暂无数据{% endif %}</td>
+          <td>{{ "%.1f"|format(inquiry_stats.conversion_rate * 100) }}%</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>六、下月工作重点与复盘建议</h2>
+    <ul>
+      {% for item in next_month_recommendations %}
+      <li>{{ item }}</li>
+      {% endfor %}
+    </ul>
+
+    <div class="footer">
+      <div>{{ aigc_disclosure_text }}</div>
+      <div>合规声明：本报告全部数据源自工作区不可变原始回答存证（answer_records）与已核验事实底座，严禁伪造引用或承诺绝对排名。</div>
+    </div>
+  </div>
+</body>
+</html>

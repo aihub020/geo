@@ -29,7 +29,7 @@
 | **首位率** | `top1_rate` | `rank_position == 1` 的有效样本占比 | $\le M$ |
 | **声量份额 (SoV)** | `share_of_voice` | 我方被提及总次数 / 所有追踪实体（我方+竞品）被提及总次数 | 分母为 $0$ 时记 $0.0$ |
 | **引用份额** | `citation_share` | 命中我方实体域名的引用条数 / 有效样本全部引用总条数 | 分母为 $0$ 时记 $0.0$ |
-| **发布 URL 命中率** | `action_url_hit_rate` | `action_logs` 已发布 URL 在上线后复测窗口内被任一 AI 引用命中的比例 | 按规范化 URL 或公众号指纹匹配 |
+| **发布 URL 命中率** | `action_url_hit_rate` | `action_logs` 中含有效 `published_url` 的执行动作，在上线后复测窗口内（`captured_at >= published_at`）被任一有效样本（`is_valid=True` 且所属批次非 `suspected_outage`/`judge_bug_blocked`/`budget_rejected`）的 AI 引用命中的台账占比；纯函数实现于 `metrics/visibility.py::compute_action_url_hit_rate` | 按规范化 URL、`final_url` 或公众号指纹匹配；上线前历史引用不计入命中率 |
 | **事实准确率** | `fact_accuracy` | $\text{一致声明数} / (\text{一致声明数} + \text{冲突声明数})$ | `事实卡未覆盖` 与 `unparseable` 不计入分母 |
 | **负面率** | `negative_rate` | 提及我方且 `stance == 'negative'` 的样本占全部有效样本（及占提及样本）比例 | 同步关联疑似误导信源 URL |
 | **API–App 一致性系数** | `api_app_consistency` | 同题同期，API 端（同题重复采样提及率 $\ge \text{api\_mention\_threshold}$，默认 $0.50$ 多数表决记为 $1$，否则记 $0$）与 C 端单次校准（提及记 $1$，未提及记 $0$）结果一致的题目占比 | 阈值由 `calibration.api_mention_threshold` 控制 |

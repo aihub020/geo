@@ -21,20 +21,18 @@ import {
   FileTextOutlined,
   PrinterOutlined,
   ReloadOutlined,
-  SwapOutlined,
 } from "@ant-design/icons";
 import type { ThemeTokens } from "../config/themeConfig";
 import type { WorkspaceItem } from "../services/workspaceApi";
 import { MonitoringRunItem, fetchRuns } from "../services/runApi";
 import {
   EntityComparisonItem,
-  MetricsDiffResult,
   MetricsOverviewResult,
   VisibilityReportResult,
   exportVisibilityReport,
-  fetchMetricsDiff,
   fetchMetricsOverview,
 } from "../services/reportApi";
+import { RetestComparisonPanel } from "./RetestComparisonPanel";
 
 const { Text } = Typography;
 
@@ -52,12 +50,6 @@ export const ReportWorkbench: React.FC<ReportWorkbenchProps> = ({ tokens, active
   const [overview, setOverview] = useState<MetricsOverviewResult | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
 
-  // 双批次 DiD 对比
-  const [baselineRunId, setBaselineRunId] = useState<string | undefined>(undefined);
-  const [retestRunId, setRetestRunId] = useState<string | undefined>(undefined);
-  const [diffResult, setDiffResult] = useState<MetricsDiffResult | null>(null);
-  const [comparing, setComparing] = useState<boolean>(false);
-
   // 体检报告弹窗
   const [exporting, setExporting] = useState<boolean>(false);
   const [reportResult, setReportResult] = useState<VisibilityReportResult | null>(null);
@@ -74,13 +66,6 @@ export const ReportWorkbench: React.FC<ReportWorkbenchProps> = ({ tokens, active
       ]);
       setRuns(runList);
       setOverview(ov);
-      if (runList.length >= 2) {
-        setBaselineRunId((curr) => curr ?? runList[runList.length - 1].id);
-        setRetestRunId((curr) => curr ?? runList[0].id);
-      } else if (runList.length === 1) {
-        setBaselineRunId(runList[0].id);
-        setRetestRunId(runList[0].id);
-      }
     } catch (err) {
       message.error(err instanceof Error ? err.message : "加载可见度指标失败");
     } finally {
@@ -90,7 +75,6 @@ export const ReportWorkbench: React.FC<ReportWorkbenchProps> = ({ tokens, active
 
   useEffect(() => {
     setSelectedRunId(undefined);
-    setDiffResult(null);
     if (activeWorkspace) {
       void loadData();
     } else {
@@ -102,22 +86,6 @@ export const ReportWorkbench: React.FC<ReportWorkbenchProps> = ({ tokens, active
   if (!activeWorkspace) {
     return <Empty description="请先选择客户工作区" />;
   }
-
-  const handleCompareRuns = async () => {
-    if (!baselineRunId || !retestRunId) {
-      message.warning("请分别选择基线批次与复测批次");
-      return;
-    }
-    setComparing(true);
-    try {
-      const res = await fetchMetricsDiff(activeWorkspace.id, baselineRunId, retestRunId);
-      setDiffResult(res);
-    } catch (err) {
-      message.error(err instanceof Error ? err.message : "双批次 DiD 对比失败");
-    } finally {
-      setComparing(false);
-    }
-  };
 
   const handleExportReport = async (tier: "fast" | "deep") => {
     setExporting(true);
@@ -344,94 +312,12 @@ export const ReportWorkbench: React.FC<ReportWorkbenchProps> = ({ tokens, active
         </Col>
       </Row>
 
-      {/* 4. 双批次复测与对照组 DiD 对比 */}
-      <Card
-        title="双批次复测与对照组双重差分（DiD）对比"
-        extra={
-          <Space wrap>
-            <Select
-              placeholder="基线批次"
-              style={{ width: 220 }}
-              value={baselineRunId}
-              onChange={setBaselineRunId}
-              options={runs.map((r) => ({
-                value: r.id,
-                label: `基线：${r.channel_name ?? r.channel_key} (${new Date(r.created_at).toLocaleDateString()})`,
-              }))}
-            />
-            <Select
-              placeholder="复测批次"
-              style={{ width: 220 }}
-              value={retestRunId}
-              onChange={setRetestRunId}
-              options={runs.map((r) => ({
-                value: r.id,
-                label: `复测：${r.channel_name ?? r.channel_key} (${new Date(r.created_at).toLocaleDateString()})`,
-              }))}
-            />
-            <Button
-              type="primary"
-              icon={<SwapOutlined />}
-              loading={comparing}
-              onClick={() => void handleCompareRuns()}
-            >
-              计算 DiD 净效果
-            </Button>
-          </Space>
-        }
-      >
-        {!diffResult ? (
-          <Text type="secondary">选择「基线批次」与「复测批次」并点击计算，可检验指纹一致性与实验组净提升。</Text>
-        ) : (
-          <Space direction="vertical" size={tokens.spacing.sm_px} style={{ width: "100%" }}>
-            {diffResult.baseline_invalidated && (
-              <Alert
-                type="error"
-                showIcon
-                message="通道指纹漂移告警：基线已失效（模型或联网参数发生变更）"
-                description={diffResult.invalidation_reason}
-              />
-            )}
-            <div style={{ opacity: diffResult.baseline_invalidated ? 0.55 : 1 }}>
-              <Row gutter={[tokens.spacing.md_px, tokens.spacing.sm_px]}>
-                <Col xs={12} md={6}>
-                  <Statistic
-                    title="实验组提及率变化"
-                    value={Number((diffResult.did_mention_rate.treatment_mean_delta * 100).toFixed(1))}
-                    suffix="%"
-                  />
-                </Col>
-                <Col xs={12} md={6}>
-                  <Statistic
-                    title="对照组提及率变化"
-                    value={Number((diffResult.did_mention_rate.control_mean_delta * 100).toFixed(1))}
-                    suffix="%"
-                  />
-                </Col>
-                <Col xs={12} md={6}>
-                  <Statistic
-                    title="DiD 净提升（提及率）"
-                    value={Number((diffResult.did_mention_rate.did_point * 100).toFixed(1))}
-                    suffix="%"
-                    valueStyle={{
-                      color: diffResult.did_mention_rate.is_statistically_positive
-                        ? tokens.colors.success
-                        : tokens.colors.text_primary,
-                    }}
-                  />
-                </Col>
-                <Col xs={12} md={6}>
-                  <Statistic
-                    title="DiD 净提升（加权可见度）"
-                    value={Number((diffResult.did_weighted_visibility.did_point * 100).toFixed(1))}
-                    suffix="%"
-                  />
-                </Col>
-              </Row>
-            </div>
-          </Space>
-        )}
-      </Card>
+      {/* 4. 多轮复测趋势图、动作时间轴叠加、通道指纹校验、DiD 与前后原文并排对比（T-18） */}
+      <RetestComparisonPanel
+        tokens={tokens}
+        activeWorkspace={activeWorkspace}
+        runs={runs}
+      />
 
       {/* 报告预览与打印导出 PDF 弹窗 */}
       <Modal

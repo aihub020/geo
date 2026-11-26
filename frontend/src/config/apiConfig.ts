@@ -87,8 +87,12 @@ export const API_ENDPOINTS = {
     `${API_PREFIX}/workspaces/${workspaceId}/metrics/overview`,
   workspaceMetricsDiff: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/metrics/diff`,
+  workspaceMetricsTimeline: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/metrics/timeline`,
   workspaceVisibilityReport: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/reports/visibility-audit`,
+  workspaceMonthlyAssessmentReport: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/reports/monthly-assessment`,
   SIGNAL_PROVIDERS: `${API_PREFIX}/signals/providers`,
   SIGNALS_FETCH: `${API_PREFIX}/signals/fetch`,
   SIGNALS_LIST: `${API_PREFIX}/signals`,
@@ -120,6 +124,14 @@ export const API_ENDPOINTS = {
     `${API_PREFIX}/workspaces/${workspaceId}/directory/compile`,
   workspaceDirectoryIndexSubmissions: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/directory/index-submissions`,
+  workspaceActionLogsMeta: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/action-logs/meta`,
+  workspaceActionLogs: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/action-logs`,
+  workspaceActionLogDetail: (workspaceId: string, actionLogId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/action-logs/${actionLogId}`,
+  workspaceActionLogsSyncCitations: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/action-logs/sync-citations`,
 } as const;
 
 export const REQUEST_CONFIG = {

@@ -26,6 +26,7 @@ import {
   QuestionCircleOutlined,
   ReloadOutlined,
 } from "@ant-design/icons";
+import { ActionLedgerWorkbench } from "./components/ActionLedgerWorkbench";
 import { AuditWorkbench } from "./components/AuditWorkbench";
 import { BlueOceanWorkbench } from "./components/BlueOceanWorkbench";
 import { FactsWorkbench, type FactConfigMeta } from "./components/FactsWorkbench";
@@ -404,6 +405,11 @@ export const App: React.FC = () => {
                   tokens={tokens}
                   activeWorkspace={activeWorkspace}
                   factConfig={health?.fact_config}
+                />
+              ) : activeKey === "action_ledger" ? (
+                <ActionLedgerWorkbench
+                  tokens={tokens}
+                  activeWorkspace={activeWorkspace}
                 />
               ) : activeKey === "retest_and_report" ? (
                 <ReportWorkbench

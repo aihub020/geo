@@ -150,3 +150,15 @@ signals:
     min_delta_mention_rate: 0.15
     high_delta_mention_rate: 0.30
     min_relative_growth: 0.50
+
+action_ledger:
+  action_types:
+    - { key: "l1_directory_publish", label: "L1 档案页上线/更新", default_layer: "L1" }
+    - { key: "l2_article_publish", label: "L2 行业选型稿件发布", default_layer: "L2" }
+    - { key: "l2_b2b_update", label: "L2 B2B 平台资料补全", default_layer: "L2" }
+    - { key: "l2_wiki_fix", label: "L2 百科/工商参数纠错", default_layer: "L2" }
+    - { key: "l3_site_fix", label: "L3 客户官网改造上线", default_layer: "L3" }
+    - { key: "other_action", label: "其他 GEO 优化动作", default_layer: "other" }
+  default_platforms:
+    - { name: "L1 工业企业 AI 档案库", domain: "archive.example.com", category: "L1" }
+    - { name: "客户官网", domain: "", category: "L3" }

@@ -56,10 +56,19 @@ def match_citation_attribution(
     action_logs: Sequence[Mapping[str, Any]],
     pack: IndustryPackConfig,
     url_rules: dict[str, Any] | None = None,
+    *,
+    final_url: str | None = None,
+    wechat_fingerprint: str | None = None,
 ) -> dict[str, Any]:
-    """对单条引用 URL 执行规范化、平台分类、追踪实体匹配与发布台账命中匹配。"""
+    """对单条引用 URL 执行规范化、平台分类、追踪实体匹配与发布台账命中匹配。
+
+    匹配顺序：
+    1. 规范化 URL（raw_url 或跳转后的 final_url）精确相等；
+    2. 微信公众号文章指纹（wechat_fingerprint）兜底匹配。
+    """
     norm_url = normalize_citation_url(raw_url, url_rules)
-    domain = extract_domain(norm_url or raw_url)
+    final_norm = normalize_citation_url(final_url, url_rules) if final_url else ""
+    domain = extract_domain(final_norm or norm_url or raw_url)
 
     all_entity_domains: set[str] = set()
     matched_entity_id: str | None = None
@@ -69,13 +78,19 @@ def match_citation_attribution(
         if matched_entity_id is None and any(_domain_matches(domain, ed) for ed in ent_domains):
             matched_entity_id = str(ent.get("id"))
 
+    candidate_urls = {u for u in (norm_url, final_norm) if u}
+    cite_fp = (wechat_fingerprint or "").strip()
+
     matched_action_log_id: str | None = None
     for log in action_logs:
         pub_raw = str(log.get("published_url") or "").strip()
-        if not pub_raw:
-            continue
-        pub_norm = normalize_citation_url(pub_raw, url_rules)
-        if pub_norm and norm_url and pub_norm == norm_url:
+        if pub_raw:
+            pub_norm = normalize_citation_url(pub_raw, url_rules)
+            if pub_norm and pub_norm in candidate_urls:
+                matched_action_log_id = str(log.get("id"))
+                break
+        log_fp = str(log.get("wechat_fingerprint") or "").strip()
+        if cite_fp and log_fp and cite_fp == log_fp:
             matched_action_log_id = str(log.get("id"))
             break
 

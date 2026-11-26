@@ -261,6 +261,23 @@ class SignalsConfig(StrictSchema):
     competitor_spike: CompetitorSpikeConfig
 
 
+class ActionTypeOptionConfig(StrictSchema):
+    key: str = Field(min_length=1)
+    label: str = Field(min_length=1)
+    default_layer: str = Field(min_length=1)
+
+
+class ActionPlatformOptionConfig(StrictSchema):
+    name: str = Field(min_length=1)
+    domain: str = ""
+    category: str = Field(min_length=1)
+
+
+class ActionLedgerConfig(StrictSchema):
+    action_types: list[ActionTypeOptionConfig] = Field(min_length=1)
+    default_platforms: list[ActionPlatformOptionConfig] = Field(default_factory=list)
+
+
 class SettingsConfig(StrictSchema):
     app: AppMetaConfig
     sampling: SamplingConfig
@@ -282,6 +299,7 @@ class SettingsConfig(StrictSchema):
     ui: UiRefConfig
     paths: ConfigPaths
     signals: SignalsConfig
+    action_ledger: ActionLedgerConfig
 
 
 # ==============================================================================
