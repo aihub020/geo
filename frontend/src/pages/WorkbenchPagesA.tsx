@@ -1083,14 +1083,6 @@ export const KeywordsPage: React.FC<SharedPageProps> = ({ workspace, onRefreshWo
 export const RadarPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, onJump, onNotify }) => {
   const cards = diagnosis?.blue_ocean_cards || [];
 
-  // 基于当前机会卡综合分动态构建近 16 周行业需求升温曲线坐标
-  const baseScore = cards.length > 0 ? Math.max(30, Math.round(cards[0].opportunity_score - 35)) : 32;
-  const weeks = Array.from({ length: 16 }, (_, i) => {
-    const val = i < 8 ? baseScore + i * 2 : baseScore + 16 + (i - 7) * 4.5;
-    return Math.min(95, Math.round(val));
-  });
-  const svgPoints = weeks.map((v, i) => `${30 + i * 42},${150 - v * 1.25}`).join(" ");
-
   async function handleAdopt(niche: string) {
     try {
       await requestApiJson(API_ENDPOINTS.workspaceQuestions(workspace.id), {
@@ -1131,36 +1123,18 @@ export const RadarPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, onJ
         </div>
       </div>
 
-      {/* 近 16 周行业需求升温折线趋势图 SVG */}
+      {/* 真实时序趋势占位：未积累多期真实市场信号前诚实提示 */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-head">
           <div>
-            <h2>行业细分应用近 16 周需求热度升温曲线</h2>
-            <p className="sub">前 8 周平稳期（+2.0/周） vs 近 8 周加速升温期（+4.5/周）—— 黄金抢先布局窗口</p>
+            <h2>行业细分应用需求趋势</h2>
+            <p className="sub">基于真实采集的多期市场信号与采购词热度时序数据计算，绝不使用预设曲线。</p>
           </div>
-          <span className="tag ok">趋势加速 +125%</span>
+          <span className="tag neutral">待积累多期真实信号</span>
         </div>
-        <svg viewBox="0 0 700 180" style={{ width: "100%", height: 180, display: "block" }}>
-          <line x1="30" y1="150" x2="670" y2="150" stroke="#E6EBF2" strokeWidth="1" />
-          <line x1="30" y1="90" x2="670" y2="90" stroke="#E6EBF2" strokeDasharray="4 4" />
-          <line x1="324" y1="20" x2="324" y2="150" stroke="#3B72D9" strokeDasharray="4 4" />
-          <text x="330" y="34" fontSize="11" fill="#1B4D8F" fontWeight="700">
-            近 8 周加速拐点
-          </text>
-          <polyline fill="none" stroke="#1B4D8F" strokeWidth="3" points={svgPoints} />
-          {weeks.map((v, i) => (
-            <circle key={i} cx={30 + i * 42} cy={150 - v * 1.25} r="4" fill={i >= 8 ? "#0B7A57" : "#3B72D9"} />
-          ))}
-          <text x="30" y="170" fontSize="11" fill="#5F6B7E">
-            W-16
-          </text>
-          <text x="310" y="170" fontSize="11" fill="#5F6B7E">
-            W-8
-          </text>
-          <text x="640" y="170" fontSize="11" fill="#0B7A57" fontWeight="700">
-            本周
-          </text>
-        </svg>
+        <div className="notice info" style={{ margin: 0 }}>
+          当前工作区尚未积累足够的多周真实行业信号快照。请在「全网深度采集」定期更新市场信号后查看真实趋势加速度。
+        </div>
       </div>
 
       {cards.length === 0 ? (
@@ -1224,7 +1198,6 @@ export const RadarPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, onJ
  * ========================================================================== */
 export const AuditPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, onRefreshWorkspace, onJump, onNotify }) => {
   const [scanning, setScanning] = useState(false);
-  const [showDevChecklist, setShowDevChecklist] = useState(false);
   const [catFilter, setCatFilter] = useState("all");
 
   const platforms = diagnosis?.platform_probe?.platforms || [];
@@ -1243,15 +1216,6 @@ export const AuditPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, onR
     }
   }
 
-  const devChecklistText = `【发给建站技术员的官网修改清单 · ${workspace.name}】
-官网地址：${workspace.contact_hook?.website || diagnosis?.website_url || "请填写"}
-
-请网站管理员按以下 4 点逐项修改后上传服务器（无需重做整站）：
-1. 产品规格参数文字化：将产品详情页中的图片参数表补充一份纯文字 HTML 表格（包含型号、核心规格指标、执行标准），让各大搜索引擎和 AI 爬虫能直接读懂。
-2. 补齐页面标题与简介：首页及每个产品内页的 <title> 写清「品牌名 + 核心产品词 + 源头厂家」，<meta name="description"> 写明产能、认证与联系方式（不要堆砌重复关键词）。
-3. 确认未屏蔽主流 AI 与搜索爬虫：检查网站根目录爬虫放行规则，确保未误封百度、搜狗、必应及主流 AI 检索爬虫。
-4. 补充结构化企业名片与联系钩子：在关于我们与联系我们页面统一使用最新官方电话、厂址与真实资质证书名称。`;
-
   return (
     <div className="fade-in">
       <div className="eyebrow">02 全网诊断与扒同行 · 四步闭环体检卡</div>
@@ -1261,8 +1225,8 @@ export const AuditPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, onR
           <p className="lede">逐项列出真实搜到的前 3 条公开链接、对生意的具体影响、整改处方与一键直达解决按钮。</p>
         </div>
         <div className="actions">
-          <button className="btn" onClick={() => setShowDevChecklist(true)}>
-            📋 生成《发给建站技术员的修改清单》
+          <button className="btn" onClick={() => onJump("execution")}>
+            🔧 去生成真实官网整改代码包
           </button>
           <button className="btn primary" disabled={scanning} onClick={() => void handleRescan()}>
             {scanning ? "正在并发扫描..." : "🔄 一键全渠道深度扫描"}
@@ -1303,6 +1267,21 @@ export const AuditPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, onR
             <div className="step-box">
               <h4>① 抓到的真实事实</h4>
               <p>{p.diag_card.fact}</p>
+              {p.search_query && (
+                <div style={{ fontSize: 11, color: "var(--t3)", marginTop: 6 }}>
+                  检索词：<code>{p.search_query}</code>
+                  {p.verify_search_url && (
+                    <a
+                      href={p.verify_search_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      style={{ color: "var(--brand)", marginLeft: 8, fontWeight: 600 }}
+                    >
+                      去搜索引擎亲眼核验 ↗
+                    </a>
+                  )}
+                </div>
+              )}
               {p.top_hits.slice(0, 3).map((h, i) => (
                 <a
                   key={i}
@@ -1327,11 +1306,8 @@ export const AuditPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, onR
               <h4>④ 一键直达解决</h4>
               {p.key === "official_website" ? (
                 <div style={{ display: "grid", gap: 8, marginTop: 8 }}>
-                  <button className="btn sm primary" onClick={() => setShowDevChecklist(true)}>
-                    📋 生成建站修改清单
-                  </button>
-                  <button className="btn sm" onClick={() => onJump("subsite")}>
-                    去说明书子站补位 →
+                  <button className="btn sm primary" onClick={() => onJump("execution")}>
+                    🔧 去生成真实官网整改代码包
                   </button>
                 </div>
               ) : (
@@ -1351,39 +1327,6 @@ export const AuditPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, onR
           </div>
         </div>
       ))}
-
-      {showDevChecklist && (
-        <div className="modal-mask" onClick={() => setShowDevChecklist(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-head">
-              <h3>📋 《发给建站技术员的官网修改清单》</h3>
-              <button className="btn sm" onClick={() => setShowDevChecklist(false)}>
-                关闭
-              </button>
-            </div>
-            <div className="modal-body">
-              <div className="notice info">
-                请将下方清单发给企业网站管理员上传至官网；若官网短期不方便改动，可直接去「AI 说明书子站」使用我方托管页快速补位。
-              </div>
-              <pre className="pre-box">{devChecklistText}</pre>
-            </div>
-            <div className="modal-foot">
-              <button className="btn" onClick={() => setShowDevChecklist(false)}>
-                关闭
-              </button>
-              <button
-                className="btn primary"
-                onClick={() => {
-                  void navigator.clipboard.writeText(devChecklistText);
-                  onNotify("已复制《发给建站技术员的修改清单》！");
-                }}
-              >
-                📋 一键复制整份清单
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

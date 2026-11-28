@@ -699,3 +699,45 @@ def convert_presales_to_official_endpoint(
     from app.services import presales_service
 
     return ApiResponse(data=presales_service.convert_presales_to_official(db, workspace_id))
+
+
+@router.post(
+    "/workspaces/cleanup-dirty",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def cleanup_dirty_workspaces_endpoint(
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """后台一键清理测试脏工作区、分身、自嗨垃圾词与残缺假同行。"""
+    return ApiResponse(data=workspace_service.cleanup_dirty_workspace_data(db))
+
+
+@router.get(
+    "/workspaces/{workspace_id}/citation-map",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def get_workspace_citation_map_endpoint(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """实时查询当前工作区非品牌采购题 AI 联网回答的真实 Citation Map 排行榜。"""
+    from app.services import full_diagnosis_service
+
+    ws = workspace_service.get_workspace(db, workspace_id)
+    website = str((ws.contact_hook or {}).get("website") or "")
+    return ApiResponse(data=full_diagnosis_service.build_citation_map(db, workspace_id, official_url=website))
+
+
+@router.get(
+    "/workspaces/{workspace_id}/questions/{question_id}/competitor-comparison",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def get_question_competitor_comparison_endpoint(
+    workspace_id: str,
+    question_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """按采购问题查看各 AI 通道最新推荐同行、我方排名、推荐原话与引用网址。"""
+    return ApiResponse(
+        data=workspace_service.get_question_competitor_comparison(db, workspace_id, question_id)
+    )

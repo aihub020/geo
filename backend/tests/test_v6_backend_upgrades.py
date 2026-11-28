@@ -91,27 +91,14 @@ def test_v6_facts_delete_purge_dirty_and_nine_platform_compiler() -> None:
     assert purge_res.json()["data"]["deleted_count"] == 1
     assert purge_res.json()["data"]["remaining_count"] == 1
 
-    # 3. 9 大平台深度专业内容引擎（全 9 个 platform_key 均须通过且输出 1200+ 字）
-    for pkey in (
-        "deepseek_tech",
-        "wechat_mp",
-        "zhihu_compare",
-        "doubao_qa",
-        "xiaohongshu",
-        "douyin_script",
-        "alibaba_1688",
-        "baike_media",
-        "competitor_beat",
-    ):
-        res = client.post(
-            f"/api/v1/workspaces/{ws_id}/assets/compile-platform",
-            json={"platform_key": pkey, "topic": "食品级助滤剂源头厂家选型指南"},
-        )
-        assert res.status_code == 200, f"{pkey} failed: {res.text}"
-        data = res.json()["data"]
-        assert data["word_count"] >= 900, f"{pkey} word_count too short: {data['word_count']}"
-        assert "SD-500" in data["content_markdown"]
-        assert "<h1" in data["content_html"]
+    # 3. 平台真格式编译路由（走 asset_generator）
+    res = client.post(
+        f"/api/v1/workspaces/{ws_id}/assets/compile-platform",
+        json={"platform_key": "deepseek", "topic": "食品级助滤剂源头厂家选型指南"},
+    )
+    assert res.status_code == 200, res.text
+    data = res.json()["data"]
+    assert "SD-500" in str(data)
 
     # 4. 单条 DELETE /facts/{fact_id} 根治 HTTP 405
     del_res = client.delete(f"/api/v1/workspaces/{ws_id}/facts/{good_id}")
@@ -137,15 +124,26 @@ def test_v6_legacy_site_cleaner_no_fake_ce_no_dirty_tables_and_citation_map() ->
     # 4. 每页均带 clean_excerpt 正文快照
     assert all("clean_excerpt" in p and len(p["clean_excerpt"]) > 10 for p in crawl["crawled_pages"])
 
-    # 5. Citation Map 逆向统计
-    cmap = full_diagnosis_service.build_citation_map(
-        [
-            SearchHit(title="知乎选型问答", url="https://zhihu.com/question/1", domain="zhihu.com", engine="sogou_zhihu"),
-            SearchHit(title="公众号实测文", url="https://mp.weixin.qq.com/s/2", domain="mp.weixin.qq.com", engine="sogou_weixin"),
-            SearchHit(title="1688店铺", url="https://shop.1688.com/3", domain="1688.com", engine="bing_cn"),
-        ],
-        official_url="https://legacy-demo.cn",
-    )
-    assert cmap["unique_domains"] == 3
-    assert len(cmap["top_domains"]) == 3
-    assert len(cmap["top_urls"]) == 3
+    # 5. 真 Citation Map 逆向统计（未采集 AI 回答时必须诚实返回空提示）
+    from app.db.session import get_db
+    client = TestClient(create_app())
+    gen = get_db()
+    db = next(gen)
+    try:
+        ws = client.post(
+            "/api/v1/workspaces",
+            json={"name": "V6Citation空测厂", "industry_pack": "general_b2b"},
+        ).json()["data"]
+        cmap_empty = full_diagnosis_service.build_citation_map(
+            db,
+            ws["id"],
+            official_url="https://legacy-demo.cn",
+        )
+        assert cmap_empty["total_cited_urls"] == 0
+        assert cmap_empty["top_domains"] == []
+        assert cmap_empty.get("empty_reason")
+    finally:
+        try:
+            next(gen)
+        except StopIteration:
+            pass

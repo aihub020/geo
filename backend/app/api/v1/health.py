@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import importlib.util
+import os
 from pathlib import Path
 from typing import Any
 
@@ -10,16 +12,17 @@ import httpx
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from app.core.config import get_config_bundle, resolve_project_path
+from app.core.config import REPO_ROOT, get_config_bundle, resolve_project_path
 from app.core.errors import ApiResponse
+from app.providers.ai.probe_client import get_real_api_key, load_dotenv_into_environ
 
 router = APIRouter(tags=["system"])
 
 
-def _probe_http_service(url: str, timeout_s: float = 1.5) -> dict[str, Any]:
-    """发起真实 HTTP 探活，如实返回 online / offline 状态。"""
+def _probe_http_service(url: str, timeout_s: float = 0.8) -> dict[str, Any]:
+    """发起真实 HTTP 探活，如实返回 online / offline 状态（屏蔽系统代理避免拦截本地容器）。"""
     try:
-        with httpx.Client(timeout=timeout_s, follow_redirects=True) as client:
+        with httpx.Client(timeout=timeout_s, follow_redirects=True, trust_env=False) as client:
             resp = client.get(url)
         is_ok = resp.status_code < 500
         return {
@@ -36,23 +39,37 @@ def _probe_http_service(url: str, timeout_s: float = 1.5) -> dict[str, Any]:
 
 
 def _probe_playwright_chromium() -> bool:
-    """检查 Playwright Chromium 浏览器内核是否已就绪。"""
+    """纯文件系统极速检查 Playwright Chromium 内核（严禁在异步请求内调用 sync_playwright）。"""
     if importlib.util.find_spec("playwright") is None:
         return False
-    try:
-        from playwright.sync_api import sync_playwright  # type: ignore[import-not-found]
+    cache_roots: list[Path] = []
+    if local_app_data := os.environ.get("LOCALAPPDATA"):
+        cache_roots.append(Path(local_app_data) / "ms-playwright")
+    cache_roots.append(Path.home() / "AppData" / "Local" / "ms-playwright")
+    cache_roots.append(Path.home() / ".cache" / "ms-playwright")
+    if custom_path := os.environ.get("PLAYWRIGHT_BROWSERS_PATH"):
+        cache_roots.insert(0, Path(custom_path))
 
-        with sync_playwright() as p:
-            exe = Path(p.chromium.executable_path)
-            return exe.exists()
-    except ImportError:
+    for root in cache_roots:
+        if root.exists() and root.is_dir():
+            if any(p.is_dir() and p.name.startswith("chromium") for p in root.iterdir()):
+                return True
+    return False
+
+
+def _is_valid_api_key(val: str | None) -> bool:
+    if not val:
         return False
-    except Exception:
+    cleaned = val.strip()
+    if len(cleaned) < 12:
         return False
+    lower = cleaned.lower()
+    placeholders = ("your_", "changeme", "placeholder", "sk-xxx", "xxx", "demo", "test-key")
+    return not any(p in lower for p in placeholders)
 
 
 def probe_crawler_engines() -> dict[str, Any]:
-    """真实探测五大本地/容器采集与文档识别组件健康状态。"""
+    """并发极速探测本地/容器采集、OCR 与大模型网关健康状态（总耗时 < 1s）。"""
     bundle = get_config_bundle()
     crawl4ai_installed = importlib.util.find_spec("crawl4ai") is not None
     chromium_ready = _probe_playwright_chromium() if crawl4ai_installed else False
@@ -60,15 +77,36 @@ def probe_crawler_engines() -> dict[str, Any]:
     pdfplumber_ok = importlib.util.find_spec("pdfplumber") is not None
     rapidocr_ok = importlib.util.find_spec("rapidocr_onnxruntime") is not None
 
-    searxng_probe = _probe_http_service(f"{bundle.settings.signals.searxng.base_url.rstrip('/')}/")
-    changedetection_probe = _probe_http_service(f"{bundle.settings.signals.changedetection.base_url.rstrip('/')}/")
-    rsshub_probe = _probe_http_service(f"{bundle.settings.signals.rsshub.base_url.rstrip('/')}/")
+    searxng_url = f"{bundle.settings.signals.searxng.base_url.rstrip('/')}/"
+    changedetection_url = f"{bundle.settings.signals.changedetection.base_url.rstrip('/')}/"
+    rsshub_url = f"{bundle.settings.signals.rsshub.base_url.rstrip('/')}/"
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as executor:
+        f_searxng = executor.submit(_probe_http_service, searxng_url, 0.8)
+        f_changedetection = executor.submit(_probe_http_service, changedetection_url, 0.8)
+        f_rsshub = executor.submit(_probe_http_service, rsshub_url, 0.8)
+        searxng_probe = f_searxng.result()
+        changedetection_probe = f_changedetection.result()
+        rsshub_probe = f_rsshub.result()
+
+    load_dotenv_into_environ(REPO_ROOT / ".env")
+    dashscope_ok = _is_valid_api_key(get_real_api_key("DASHSCOPE_API_KEY"))
+    deepseek_ok = _is_valid_api_key(get_real_api_key("DEEPSEEK_API_KEY"))
+    ark_ok = _is_valid_api_key(get_real_api_key("ARK_API_KEY"))
+    llm_online = dashscope_ok or deepseek_ok or ark_ok
 
     return {
         "direct_web_searcher": {
             "status": "online",
             "mode": "内置免 Docker 原生多引擎公开搜索（必应/360/搜狗网页/微信/知乎）",
             "license": "内置开源组件",
+        },
+        "llm_gateway": {
+            "status": "online" if llm_online else "offline",
+            "dashscope_configured": dashscope_ok,
+            "deepseek_configured": deepseek_ok,
+            "ark_configured": ark_ok,
+            "license": "阿里云百炼 / DeepSeek / 火山方舟",
         },
         "trafilatura": {
             "status": "online" if trafilatura_ok else "offline",

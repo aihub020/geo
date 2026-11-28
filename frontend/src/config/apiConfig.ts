@@ -186,6 +186,14 @@ export const API_ENDPOINTS = {
     `${API_PREFIX}/workspaces/${workspaceId}/runs/quick-mock-test`,
   workspaceAutoLiveRun: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/runs/auto-live-test`,
+  workspaceCitationMap: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/citation-map`,
+  workspaceQuestionCompetitorComparison: (workspaceId: string, questionId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/questions/${questionId}/competitor-comparison`,
+  workspacePlatformPrompts: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/platform-prompts`,
+  workspacePlatformPromptItem: (workspaceId: string, platformKey: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/platform-prompts/${platformKey}`,
 } as const;
 
 export const REQUEST_CONFIG = {

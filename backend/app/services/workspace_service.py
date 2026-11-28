@@ -923,3 +923,219 @@ def update_entity_matrix_values(
         "dimension_values": dim_vals,
         "extracted_meta": extracted_meta,
     }
+
+
+def cleanup_dirty_workspace_data(db: Session) -> dict[str, Any]:
+    """幂等清洗测试垃圾工作区、重复分身、自嗨/字典垃圾采购词及残缺/黄页假同行（阶段一 1.3）。"""
+    from sqlalchemy import delete, func
+    from app.db.models import (
+        AnswerRecord,
+        Base,
+        Entity,
+        Question,
+    )
+
+    dirty_names = {"模拟公司", "测试智能分选设备厂", "V6测试精密过滤厂", "森大硅藻 土"}
+    primary_senda_id = "1c0f0d08-668a-4edd-9b6c-68202b7d9a00"
+
+    all_ws = list(db.scalars(select(Workspace)).all())
+    ws_to_delete: list[str] = []
+    senda_candidates: list[Workspace] = []
+
+    for w in all_ws:
+        if w.name in dirty_names:
+            ws_to_delete.append(w.id)
+        elif w.name.strip() == "森大硅藻土":
+            senda_candidates.append(w)
+
+    # 合并「森大硅藻土」分身：保留主工作区（优先 1c0f0d08...，否则按 answer_records 最多）
+    kept_senda: Workspace | None = None
+    if senda_candidates:
+        senda_candidates.sort(
+            key=lambda w: (
+                1 if w.id == primary_senda_id else 0,
+                int(db.scalar(select(func.count(AnswerRecord.id)).where(AnswerRecord.workspace_id == w.id)) or 0),
+            ),
+            reverse=True,
+        )
+        kept_senda = senda_candidates[0]
+        for dup in senda_candidates[1:]:
+            ws_to_delete.append(dup.id)
+
+        hook = dict(kept_senda.contact_hook or {})
+        if not str(hook.get("website") or "").strip():
+            hook["website"] = "http://chinagzt.com"
+            kept_senda.contact_hook = hook
+
+    deleted_ws_count = 0
+    if ws_to_delete:
+        # 按表拓扑逆序使用 Core SQL 清理废弃测试/分身工作区的全部子表（避免孤儿行与外键冲突）
+        conn = db.connection()
+        for tbl in reversed(Base.metadata.sorted_tables):
+            if tbl.name == "workspaces":
+                continue
+            if "workspace_id" in tbl.c:
+                conn.execute(tbl.delete().where(tbl.c.workspace_id.in_(ws_to_delete)))
+            elif "question_id" in tbl.c:
+                q_sub = select(Question.id).where(Question.workspace_id.in_(ws_to_delete))
+                conn.execute(tbl.delete().where(tbl.c.question_id.in_(q_sub)))
+        res = conn.execute(Workspace.__table__.delete().where(Workspace.__table__.c.id.in_(ws_to_delete)))
+        deleted_ws_count = int(res.rowcount or len(ws_to_delete))
+
+    # 清理剩余工作区中的自嗨词与字典/游戏垃圾词（仅删除未被 answer_records 引用的词，保护不可变存证）
+    garbage_q_patterns = ("怎么读", "拼音", "新华字典", "古诗词", "森空岛", "汉典", "的硅藻土")
+    deleted_q_ids: list[str] = []
+    remaining_ws = list(db.scalars(select(Workspace)).all())
+    ws_name_map = {w.id: w.name.replace(" ", "") for w in remaining_ws}
+    referenced_q_ids = set(db.scalars(select(AnswerRecord.question_id).distinct()).all())
+
+    for q in db.scalars(select(Question)).all():
+        txt = (q.text or "").strip()
+        wname = ws_name_map.get(q.workspace_id, "")
+        is_self_hype = bool(wname and wname in txt)
+        is_garbage = any(p in txt for p in garbage_q_patterns)
+        if (is_self_hype or is_garbage) and q.id not in referenced_q_ids:
+            deleted_q_ids.append(q.id)
+
+    deleted_q_count = 0
+    if deleted_q_ids:
+        res_q = db.execute(delete(Question).where(Question.id.in_(deleted_q_ids)))
+        deleted_q_count = int(res_q.rowcount or len(deleted_q_ids))
+
+    # 清理残缺假同行名与黄页混杂假域名
+    bad_entity_names = {"材料有限公司", "硅藻土材料有限公司", "有限公司", "科技有限公司"}
+    bad_domain_tokens = ("sogou.com/link", "steelcn.cn", "51sole.com", "007swz.com", "baidu.com/link")
+    deleted_e_count = 0
+    cleaned_domains_count = 0
+
+    for ent in list(db.scalars(select(Entity)).all()):
+        ename = (ent.name or "").strip()
+        if ename in bad_entity_names or (ent.role == EntityRole.COMPETITOR and len(ename) < 3):
+            db.delete(ent)
+            deleted_e_count += 1
+            continue
+        if ent.domains:
+            new_domains = [
+                d for d in ent.domains if not any(tok in str(d).lower() for tok in bad_domain_tokens)
+            ]
+            if len(new_domains) != len(ent.domains):
+                ent.domains = new_domains
+                cleaned_domains_count += 1
+
+    db.commit()
+    return {
+        "deleted_workspaces": deleted_ws_count,
+        "deleted_questions": deleted_q_count,
+        "deleted_entities": deleted_e_count,
+        "cleaned_entity_domains": cleaned_domains_count,
+        "kept_primary_workspace_id": kept_senda.id if kept_senda else None,
+    }
+
+
+def get_question_competitor_comparison(
+    db: Session,
+    workspace_id: str,
+    question_id: str,
+) -> dict[str, Any]:
+    """按采购问题查询各 AI 通道的最新推荐对比：我方排名、被推荐同行、原话片段及引用网址（阶段三 3.4）。"""
+    from app.db.models import (
+        AnswerRecord,
+        Channel,
+        Citation,
+        MonitoringRun,
+        Question,
+    )
+    from app.judges.entity_judge import judge_entities_in_answer
+
+    ws = get_workspace(db, workspace_id)
+    question = db.scalar(
+        select(Question).where(Question.workspace_id == workspace_id, Question.id == question_id)
+    )
+    if question is None:
+        raise AppError(ErrorCode.RESOURCE_NOT_FOUND, f"未找到采购问题：{question_id}", http_status=404)
+
+    entities = list(db.scalars(select(Entity).where(Entity.workspace_id == workspace_id)).all())
+    self_ids = {e.id for e in entities if e.role == EntityRole.SELF}
+    comp_ents = [e for e in entities if e.role == EntityRole.COMPETITOR]
+    ent_dicts = [
+        {
+            "id": e.id,
+            "name": e.name,
+            "aliases": list(e.aliases or []),
+            "negative_aliases": list(e.negative_aliases or []),
+        }
+        for e in entities
+    ]
+
+    rows = db.execute(
+        select(AnswerRecord, MonitoringRun, Channel)
+        .join(MonitoringRun, AnswerRecord.run_id == MonitoringRun.id)
+        .join(Channel, MonitoringRun.channel_id == Channel.id)
+        .where(
+            AnswerRecord.workspace_id == workspace_id,
+            AnswerRecord.question_id == question_id,
+            AnswerRecord.is_valid.is_(True),
+        )
+        .order_by(AnswerRecord.created_at.desc())
+    ).all()
+
+    latest_by_channel: dict[str, tuple[AnswerRecord, MonitoringRun, Channel]] = {}
+    for ar, run, ch in rows:
+        params = ch.params_json or {}
+        ck = str(params.get("channel_key") or ch.provider)
+        if ck not in latest_by_channel:
+            latest_by_channel[ck] = (ar, run, ch)
+
+    channel_results: list[dict[str, Any]] = []
+    for ck, (ar, _run, ch) in latest_by_channel.items():
+        params = ch.params_json or {}
+        cname = str(params.get("name") or f"{ch.provider}/{ch.model_id}")
+        answer_text = ar.answer_text or ""
+
+        # 提取我方与同行推荐判定
+        self_rank: int | None = None
+        self_mentioned = False
+        self_recommended = False
+        if self_ids and ent_dicts:
+            judgments = judge_entities_in_answer(answer_text, ent_dicts)
+            for j in judgments:
+                if j.entity_id in self_ids:
+                    self_mentioned = self_mentioned or bool(j.is_mentioned)
+                    self_recommended = self_recommended or bool(j.is_recommended)
+                    if j.rank_position is not None and (self_rank is None or j.rank_position < self_rank):
+                        self_rank = j.rank_position
+
+        recommended_comps: list[str] = []
+        for comp in comp_ents:
+            terms = [comp.name, *(comp.aliases or [])]
+            if any(t and t.lower() in answer_text.lower() for t in terms):
+                recommended_comps.append(comp.name)
+
+        cits = list(db.scalars(select(Citation).where(Citation.answer_record_id == ar.id)).all())
+        cit_list = [
+            {"domain": c.domain, "url": c.normalized_url or c.raw_url}
+            for c in cits[:6]
+        ]
+
+        channel_results.append(
+            {
+                "channel_key": ck,
+                "channel_name": cname,
+                "answer_record_id": ar.id,
+                "created_at": ar.created_at.isoformat() if ar.created_at else None,
+                "self_mentioned": self_mentioned,
+                "self_recommended": self_recommended,
+                "self_rank": self_rank,
+                "recommended_competitors": recommended_comps,
+                "answer_excerpt": answer_text[:450],
+                "citations": cit_list,
+            }
+        )
+
+    return {
+        "workspace_id": workspace_id,
+        "workspace_name": ws.name,
+        "question_id": question.id,
+        "question_text": question.text,
+        "channels": channel_results,
+    }

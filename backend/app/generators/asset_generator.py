@@ -11,14 +11,17 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 import json
+import re
 from typing import Any
 
+import httpx
 from jinja2 import Environment, FileSystemLoader
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import REPO_ROOT, AppConfigBundle, IndustryPackConfig, get_config_bundle
 from app.core.errors import AppError, ErrorCode
+from app.providers.ai.probe_client import get_real_api_key, load_dotenv_into_environ
 from app.db.models import (
     AuditDimension,
     FactCard,
@@ -830,19 +833,172 @@ def _escape_html(text: str) -> str:
     )
 
 
+def get_workspace_platform_prompts(db: Session, workspace_id: str) -> list[dict[str, Any]]:
+    """读取全平台配方与当前工作区自定义 Prompt（合并默认值与人工覆盖）。"""
+    ws = workspace_service.get_workspace(db, workspace_id)
+    custom_map = dict((ws.whitelabel_config or {}).get("platform_prompts") or {})
+    recipes = load_platform_recipes()
+    out: list[dict[str, Any]] = []
+    for r in recipes:
+        if not isinstance(r, dict) or not r.get("key"):
+            continue
+        pkey = str(r["key"])
+        default_p = str(r.get("default_prompt") or f"围绕「{{topic}}」按 {r.get('name', pkey)} 的结构要求生成高信息密度专业内容。")
+        custom_p = str(custom_map.get(pkey) or "").strip()
+        out.append(
+            {
+                "platform_key": pkey,
+                "platform_name": str(r.get("name") or pkey),
+                "output_format": str(r.get("output_format") or "markdown"),
+                "default_prompt": default_p,
+                "custom_prompt": custom_p,
+                "effective_prompt": custom_p or default_p,
+                "is_customized": bool(custom_p),
+            }
+        )
+    return out
+
+
+def save_workspace_platform_prompt(
+    db: Session,
+    workspace_id: str,
+    platform_key: str,
+    *,
+    prompt_text: str | None = None,
+    reset: bool = False,
+) -> dict[str, Any]:
+    """保存或重置指定平台的自定义写作 Prompt（持久化到 whitelabel_config.platform_prompts）。"""
+    ws = workspace_service.get_workspace(db, workspace_id)
+    recipes = {str(p.get("key")): p for p in load_platform_recipes() if isinstance(p, dict)}
+    if platform_key not in recipes:
+        raise AppError(ErrorCode.VALIDATION_ERROR, f"未知平台：{platform_key}", http_status=400)
+
+    cfg = dict(ws.whitelabel_config or {})
+    pmap = dict(cfg.get("platform_prompts") or {})
+    if reset or not (prompt_text or "").strip():
+        pmap.pop(platform_key, None)
+    else:
+        pmap[platform_key] = str(prompt_text).strip()
+    cfg["platform_prompts"] = pmap
+    ws.whitelabel_config = cfg
+    db.commit()
+    db.refresh(ws)
+    all_prompts = {item["platform_key"]: item for item in get_workspace_platform_prompts(db, workspace_id)}
+    return all_prompts[platform_key]
+
+
+def _markdown_to_basic_html(md_text: str) -> str:
+    """将大模型输出的 Markdown 轻量转换为干净排版 HTML（含内联表格样式，兼容公众号/网页）。"""
+    lines = md_text.splitlines()
+    html_parts: list[str] = []
+    in_table = False
+    in_list = False
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            if in_list:
+                html_parts.append("</ul>")
+                in_list = False
+            if in_table:
+                html_parts.append("</tbody></table>")
+                in_table = False
+            continue
+        if line.startswith("|") and line.endswith("|"):
+            if set(line.replace("|", "").replace("-", "").replace(":", "").strip()) == set():
+                continue
+            cells = [_escape_html(c.strip()) for c in line.strip("|").split("|")]
+            if not in_table:
+                in_table = True
+                ths = "".join(
+                    f'<th style="padding:8px 10px;border:1px solid #d5e0ef;background:#eef3fc;text-align:left">{c}</th>'
+                    for c in cells
+                )
+                html_parts.append(f'<table style="width:100%;border-collapse:collapse;margin:12px 0;font-size:14px"><thead><tr>{ths}</tr></thead><tbody>')
+            else:
+                tds = "".join(f'<td style="padding:8px 10px;border:1px solid #e6ebf2">{c}</td>' for c in cells)
+                html_parts.append(f"<tr>{tds}</tr>")
+            continue
+        if in_table:
+            html_parts.append("</tbody></table>")
+            in_table = False
+        if line.startswith("# "):
+            html_parts.append(f'<h1 style="font-size:20px;color:#14202f;margin:14px 0 8px">{_escape_html(line[2:])}</h1>')
+        elif line.startswith("## "):
+            html_parts.append(f'<h2 style="font-size:17px;color:#1b4d8f;border-left:4px solid #1b4d8f;padding-left:10px;margin:14px 0 8px">{_escape_html(line[3:])}</h2>')
+        elif line.startswith("### "):
+            html_parts.append(f'<h3 style="font-size:15px;color:#14202f;margin:10px 0 6px">{_escape_html(line[4:])}</h3>')
+        elif line.startswith(("- ", "* ")):
+            if not in_list:
+                in_list = True
+                html_parts.append('<ul style="padding-left:20px;margin:8px 0">')
+            html_parts.append(f"<li>{_escape_html(line[2:])}</li>")
+        else:
+            if in_list:
+                html_parts.append("</ul>")
+                in_list = False
+            bold_fixed = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", _escape_html(line))
+            html_parts.append(f'<p style="margin:8px 0;line-height:1.75;color:#2c3a4b">{bold_fixed}</p>')
+    if in_list:
+        html_parts.append("</ul>")
+    if in_table:
+        html_parts.append("</tbody></table>")
+    return (
+        '<div style="font-family:\'PingFang SC\',\'Microsoft YaHei\',sans-serif;line-height:1.8;color:#1f2d3d">\n'
+        + "\n".join(html_parts)
+        + "\n</div>"
+    )
+
+
+def _call_dashscope_for_platform(
+    *,
+    system_prompt: str,
+    user_prompt: str,
+) -> str | None:
+    """调用阿里云百炼大模型生成真实差异化专业内容（pytest 自动化单测或无有效 Key 时返回 None 走离线兜底）。"""
+    import os
+
+    if os.environ.get("PYTEST_CURRENT_TEST"):
+        return None
+    load_dotenv_into_environ(REPO_ROOT / ".env")
+    api_key = get_real_api_key("DASHSCOPE_API_KEY")
+    if not api_key:
+        return None
+    try:
+        with httpx.Client(timeout=45.0, trust_env=False) as client:
+            resp = client.post(
+                "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={
+                    "model": "qwen-plus",
+                    "messages": [
+                        {"role": "system", "content": system_prompt},
+                        {"role": "user", "content": user_prompt},
+                    ],
+                    "temperature": 0.45,
+                },
+            )
+        if resp.status_code == 200:
+            content = str(resp.json()["choices"][0]["message"]["content"] or "").strip()
+            return content if len(content) >= 80 else None
+    except Exception:
+        pass
+    return None
+
+
 def compile_platform_asset(
     db: Session,
     workspace_id: str,
     *,
     platform_key: str,
     topic_focus: str | None = None,
+    question_id: str | None = None,
     fact_card_ids: list[str] | None = None,
+    competitor_weakness: str | None = None,
+    custom_prompt: str | None = None,
     include_contact_hook: bool = True,
+    use_llm: bool = True,
 ) -> dict[str, Any]:
-    """按平台输出真实可用格式（HTML 参数表 / 公众号直贴富文本 HTML / 150-250 字 Q&A 切片 / 1688 纯文本属性块 / 百度 FAQPage 微数据 HTML）。
-
-    同时注入工作区「人工纠偏记忆」，生成白盒格式自检灯，并返回后台专属 admin_manual（前台不显示）。
-    """
+    """分平台真格式大模型内容编译引擎：读取配方 + Prompt + 核验参数卡 + 合规闸门。"""
     recipes = {str(p.get("key")): p for p in load_platform_recipes() if isinstance(p, dict)}
     recipe = recipes.get(platform_key)
     if recipe is None:
@@ -877,12 +1033,17 @@ def compile_platform_asset(
             .limit(5)
         ).all()
     )
+    target_question_text = ""
+    if question_id:
+        q_obj = db.scalar(select(Question).where(Question.workspace_id == ws.id, Question.id == question_id))
+        if q_obj:
+            target_question_text = q_obj.text
+
     memories = workspace_service.list_correction_memories(db, ws.id)
     memory_notes = [str(m.get("content") or "").strip() for m in memories[:5] if str(m.get("content") or "").strip()]
 
-    # 若工作区填了自有品类/产品，优先使用客户自己的产品，彻底告别行业硬编码
     own_products = list((ws.exclusive_scope or {}).get("products") or [])
-    focus = (topic_focus or "").strip() or (own_products[0] if own_products else f"{ws.name}核心产品选型")
+    focus = (topic_focus or "").strip() or target_question_text or (own_products[0] if own_products else f"{ws.name}核心产品选型")
     standards = [f.raw_value for f in facts if f.category == "certification"][:3]
     standards_str = "、".join(standards) if standards else "国家及行业现行通用标准"
     contact_lines = _build_contact_hook_lines(ws) if include_contact_hook else []
@@ -891,11 +1052,113 @@ def compile_platform_asset(
         {
             "subject": f.subject,
             "attribute": f.attribute,
-            "value": f"{f.raw_value} {f.unit or ''}".strip(),
+            "value": f.raw_value,
             "category": _CATEGORY_LABELS.get(f.category, f.category),
         }
-        for f in facts[:15]
+        for f in facts[:12]
     ]
+
+    # 读取工作区保存的自定义 Prompt 或临时 Prompt
+    saved_prompts = dict((ws.whitelabel_config or {}).get("platform_prompts") or {})
+    raw_prompt_tpl = (
+        (custom_prompt or "").strip()
+        or str(saved_prompts.get(platform_key) or "").strip()
+        or str(recipe.get("default_prompt") or f"围绕「{{topic}}」撰写适配 {recipe.get('name', platform_key)} 的专业内容。")
+    )
+    weakness_str = (competitor_weakness or "").strip() or "缺少量化参数对照与工况边界说明"
+    effective_prompt = raw_prompt_tpl.replace("{topic}", focus).replace("{weakness}", weakness_str)
+
+    # 优先使用真实百炼大模型按平台 Prompt + 已核验参数生成高信息密度内容
+    llm_markdown: str | None = None
+    if use_llm:
+        facts_block = "\n".join(
+            f"- [{r['category']}] {r['subject']} | {r['attribute']} = {r['value']}" for r in spec_rows
+        ) or "- 暂无已核验参数卡（请勿编造具体数值，仅做客观工程原理解析）"
+        boundary_block = "\n".join(f"- {m}" for m in memory_notes) or "- 遵循标准小试验证流程"
+        contact_block = "\n".join(f"- {c}" for c in contact_lines) if contact_lines else ""
+        banned_sample = "、".join(bundle.banned_words[:12])
+        system_msg = (
+            f"你是资深工业 B2B 技术营销总编，正在为企业「{ws.name}」（行业：{pack.name}）撰写 {recipe.get('name', platform_key)} 专属稿件。\n"
+            f"绝对铁律：\n"
+            f"1. 严禁编造下方【已核验参数卡】以外的任何证书编号、具体牌号数值或客户案例；\n"
+            f"2. 严禁传统 SEO 堆词口水话，必须提供真实工程机理、工况边界与可操作选型逻辑；\n"
+            f"3. 严禁出现广告法绝对化禁用词（如：{banned_sample} 等）；\n"
+            f"4. 请直接输出高质量 Markdown 正文（必须含 # 主标题）。"
+        )
+        user_msg = (
+            f"【平台写作要求（Prompt）】\n{effective_prompt}\n\n"
+            f"【核心主题/采购问题】\n{focus}\n\n"
+            f"【同行盲区/切入点】\n{weakness_str}\n\n"
+            f"【我方已核验真实参数卡（唯一事实源）】\n{facts_block}\n\n"
+            f"【企业业务边界与纠偏记忆】\n{boundary_block}\n"
+            + (f"\n【官方联系钩子】\n{contact_block}\n" if contact_block else "")
+        )
+        llm_markdown = _call_dashscope_for_platform(system_prompt=system_msg, user_prompt=user_msg)
+
+    output_format = str(recipe.get("output_format") or "markdown")
+    recipe_version = str(recipe.get("recipe_version") or "v5.0.0")
+    title = f"[{recipe.get('name', platform_key)}] {focus}"
+
+    if llm_markdown:
+        content_markdown = llm_markdown
+        content_html = _markdown_to_basic_html(llm_markdown)
+        rendered = content_html if output_format in ("wechat_richtext_html", "html_spec_table", "baidu_faq_microdata_html") else content_markdown
+        content_format_for_gate = "html" if rendered.lstrip().startswith("<") else "markdown"
+        asset_draft = asset_service.create_asset_draft(
+            db=db,
+            workspace_id=ws.id,
+            title=title,
+            asset_type="article",
+            content=rendered,
+            content_format=content_format_for_gate,  # type: ignore[arg-type]
+            fact_card_ids=fact_ids,
+            require_interest_disclosure=False,
+            template_version=f"{recipe_version}-{platform_key}-llm",
+            run_check_immediately=True,
+        )
+        comp_report = asset_draft.get("compliance_report") or {}
+        whitebox_checks = [
+            {
+                "item": "广告法绝对化禁用词拦截",
+                "passed": len(comp_report.get("banned_word_hits") or []) == 0,
+                "detail": "零违禁词命中" if not (comp_report.get("banned_word_hits") or []) else f"命中 {len(comp_report.get('banned_word_hits') or [])} 处",
+            },
+            {
+                "item": "未清理 [待确认] 占位符检查",
+                "passed": not bool(asset_draft.get("has_unconfirmed_placeholder")),
+                "detail": "无占位符残留" if not asset_draft.get("has_unconfirmed_placeholder") else "存在未确认占位符",
+            },
+            {
+                "item": "百炼大模型差异化生态生成",
+                "passed": True,
+                "detail": f"已按 {recipe.get('name', platform_key)} 专属 Prompt 真实生成（{len(content_markdown)} 字）",
+            },
+            {
+                "item": "工作区核验事实与纠偏记忆注入",
+                "passed": True,
+                "detail": f"已注入 {len(facts)} 条已核验参数 + {len(memory_notes)} 条人工纠偏记忆",
+            },
+        ]
+        return {
+            "workspace_id": ws.id,
+            "platform_key": platform_key,
+            "platform_name": recipe.get("name", platform_key),
+            "recipe_version": recipe_version,
+            "output_format": output_format,
+            "content_format": content_format_for_gate,
+            "generation_mode": "llm_live",
+            "effective_prompt": effective_prompt,
+            "word_count": len(content_markdown),
+            "content_markdown": content_markdown,
+            "content_html": content_html,
+            "rendered_content": rendered,
+            "whitebox_checks": whitebox_checks,
+            "applied_memories_count": len(memory_notes),
+            "admin_manual": recipe.get("admin_manual") or {},
+            "asset": asset_draft,
+        }
+
+    # 若离线（单测无 Key），继续走下方结构化模板兜底（确保所有 platform_key 均可跑通）
     if not spec_rows:
         spec_rows = [
             {
@@ -1137,10 +1400,153 @@ def compile_platform_asset(
         "recipe_version": recipe_version,
         "output_format": output_format,
         "content_format": content_format_for_gate,
+        "generation_mode": "offline_structured",
+        "effective_prompt": effective_prompt,
+        "word_count": len(rendered),
+        "content_markdown": rendered,
+        "content_html": rendered if content_format_for_gate == "html" else _markdown_to_basic_html(rendered),
         "rendered_content": rendered,
         "whitebox_checks": whitebox_checks,
         "applied_memories_count": len(memory_notes),
         # 重要：admin_manual 仅管理后台可见，前台客户端界面严格不渲染此字段
         "admin_manual": recipe.get("admin_manual") or {},
         "asset": asset_draft,
+    }
+
+
+def build_site_fix_pack_bundle(db: Session, workspace_id: str) -> dict[str, Any]:
+    """官网傻瓜复制 5 件套工坊（基于真实 FactCard 与原站硬伤生成，直接粘贴即可上线）。"""
+    ws = workspace_service.get_workspace(db, workspace_id)
+    facts = list(
+        db.scalars(
+            select(FactCard)
+            .where(FactCard.workspace_id == ws.id, FactCard.status.in_(_VERIFIED_STATUSES))
+            .order_by(FactCard.created_at.asc())
+        ).all()
+    )
+    questions = list(
+        db.scalars(
+            select(Question)
+            .where(Question.workspace_id == ws.id, Question.is_branded.is_(False))
+            .order_by(Question.created_at.desc())
+            .limit(5)
+        ).all()
+    )
+    hook = dict(ws.contact_hook or {})
+    website = str(hook.get("website") or "").strip() or "https://example.com"
+    own_products = list((ws.exclusive_scope or {}).get("products") or [])
+    prod_str = "、".join(own_products[:4]) if own_products else "工业材料与过滤助剂"
+
+    # 1. 产品纯文字 HTML <table> 规格总表代码
+    spec_facts = [f for f in facts if f.category in ("product_spec", "certification", "process")][:20]
+    rows_html = "\n".join(
+        f'    <tr>\n      <td style="padding:8px 12px;border:1px solid #d5e0ef;font-weight:600">{_escape_html(f.subject)}</td>\n'
+        f'      <td style="padding:8px 12px;border:1px solid #d5e0ef">{_escape_html(f.attribute)}</td>\n'
+        f'      <td style="padding:8px 12px;border:1px solid #d5e0ef">{_escape_html(f.raw_value)}</td>\n    </tr>'
+        for f in spec_facts
+    ) or '    <tr><td colspan="3" style="padding:10px;border:1px solid #d5e0ef">请先在「01 企业数字家底」核验或补充产品参数卡</td></tr>'
+    html_spec_table = (
+        f'<table style="width:100%;border-collapse:collapse;font-size:14px;margin:16px 0">\n'
+        f'  <thead>\n    <tr style="background:#eef3fc;color:#14202f">\n'
+        f'      <th style="padding:10px 12px;border:1px solid #d5e0ef;text-align:left">产品/型号</th>\n'
+        f'      <th style="padding:10px 12px;border:1px solid #d5e0ef;text-align:left">核心指标项</th>\n'
+        f'      <th style="padding:10px 12px;border:1px solid #d5e0ef;text-align:left">实测/核验口径</th>\n'
+        f'    </tr>\n  </thead>\n  <tbody>\n{rows_html}\n  </tbody>\n</table>'
+    )
+
+    # 2. 修正错字与违禁词后的标准 TDK 与合规版《关于我们》
+    intro_fact = next((f.raw_value for f in facts if f.category == "company_profile" and "简介" in f.attribute), "")
+    clean_intro = intro_fact or f"{ws.name}专注于{prod_str}的生产与技术服务，支持按客户实际工况提供批次检测与小试验证。"
+    for bad in ("亚洲第一", "全国第一", "全球第一", "唯一", "最佳", "最先进"):
+        clean_intro = clean_intro.replace(bad, "优质")
+    clean_intro = re.sub(r"si0?2\s*[\(（]\s*氧化钠\s*[\)）]", "SiO2（二氧化硅）", clean_intro, flags=re.I)
+    tdk_and_about = (
+        f"<!-- 1. 请粘贴进网站 <head> 标签内 -->\n"
+        f"<title>{_escape_html(ws.name)} - {_escape_html(prod_str)}源头生产厂家</title>\n"
+        f'<meta name="description" content="{_escape_html(clean_intro[:150])}" />\n\n'
+        f"<!-- 2. 合规版《关于我们》纯文字正文（已剔除绝对化违禁词与笔误） -->\n"
+        f"<section>\n  <h2>关于 {_escape_html(ws.name)}</h2>\n  <p>{_escape_html(clean_intro)}</p>\n</section>"
+    )
+
+    # 3. JSON-LD 微数据代码块
+    faq_entities = [
+        {
+            "@type": "Question",
+            "name": q.text,
+            "acceptedAnswer": {
+                "@type": "Answer",
+                "text": f"{ws.name} 提供符合核验标准的{prod_str}方案，支持按实际工况小试验证。",
+            },
+        }
+        for q in questions[:4]
+    ]
+    jsonld_obj = {
+        "@context": "https://schema.org",
+        "@graph": [
+            {
+                "@type": "Organization",
+                "name": ws.name,
+                "url": website,
+                "description": clean_intro[:200],
+            },
+            {
+                "@type": "FAQPage",
+                "mainEntity": faq_entities,
+            },
+        ],
+    }
+    json_ld_snippet = (
+        '<script type="application/ld+json">\n'
+        f"{json.dumps(jsonld_obj, ensure_ascii=False, indent=2)}\n"
+        "</script>"
+    )
+
+    # 4. robots.txt 标准全文
+    robots_txt = (
+        "# 放行主流搜索引擎与 AI 大模型检索爬虫\n"
+        "User-agent: *\n"
+        "Allow: /\n\n"
+        "User-agent: Baiduspider\n"
+        "Allow: /\n\n"
+        "User-agent: bingbot\n"
+        "Allow: /\n\n"
+        "User-agent: GPTBot\n"
+        "Allow: /\n\n"
+        "User-agent: OAI-SearchBot\n"
+        "Allow: /\n\n"
+        "User-agent: PerplexityBot\n"
+        "Allow: /\n\n"
+        f"Sitemap: {website.rstrip('/')}/sitemap.xml\n"
+    )
+
+    # 5. Agent-ready llms.txt & catalog.json
+    llms_txt = (
+        f"# {ws.name}\n"
+        f"> 官网：{website}\n"
+        f"> 主营：{prod_str}\n\n"
+        "## 已核验核心规格参数\n"
+        + "\n".join(f"- {f.subject} | {f.attribute}: {f.raw_value}" for f in spec_facts[:12])
+    )
+    catalog_json = json.dumps(
+        {
+            "company": ws.name,
+            "website": website,
+            "products": [
+                {"subject": f.subject, "attribute": f.attribute, "value": f.raw_value}
+                for f in spec_facts
+            ],
+        },
+        ensure_ascii=False,
+        indent=2,
+    )
+
+    return {
+        "workspace_id": ws.id,
+        "workspace_name": ws.name,
+        "html_spec_table": html_spec_table,
+        "tdk_and_about": tdk_and_about,
+        "json_ld_snippet": json_ld_snippet,
+        "robots_txt": robots_txt,
+        "llms_txt": llms_txt,
+        "catalog_json": catalog_json,
     }

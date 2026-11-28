@@ -83,10 +83,63 @@ class PlatformCompileRequest(BaseModel):
     platform_key: str = Field(min_length=1, max_length=64)
     topic: str | None = None
     topic_focus: str | None = None
+    question_id: str | None = None
     competitor_weakness: str | None = None
+    custom_prompt: str | None = None
     custom_notes: str | None = None
     fact_card_ids: list[str] | None = None
     include_contact_hook: bool = True
+
+
+class PlatformPromptUpdateRequest(BaseModel):
+    custom_prompt: str | None = None
+    reset: bool = False
+
+
+@router.get(
+    "/workspaces/{workspace_id}/platform-prompts",
+    response_model=ApiResponse[list[dict[str, Any]]],
+)
+def list_workspace_platform_prompts(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[list[dict[str, Any]]]:
+    """查看工作区各平台默认/自定义写作 Prompt 列表。"""
+    return ApiResponse(data=asset_generator.get_workspace_platform_prompts(db, workspace_id))
+
+
+@router.put(
+    "/workspaces/{workspace_id}/platform-prompts/{platform_key}",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def update_workspace_platform_prompt(
+    workspace_id: str,
+    platform_key: str,
+    payload: PlatformPromptUpdateRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """修改或重置指定平台的写作 Prompt 模板。"""
+    return ApiResponse(
+        data=asset_generator.save_workspace_platform_prompt(
+            db,
+            workspace_id,
+            platform_key,
+            prompt_text=payload.custom_prompt,
+            reset=payload.reset,
+        )
+    )
+
+
+@router.post(
+    "/workspaces/{workspace_id}/assets/site-fix-pack",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def generate_site_fix_pack_bundle_endpoint(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """生成官网傻瓜复制 5 件套成品代码（HTML 表格、纠错 TDK、JSON-LD、robots.txt、llms.txt/catalog.json）。"""
+    return ApiResponse(data=asset_generator.build_site_fix_pack_bundle(db, workspace_id))
 
 
 @router.post(
@@ -98,28 +151,16 @@ def compile_platform_asset_endpoint(
     payload: PlatformCompileRequest,
     db: Session = Depends(get_db),
 ) -> ApiResponse[dict[str, Any]]:
-    """V6 全 9 大平台深度专业内容生产接口（兼容旧版 5 平台 key + 新增 9 平台 1200+ 字专业成品引擎）。"""
-    from app.generators.nine_platform_compiler import NINE_PLATFORM_META, compile_nine_platform_asset
-
-    if payload.platform_key in NINE_PLATFORM_META:
-        data = compile_nine_platform_asset(
-            db=db,
-            workspace_id=workspace_id,
-            platform_key=payload.platform_key,
-            topic=payload.topic or payload.topic_focus,
-            competitor_weakness=payload.competitor_weakness,
-            custom_notes=payload.custom_notes,
-            fact_card_ids=payload.fact_card_ids,
-            include_contact_hook=payload.include_contact_hook,
-        )
-        return ApiResponse(data=data)
-
+    """分平台真格式内容编译接口（统一由 asset_generator 驱动）。"""
     data = asset_generator.compile_platform_asset(
         db=db,
         workspace_id=workspace_id,
         platform_key=payload.platform_key,
         topic_focus=payload.topic_focus or payload.topic,
+        question_id=payload.question_id,
         fact_card_ids=payload.fact_card_ids,
+        competitor_weakness=payload.competitor_weakness,
+        custom_prompt=payload.custom_prompt or payload.custom_notes,
         include_contact_hook=payload.include_contact_hook,
     )
     return ApiResponse(data=data)

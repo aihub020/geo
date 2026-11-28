@@ -1,5 +1,5 @@
 /**
- * 左侧导航与视角配置（严格遵循《重构定型总方案》第二章 2.3 节：5 大分组 · 10 个纯干活实操子页，零技术黑话）。
+ * 左侧导航与视角配置（严格遵循《EXECUTION_PLAN.md》阶段二 2.2 节：5 组 10 页白底圆角分组卡片导航）。
  */
 
 export type ViewMode = "hall" | "workbench" | "boss_report" | "admin";
@@ -10,18 +10,19 @@ export type WorkbenchPageKey =
   | "brain"
   | "keywords"
   | "radar"
-  | "audit"
   | "monitor"
+  | "audit"
   | "competitors"
   | "content"
-  | "subsite"
-  | "results";
+  | "execution"
+  | "results"
+  | "reports";
 
 export interface NavItemConfig {
   key: WorkbenchPageKey;
   label: string;
   shortDesc: string;
-  icon: string;
+  icon: WorkbenchPageKey;
   clientVisible: boolean;
 }
 
@@ -34,100 +35,107 @@ export interface NavGroupConfig {
 export const WORKBENCH_NAV_GROUPS: NavGroupConfig[] = [
   {
     no: "00",
-    label: "总览导诊",
+    label: "总览",
     items: [
       {
         key: "home",
-        label: "问题总单与全景导诊",
-        shortDesc: "按丢单严重度排好优先级，点哪条直接去解决哪条",
-        icon: "🎯",
+        label: "工作台首页",
+        shortDesc: "全网丢单死穴诊断与每日执行优先级导诊",
+        icon: "home",
         clientVisible: true,
       },
     ],
   },
   {
-    no: "01",
-    label: "企业与词",
+    no: "01–03",
+    label: "发现",
     items: [
       {
         key: "brain",
-        label: "企业基本资料库",
-        shortDesc: "官网自动抓回的公司底牌、产品规格表与画册核对",
-        icon: "🏭",
+        label: "企业数字家底",
+        shortDesc: "官网深爬底牌、产品规格表与缺失信息核对",
+        icon: "brain",
         clientVisible: true,
       },
       {
         key: "keywords",
-        label: "采购词库与痛点挖掘",
-        shortDesc: "真实搜索下拉联想词与买家高频追问分级管理",
-        icon: "🔍",
+        label: "采购词与痛点库",
+        shortDesc: "真实买前寻源词与用中工艺痛点词分级管理",
+        icon: "keywords",
         clientVisible: true,
       },
       {
         key: "radar",
-        label: "行业行情与蓝海挖掘",
-        shortDesc: "发现高毛利细分工况与同行尚未覆盖的增量机会",
-        icon: "🧭",
+        label: "行业行情与蓝海",
+        shortDesc: "高毛利细分工况与同行空白机会切入卡",
+        icon: "radar",
         clientVisible: true,
       },
     ],
   },
   {
-    no: "02",
-    label: "诊断扒皮",
+    no: "04–06",
+    label: "诊断",
     items: [
       {
-        key: "audit",
-        label: "全网阵地体检",
-        shortDesc: "全网 25+ 平台公开覆盖四步闭环体检与官网修改清单",
-        icon: "🩺",
+        key: "monitor",
+        label: "AI 监测与排雷",
+        shortDesc: "主流 AI 联网批量实测、引用信源与错漏排雷",
+        icon: "monitor",
         clientVisible: true,
       },
       {
-        key: "monitor",
-        label: "AI 监测与错漏排雷",
-        shortDesc: "主流 AI 推荐对比与错误信息/旧电话左右对照排雷",
-        icon: "🛡️",
+        key: "audit",
+        label: "全网阵地体检",
+        shortDesc: "全网 25+ 平台独立语法核验与官网硬伤抓现行",
+        icon: "audit",
         clientVisible: true,
       },
       {
         key: "competitors",
-        label: "同行拆解与动态监控",
-        shortDesc: "可自定义表头的同行对比表、网页盲区扒皮与改版监控",
-        icon: "⚔️",
+        label: "同行拆解对比",
+        shortDesc: "按采购题切换对比同行推荐、原话与网页拆解",
+        icon: "competitors",
         clientVisible: false,
       },
     ],
   },
   {
-    no: "03",
-    label: "落地解决",
+    no: "07–08",
+    label: "执行",
     items: [
       {
         key: "content",
-        label: "分平台内容生产车间",
-        shortDesc: "9 类平台专属成品排版、公众号富文本直贴与违禁词把关",
-        icon: "✍️",
+        label: "分平台内容车间",
+        shortDesc: "基于已核验参数卡与可调 Prompt 生成差异化专业内容",
+        icon: "content",
         clientVisible: true,
       },
       {
-        key: "subsite",
-        label: "AI 说明书子站与台账",
-        shortDesc: "发布链接收录追踪、销售应答话术与企业专属说明书页",
-        icon: "🚀",
+        key: "execution",
+        label: "基建整改与台账",
+        shortDesc: "官网傻瓜复制成品工坊与外发链接收录追踪台账",
+        icon: "execution",
         clientVisible: true,
       },
     ],
   },
   {
-    no: "04",
-    label: "效果验证",
+    no: "09–10",
+    label: "验证",
     items: [
       {
         key: "results",
-        label: "前后效果对比与报告",
-        shortDesc: "改前改后原话高亮对照、增长曲线与 3 大老板交付报告",
-        icon: "📈",
+        label: "前后效果对比",
+        shortDesc: "冻结题库基线 vs 复测逐题对比与真实趋势追踪",
+        icon: "results",
+        clientVisible: true,
+      },
+      {
+        key: "reports",
+        label: "项目交付报告",
+        shortDesc: "老板 3 屏诊断书、微信简报与可打印交付报告",
+        icon: "reports",
         clientVisible: true,
       },
     ],

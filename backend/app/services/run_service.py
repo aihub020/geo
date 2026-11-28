@@ -515,7 +515,9 @@ def create_and_execute_run(
 
 
 def list_runs(db: Session, workspace_id: str) -> list[dict[str, Any]]:
-    """按工作区查询所有历史实测批次（附带通道名称与题库版本）。"""
+    """按工作区查询所有历史实测批次（附带通道详情与有效回答存证数）。"""
+    from sqlalchemy import func
+
     workspace_service.get_workspace(db, workspace_id)
     stmt = (
         select(MonitoringRun, Channel, QuestionSet)
@@ -525,6 +527,16 @@ def list_runs(db: Session, workspace_id: str) -> list[dict[str, Any]]:
         .order_by(MonitoringRun.created_at.desc())
     )
     rows = db.execute(stmt).all()
+    run_ids = [run.id for run, _ch, _qs in rows]
+    valid_counts: dict[str, int] = {}
+    if run_ids:
+        cnt_rows = db.execute(
+            select(AnswerRecord.run_id, func.count(AnswerRecord.id))
+            .where(AnswerRecord.run_id.in_(run_ids), AnswerRecord.is_valid.is_(True))
+            .group_by(AnswerRecord.run_id)
+        ).all()
+        valid_counts = {str(rid): int(cnt) for rid, cnt in cnt_rows}
+
     results: list[dict[str, Any]] = []
     for run, ch, qs in rows:
         params = ch.params_json or {}
@@ -538,6 +550,9 @@ def list_runs(db: Session, workspace_id: str) -> list[dict[str, Any]]:
                 "channel_id": run.channel_id,
                 "channel_key": params.get("channel_key", ch.provider),
                 "channel_name": params.get("name", f"{ch.provider}/{ch.model_id}"),
+                "provider": ch.provider,
+                "kind": ch.kind.value if hasattr(ch.kind, "value") else str(ch.kind),
+                "valid_records_count": valid_counts.get(run.id, 0),
                 "repeats": run.repeats,
                 "status": run.status.value,
                 "estimated_cost_cny": float(run.estimated_cost_cny),

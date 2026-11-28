@@ -24,12 +24,14 @@ from lxml import html as lxml_html
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import resolve_project_path
+from app.core.config import REPO_ROOT, get_config_bundle, resolve_project_path
 from app.core.errors import AppError, ErrorCode
+from app.providers.ai.probe_client import get_real_api_key, load_dotenv_into_environ
 from app.db.models import (
     AnswerRecord,
     AuditDimension,
     BuyerRole,
+    Citation,
     Entity,
     EntityRole,
     FactCard,
@@ -131,12 +133,18 @@ _GENERIC_BAD_SUBSTRINGS = (
 )
 
 
+_GENERIC_BAD_EXACT = {
+    "材料有限公司", "硅藻土材料有限公司", "科技有限公司", "实业有限公司",
+    "制造有限公司", "机械有限公司", "设备有限公司", "环保科技有限公司",
+}
+
+
 def extract_generic_company_entities(
     text: str,
     *,
     self_terms: set[str] | None = None,
 ) -> list[str]:
-    """100% 跨行业通用的中国工业企业名称抽取器（排除我方品牌与常见非企业干扰词）。"""
+    """100% 跨行业通用的中国工业企业名称抽取器（排除我方品牌子串与残缺通用后缀词）。"""
     if not text:
         return []
     lower_self = {s.lower().strip() for s in (self_terms or set()) if s and len(s.strip()) >= 2}
@@ -151,11 +159,14 @@ def extract_generic_company_entities(
             for pref in _GENERIC_BAD_PREFIXES:
                 if cname.startswith(pref) and len(cname) - len(pref) >= 4:
                     cname = cname[len(pref):]
-            if len(cname) < 4 or len(cname) > 22:
+            if len(cname) < 5 or len(cname) > 22:
+                continue
+            if cname in _GENERIC_BAD_EXACT:
                 continue
             if any(bad in cname for bad in _GENERIC_BAD_SUBSTRINGS):
                 continue
-            if any(st in cname.lower() or cname.lower() in st for st in lower_self):
+            c_low = cname.lower()
+            if any(st in c_low or c_low in st for st in lower_self):
                 continue
             if cname not in seen:
                 seen.add(cname)
@@ -305,6 +316,145 @@ def _fetch_with_scheme_fallback(url: str, fetcher: PageFetcher, timeout_s: float
         return resp
 
 
+def _scan_page_content_defects(
+    crawled_pages_meta: list[dict[str, Any]],
+    banned_words: list[str] | None = None,
+) -> list[dict[str, Any]]:
+    """从抓回的官网真实内页正文中抓现行：科学/常识笔误、新广告法禁用词、内容陈旧断更。"""
+    defects: list[dict[str, Any]] = []
+    seen_keys: set[tuple[str, str]] = set()
+    abs_words = list(dict.fromkeys([*(banned_words or []), "亚洲第一", "全国第一", "全球第一", "唯一", "最先进", "顶级", "国家级"]))
+
+    science_typo_patterns = [
+        (re.compile(r"si0?2\s*[\(（]\s*氧化钠\s*[\)）]", re.I), "化学式常识笔误：将二氧化硅(SiO2)误写为 si02(氧化钠)"),
+        (re.compile(r"\bsi02\b", re.I), "化学式拼写笔误：数字 0 误代字母 O（si02 应为 SiO2）"),
+    ]
+
+    latest_news_year: int | None = None
+    latest_news_url = ""
+
+    for page in crawled_pages_meta:
+        p_url = str(page.get("url") or "")
+        sec = str(page.get("section") or "")
+        text = str(page.get("full_text") or page.get("clean_excerpt") or "")
+        if not text:
+            continue
+
+        # 1. 科学/行业常识笔误
+        for pat, desc in science_typo_patterns:
+            m = pat.search(text)
+            if m:
+                key = (p_url, desc)
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    defects.append({
+                        "type": "science_typo",
+                        "severity": "high",
+                        "title": desc,
+                        "evidence": m.group(0),
+                        "url": p_url,
+                    })
+
+        # 2. 新广告法绝对化禁用词
+        for bw in abs_words:
+            bw_clean = bw.strip()
+            if len(bw_clean) < 2:
+                continue
+            idx = text.find(bw_clean)
+            if idx != -1:
+                snip = text[max(0, idx - 15) : min(len(text), idx + len(bw_clean) + 15)]
+                title = f"涉嫌违反新广告法绝对化禁用词「{bw_clean}」"
+                key = (p_url, bw_clean)
+                if key not in seen_keys:
+                    seen_keys.add(key)
+                    defects.append({
+                        "type": "ad_law_banned_word",
+                        "severity": "high",
+                        "title": title,
+                        "evidence": snip.strip(),
+                        "url": p_url,
+                    })
+
+        # 3. 检查新闻/文章更新年份
+        if sec == "news" or "news" in p_url.lower() or "books.asp" in p_url.lower():
+            years = [int(y) for y in re.findall(r"\b(20[0-2]\d)[/-年]", text) if 2000 <= int(y) <= 2027]
+            if years:
+                y_max = max(years)
+                if latest_news_year is None or y_max > latest_news_year:
+                    latest_news_year = y_max
+                    latest_news_url = p_url
+
+    if latest_news_year is not None and latest_news_year < 2020:
+        defects.append({
+            "type": "stale_content",
+            "severity": "medium",
+            "title": f"官网内容长期陈旧断更（检出最新文章停留在 {latest_news_year} 年）",
+            "evidence": f"最新可见年份：{latest_news_year}",
+            "url": latest_news_url,
+        })
+
+    return defects
+
+
+def _llm_refine_site_facts_and_defects(
+    company_name: str,
+    crawled_pages_meta: list[dict[str, Any]],
+    existing_products: list[str],
+    existing_certs: list[str],
+) -> dict[str, Any]:
+    """调用阿里百炼大模型按 JSON Schema 提纯官网事实并列出缺失家底（严禁编造）。"""
+    load_dotenv_into_environ(REPO_ROOT / ".env")
+    api_key = get_real_api_key("DASHSCOPE_API_KEY")
+    default_missing = [
+        "具体牌号渗透率（达西）/粒径公差对比表 [待人工补填]",
+        "食品级 SC 生产许可证编号 / 涉水批件号 [待人工补填]",
+        "与进口主流牌号（如 Celite）平替对应关系表 [待人工补填]",
+    ]
+    if not api_key or not crawled_pages_meta:
+        return {"missing_core_fields": default_missing}
+
+    combined_chunks: list[str] = []
+    for p in crawled_pages_meta[:12]:
+        txt = str(p.get("clean_excerpt") or "")[:1000]
+        if txt:
+            combined_chunks.append(f"[{p.get('section')}] URL={p.get('url')}\n{txt}")
+    context_text = "\n\n---\n\n".join(combined_chunks)[:9000]
+
+    prompt = (
+        f"你是严谨的工业 B2B 企业尽调助手。请严格只根据下方抓取到的「{company_name}」官网真实网页文本，"
+        "提取结构化事实，绝对严禁编造网页里不存在的证书编号、牌号参数或产能数字。\n"
+        "请输出纯 JSON 对象，包含以下字段：\n"
+        "- company_intro: string（客观定位简介，剔除逗号堆砌口号）\n"
+        "- warehouses: list[string]（网页中明确提到的产区或各地仓储配送中心）\n"
+        "- products: list[string]（网页中真实提到的产品系列/名称）\n"
+        "- certifications: list[string]（网页中明确提及的资质证书名称）\n"
+        "- missing_core_fields: list[string]（对照工业采购要素如具体牌号渗透率/粒径公差表、食品级SC证号、进口牌号平替关系等，网页未写出的诚实列入并标注[待人工补填]）\n\n"
+        f"官网抓回原文：\n{context_text}"
+    )
+    try:
+        with httpx.Client(timeout=20.0, trust_env=False) as client:
+            resp = client.post(
+                "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={
+                    "model": "qwen-plus",
+                    "messages": [{"role": "user", "content": prompt}],
+                    "response_format": {"type": "json_object"},
+                    "temperature": 0.1,
+                },
+            )
+        if resp.status_code == 200:
+            raw = resp.json()["choices"][0]["message"]["content"]
+            parsed = json.loads(raw)
+            if isinstance(parsed, dict):
+                if not parsed.get("missing_core_fields"):
+                    parsed["missing_core_fields"] = default_missing
+                return parsed
+    except Exception:
+        pass
+    return {"missing_core_fields": default_missing}
+
+
 def crawl_official_site_deep(
     website_url: str,
     *,
@@ -312,18 +462,21 @@ def crawl_official_site_deep(
     timeout_s: float = 15.0,
     fetcher: PageFetcher | None = None,
 ) -> dict[str, Any]:
-    """第 1 步：官网全站多内页深度爬取（自动协议回退 + GBK/UTF-8 兼容 + 15~25 内页结构化拆解）。"""
+    """第 1 步：官网 2 层穿透深爬 + 1688 B2B 外链捕获 + 大模型提纯与原站挑错。"""
     clean_url = (website_url or "").strip()
     if not clean_url:
         return {
             "reachable": False,
             "target_url": "",
             "crawled_pages": [],
+            "b2b_links": [],
             "company_intro": "",
             "products": [],
             "spec_rows": [],
             "certifications": [],
             "contacts": {"phones": [], "address": ""},
+            "content_defects": [],
+            "missing_core_fields": [],
             "whitebox_audit": None,
         }
 
@@ -334,51 +487,78 @@ def crawl_official_site_deep(
             "reachable": False,
             "target_url": normalize_website_url(clean_url),
             "crawled_pages": [],
+            "b2b_links": [],
             "company_intro": "",
             "products": [],
             "spec_rows": [],
             "certifications": [],
             "contacts": {"phones": [], "address": ""},
+            "content_defects": [],
+            "missing_core_fields": [],
             "whitebox_audit": None,
         }
 
     base_url = home_resp.url or normalize_website_url(clean_url)
     base_host = urlparse(base_url).netloc.lower()
 
-    # 1. 从首页提取同域名导航与内页链接并按栏目优先级排序
     candidates: list[tuple[int, str, str, str]] = []
     seen_urls: set[str] = {base_url.rstrip("/")}
-    try:
-        home_tree = lxml_html.fromstring(home_resp.text)
-        for a in home_tree.xpath("//a[@href]"):
-            href = (a.get("href") or "").strip()
-            if not href or href.startswith(("#", "javascript:", "mailto:", "tel:")):
-                continue
-            abs_url = urljoin(base_url, href).split("#")[0].strip()
-            parsed = urlparse(abs_url)
-            if parsed.scheme not in ("http", "https") or parsed.netloc.lower() != base_host:
-                continue
-            if any(abs_url.lower().endswith(ext) for ext in (".jpg", ".png", ".gif", ".pdf", ".zip", ".rar", ".mp4", ".css", ".js")):
-                continue
-            norm_key = abs_url.rstrip("/")
-            if norm_key in seen_urls:
-                continue
-            seen_urls.add(norm_key)
-            anchor_txt = _clean_text(a.text_content())
-            sec, weight = _classify_link_section(abs_url, anchor_txt)
-            candidates.append((weight, sec, abs_url, anchor_txt))
-    except Exception:
-        pass
+    b2b_links: list[dict[str, str]] = []
+    seen_b2b: set[str] = set()
 
+    def _collect_links(page_url: str, page_html: str) -> None:
+        try:
+            tree = lxml_html.fromstring(page_html)
+            for a in tree.xpath("//a[@href]"):
+                href = (a.get("href") or "").strip()
+                if not href or href.startswith(("#", "javascript:", "mailto:", "tel:")):
+                    continue
+                abs_url = urljoin(page_url, href).split("#")[0].strip()
+                anchor_txt = _clean_text(a.text_content())
+                parsed = urlparse(abs_url)
+                if parsed.scheme not in ("http", "https"):
+                    continue
+                # 捕获官方 B2B 外链（1688/阿里巴巴/旺铺/官方商城）
+                low_href = abs_url.lower()
+                if parsed.netloc.lower() != base_host:
+                    if any(k in low_href or k in anchor_txt for k in ("1688.com", "alibaba", "阿里巴巴", "旺铺", "官方商城")):
+                        if abs_url not in seen_b2b:
+                            seen_b2b.add(abs_url)
+                            b2b_links.append({"label": anchor_txt or "官方 B2B 店铺", "url": abs_url})
+                    continue
+                if any(low_href.endswith(ext) for ext in (".jpg", ".png", ".gif", ".pdf", ".zip", ".rar", ".mp4", ".css", ".js")):
+                    continue
+                norm_key = abs_url.rstrip("/")
+                if norm_key in seen_urls:
+                    continue
+                seen_urls.add(norm_key)
+                sec, weight = _classify_link_section(abs_url, anchor_txt)
+                candidates.append((weight, sec, abs_url, anchor_txt))
+        except Exception:
+            pass
+
+    _collect_links(base_url, home_resp.text)
     candidates.sort(key=lambda x: -x[0])
     target_limit = max(1, min(max_pages, 25))
     pages_to_process: list[tuple[str, str, str, str]] = [("home", base_url, "官网首页", home_resp.text)]
 
-    for _weight, sec, link_url, anchor_txt in candidates[: target_limit - 1]:
+    news_count = 0
+    # 2 层栏目穿透抓取：products / about / certs 等栏目页继续向下钻取同域名二级子链接
+    idx = 0
+    while idx < len(candidates) and len(pages_to_process) < target_limit:
+        candidates.sort(key=lambda x: -x[0])
+        _weight, sec, link_url, anchor_txt = candidates.pop(0)
+        if sec == "news":
+            if news_count >= 2:
+                continue
+            news_count += 1
         try:
             r = active_fetcher.fetch(link_url, timeout_s)
             if r.status_code < 400 and r.text.strip():
-                pages_to_process.append((sec, r.url or link_url, anchor_txt or sec, r.text))
+                real_url = r.url or link_url
+                pages_to_process.append((sec, real_url, anchor_txt or sec, r.text))
+                if sec in ("products", "about", "certs", "contact"):
+                    _collect_links(real_url, r.text)
         except Exception:
             continue
 
@@ -415,6 +595,7 @@ def crawl_official_site_deep(
                 "title": title,
                 "text_chars": len(clean_excerpt or body_text),
                 "clean_excerpt": (clean_excerpt or body_text)[:1500],
+                "full_text": clean_excerpt or body_text,
             }
         )
 
@@ -504,6 +685,29 @@ def crawl_official_site_deep(
             if am:
                 address = am.group(1).strip()
 
+    bundle = get_config_bundle()
+    content_defects = _scan_page_content_defects(crawled_pages_meta, banned_words=bundle.banned_words)
+    llm_refined = (
+        _llm_refine_site_facts_and_defects(base_host, crawled_pages_meta, products, certifications)
+        if fetcher is None
+        else {"missing_core_fields": ["具体牌号参数对照表 [待人工补填]", "资质证书编号 [待人工补填]"]}
+    )
+    if llm_refined.get("company_intro") and not company_intro:
+        company_intro = str(llm_refined["company_intro"]).strip()
+    for p in llm_refined.get("products") or []:
+        ps = _clean_text(str(p))
+        if ps and ps not in seen_products:
+            seen_products.add(ps)
+            products.append(ps)
+    for c in llm_refined.get("certifications") or []:
+        cs = _clean_text(str(c))
+        if cs and cs not in seen_certs:
+            seen_certs.add(cs)
+            certifications.append(cs)
+
+    # 剥离 full_text 避免将超大文本持久化进 whitelabel_config
+    clean_pages_meta = [{k: v for k, v in m.items() if k != "full_text"} for m in crawled_pages_meta]
+
     whitebox = None
     try:
         whitebox = run_geo_whitebox_audit(base_url, fetcher=active_fetcher)
@@ -513,13 +717,16 @@ def crawl_official_site_deep(
     return {
         "reachable": True,
         "target_url": base_url,
-        "crawled_page_count": len(crawled_pages_meta),
-        "crawled_pages": crawled_pages_meta,
+        "crawled_page_count": len(clean_pages_meta),
+        "crawled_pages": clean_pages_meta,
+        "b2b_links": b2b_links,
         "company_intro": company_intro,
         "products": products[:20],
         "spec_rows": spec_rows[:40],
         "certifications": certifications[:15],
         "contacts": {"phones": phones[:5], "address": address},
+        "content_defects": content_defects,
+        "missing_core_fields": list(llm_refined.get("missing_core_fields") or []),
         "whitebox_audit": whitebox,
     }
 
@@ -529,6 +736,35 @@ def crawl_official_site_deep(
 # ==============================================================================
 
 _NEGATIVE_KEYWORDS = ("投诉", "骗局", "造假", "避坑", "不合格", "拉黑", "维权", "黑心")
+
+
+def _probe_single_platform_searxng(query: str, max_results: int = 5) -> tuple[bool, list[SearchHit], str | None]:
+    """通过本地 SearXNG 对单个平台执行独立精准检索（屏蔽系统代理）。"""
+    bundle = get_config_bundle()
+    base = bundle.settings.signals.searxng.base_url.rstrip("/")
+    try:
+        with httpx.Client(timeout=4.5, trust_env=False) as client:
+            resp = client.get(f"{base}/search", params={"q": query, "format": "json"})
+        if resp.status_code != 200:
+            return False, [], f"SearXNG HTTP {resp.status_code}"
+        hits: list[SearchHit] = []
+        for item in (resp.json().get("results") or [])[:max_results]:
+            u = str(item.get("url") or "").strip()
+            if not u:
+                continue
+            dom = urlparse(u).netloc.lower().removeprefix("www.")
+            hits.append(
+                SearchHit(
+                    title=_clean_text(str(item.get("title") or "")),
+                    url=u,
+                    content=_clean_text(str(item.get("content") or "")),
+                    domain=dom,
+                    engine=str(item.get("engine") or "searxng"),
+                )
+            )
+        return True, hits, None
+    except Exception as exc:
+        return False, [], str(exc)[:100]
 
 
 def probe_all_platforms_real(
@@ -541,7 +777,10 @@ def probe_all_platforms_real(
     enabled_platform_keys: list[str] | None = None,
     search_client: SearchTransport | None = None,
 ) -> dict[str, Any]:
-    """第 2 步：全网 25+ 平台真实公开探测（优先 SearXNG，绝不编造假链接，强登录墙诚实标待插件补抓）。"""
+    """第 2 步：全网 25+ 平台按独立域名精准探测（严禁多平台词混拼，附带可点击搜索引擎核验链接）。"""
+    import concurrent.futures
+    from urllib.parse import quote_plus
+
     catalog = load_platforms_catalog()
     all_platforms = catalog["platforms"]
     if enabled_platform_keys:
@@ -550,33 +789,55 @@ def probe_all_platforms_real(
     else:
         target_platforms = [p for p in all_platforms if p.get("default_enabled", True)]
 
-    searcher = search_client or SmartSearchClient()
     brand_terms = [t.strip() for t in [company_name, *(aliases or [])] if t and len(t.strip()) >= 2]
-    prod_str = " ".join((core_products or [])[:2]).strip()
-
-    # 仅发 3 组高密度聚合查询（避免高频请求触发限流），再按域名精准归类至 25+ 平台
-    queries = [
-        company_name,
-        f"{company_name} {prod_str}".strip(),
-        f"{company_name} 知乎 搜狐 百家号 1688 爱采购 百科 企查查",
-    ]
+    primary_brand = brand_terms[0] if brand_terms else company_name
     all_hits: list[SearchHit] = []
     seen_urls: set[str] = set()
     search_available = False
     search_error: str | None = None
 
-    for q in queries:
-        resp = searcher.search(q, max_results=20)
-        if resp.available:
-            search_available = True
-            for h in resp.hits:
-                if h.url and h.url not in seen_urls:
-                    seen_urls.add(h.url)
-                    all_hits.append(h)
+    # 为每个非官网/非AI平台构建独立精准查询语法
+    platform_queries: dict[str, str] = {}
+    for p in target_platforms:
+        pkey = p["key"]
+        pcat = p["category"]
+        pdom = str(p.get("domain") or "").lower()
+        if pkey == "official_website" or pcat == "ai":
+            continue
+        if pdom and pcat != "search":
+            platform_queries[pkey] = f'"{primary_brand}" site:{pdom}'
         else:
-            if resp.error and not search_error:
+            platform_queries[pkey] = f'"{primary_brand}"'
+
+    per_platform_hits: dict[str, list[SearchHit]] = {}
+    if search_client is not None:
+        # 注入自定义 search_client（例如单测 Mock）
+        for pkey, q in platform_queries.items():
+            resp = search_client.search(q, max_results=6)
+            if resp.available:
+                search_available = True
+                per_platform_hits[pkey] = list(resp.hits or [])
+                for h in resp.hits or []:
+                    if h.url and h.url not in seen_urls:
+                        seen_urls.add(h.url)
+                        all_hits.append(h)
+            elif resp.error and not search_error:
                 search_error = resp.error
-            break
+    else:
+        # 并发请求本地 SearXNG 逐平台独立语法查询
+        with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+            futs = {pool.submit(_probe_single_platform_searxng, q, 5): pkey for pkey, q in platform_queries.items()}
+            for fut, pkey in [(f, pk) for f, pk in futs.items()]:
+                ok, hits, err = fut.result()
+                if ok:
+                    search_available = True
+                    per_platform_hits[pkey] = hits
+                    for h in hits:
+                        if h.url and h.url not in seen_urls:
+                            seen_urls.add(h.url)
+                            all_hits.append(h)
+                elif err and not search_error:
+                    search_error = err
 
     platform_results: list[dict[str, Any]] = []
     for p in target_platforms:
@@ -606,24 +867,25 @@ def probe_all_platforms_real(
                         if reachable
                         else []
                     ),
+                    "search_query": official_url or primary_brand,
+                    "verify_search_url": official_url or f"https://www.bing.com/search?q={quote_plus(primary_brand)}",
                     "cost_tag": p.get("cost_tag", ""),
                     "ai_affinity": p.get("ai_affinity", ""),
                     "diag_card": {
                         "fact": (
-                            f"已深度扫描官网 {(website_crawl or {}).get('crawled_page_count', 0)} 个核心内页，提取产品 {len((website_crawl or {}).get('products') or [])} 项、参数表 {len((website_crawl or {}).get('spec_rows') or [])} 行。"
+                            f"已深度扫描官网 {(website_crawl or {}).get('crawled_page_count', 0)} 个核心内页，提取产品 {len((website_crawl or {}).get('products') or [])} 项、参数表 {len((website_crawl or {}).get('spec_rows') or [])} 行，检出原站硬伤 {len((website_crawl or {}).get('content_defects') or [])} 处。"
                             if reachable
                             else "尚未连通企业官网，AI 缺少最权威的官方溯源首页。"
                         ),
-                        "impact": "官网是所有大模型交叉核验企业真伪的底盘，若参数全为图片或缺失，会直接导致 AI 漏推或错报参数。",
-                        "prescription": "生成《发给建站技术员的修改清单》，或直接启用我方托管的企业 AI 说明书子站补位。",
-                        "action_target": "audit",
+                        "impact": "官网是所有大模型交叉核验企业真伪的底盘，若参数全为图片或存在违禁词/错字，会直接导致 AI 漏推或误判。",
+                        "prescription": "前往「08 基建整改与台账」生成并复制官网整改代码包。",
+                        "action_target": "execution",
                     },
                 }
             )
             continue
 
         if pcat == "ai":
-            # AI 平台不走网页收录，需通过真机浏览器插件或经确认的监测批次实测
             platform_results.append(
                 {
                     "key": pkey,
@@ -637,6 +899,8 @@ def probe_all_platforms_real(
                     "needs_plugin_capture": True,
                     "has_negative": False,
                     "top_hits": [],
+                    "search_query": primary_brand,
+                    "verify_search_url": "",
                     "cost_tag": p.get("cost_tag", ""),
                     "ai_affinity": p.get("ai_affinity", ""),
                     "diag_card": {
@@ -649,15 +913,17 @@ def probe_all_platforms_real(
             )
             continue
 
-        # 搜索引擎 / 自媒体 / B2B / 百科工商：按真实命中域名匹配
+        q_str = platform_queries.get(pkey, primary_brand)
+        verify_url = f"https://www.bing.com/search?q={quote_plus(q_str)}"
+        raw_p_hits = per_platform_hits.get(pkey, [])
         if pcat == "search":
             matched = [
-                h for h in all_hits
+                h for h in raw_p_hits
                 if any(bt.lower() in f"{h.title} {h.content}".lower() for bt in brand_terms)
             ]
         else:
             matched = [
-                h for h in all_hits
+                h for h in raw_p_hits
                 if pdom and (h.domain == pdom or h.domain.endswith(f".{pdom}"))
             ]
 
@@ -687,6 +953,8 @@ def probe_all_platforms_real(
                 "needs_plugin_capture": login_wall and not detected,
                 "has_negative": has_neg,
                 "top_hits": [{"title": h.title, "url": h.url, "snippet": h.content[:120]} for h in matched[:5]],
+                "search_query": q_str,
+                "verify_search_url": verify_url,
                 "cost_tag": p.get("cost_tag", ""),
                 "ai_affinity": p.get("ai_affinity", ""),
                 "diag_card": {
@@ -934,6 +1202,74 @@ def _infer_intent_and_role(text: str) -> tuple[QuestionIntent, BuyerRole]:
     return QuestionIntent.SUPPLIER, BuyerRole.PROCUREMENT
 
 
+def _filter_and_classify_keywords_with_llm(
+    candidates: list[tuple[str, QuestionSourceType]],
+    company_name: str,
+) -> dict[str, dict[str, str]]:
+    """调用轻量百炼大模型批量语义质检（单次批处理<=30条，过滤字典/游戏/自嗨词并标注 intent/buyer_role）。"""
+    load_dotenv_into_environ(REPO_ROOT / ".env")
+    api_key = get_real_api_key("DASHSCOPE_API_KEY")
+    if not api_key or not candidates:
+        return {}
+    batch = [t for t, _ in candidates[:30]]
+    prompt = (
+        f"你是工业 B2B 采购意图质检员（当前企业名：{company_name}，严禁保留包含该企业名的品牌自嗨词）。\n"
+        "请对下方候选词列表逐条判断：\n"
+        "1. 是否是垃圾词（字典拼音如'怎么读'、游戏动漫如'森空岛'、股票新闻、纯学生百科、或带我方企业名拼词）？如果是，keep=false。\n"
+        "2. 如果是真实工业采购或工艺技术词，keep=true，并标注：\n"
+        "   - intent: supplier（找厂家/供应商）, pricing（询价/报价）, selection（选型/规格/标准）, comparison（对比/平替）, troubleshooting（故障/浑浊/压差快/工艺排障）\n"
+        "   - buyer_role: procurement（采购）, engineer（工艺/研发工程师）, boss（老板/决策人）\n"
+        '请输出 JSON 对象：{"items": [{"text": "...", "keep": true, "intent": "...", "buyer_role": "..."}]}\n\n'
+        f"候选词：\n{json.dumps(batch, ensure_ascii=False)}"
+    )
+    try:
+        with httpx.Client(timeout=15.0, trust_env=False) as client:
+            resp = client.post(
+                "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                json={
+                    "model": "qwen-turbo",
+                    "messages": [{"role": "user", "content": prompt}],
+                    "response_format": {"type": "json_object"},
+                    "temperature": 0.1,
+                },
+            )
+        if resp.status_code == 200:
+            raw = resp.json()["choices"][0]["message"]["content"]
+            parsed = json.loads(raw)
+            out: dict[str, dict[str, str]] = {}
+            for it in parsed.get("items") or []:
+                if isinstance(it, dict) and it.get("text"):
+                    out[str(it["text"]).strip()] = {
+                        "keep": "1" if it.get("keep", True) else "0",
+                        "intent": str(it.get("intent") or ""),
+                        "buyer_role": str(it.get("buyer_role") or ""),
+                    }
+            return out
+    except Exception:
+        pass
+    return {}
+
+
+def _fetch_searxng_troubleshooting_titles(product_root: str) -> list[str]:
+    """路 B：通过本地 SearXNG 抓取真实买家工艺排障与选型求助帖标题（屏蔽系统代理）。"""
+    bundle = get_config_bundle()
+    base = bundle.settings.signals.searxng.base_url.rstrip("/")
+    query = f'"{product_root}" (故障 OR 怎么解决 OR 原因 OR 选型 OR 浑浊 OR 避坑)'
+    titles: list[str] = []
+    try:
+        with httpx.Client(timeout=5.0, trust_env=False) as client:
+            resp = client.get(f"{base}/search", params={"q": query, "format": "json"})
+        if resp.status_code == 200:
+            for item in (resp.json().get("results") or [])[:12]:
+                t = _clean_text(str(item.get("title") or ""))
+                if t:
+                    titles.append(t)
+    except Exception:
+        pass
+    return titles
+
+
 def mine_real_purchase_keywords(
     *,
     company_name: str,
@@ -942,55 +1278,86 @@ def mine_real_purchase_keywords(
     suggest_fetcher: SuggestFetcher | None = None,
     max_keywords: int = 24,
 ) -> list[dict[str, Any]]:
-    """第 4 步：真实抓取百度/搜狗/1688 下拉联想词 + 知乎/排障帖真实痛点，经纯函数分级去重。"""
+    """第 4 步：买前寻源（下拉联想）+ 工艺痛点（SearXNG 求助帖）双轨挖掘 + 语义守门员过滤。"""
     fetcher = suggest_fetcher or _default_suggest_fetch
     cleaned_roots: list[str] = []
+    clean_company = _clean_text(company_name).replace(" ", "")
     for prod in core_products:
         root = _dedupe_product_root(company_name, prod)
-        if root and root not in cleaned_roots:
+        # 严禁拿公司名当词根！
+        if root and root.replace(" ", "") != clean_company and root not in cleaned_roots:
             cleaned_roots.append(root)
     if not cleaned_roots:
-        cleaned_roots = [_clean_text(company_name)]
+        # 严禁拼公司名，若确实无产品词则返回空列表由前端引导用户填写核心品类词
+        return []
 
     candidates: list[tuple[str, QuestionSourceType]] = []
     seen_texts: set[str] = set()
+    hard_garbage = ("怎么读", "拼音", "新华字典", "古诗词", "森空岛", "手游", "攻略", "皮肤", "股票", "涨停", "作文")
 
     def _add_candidate(text: str, src: QuestionSourceType) -> None:
         t = _clean_text(text)
         if len(t) < 5 or t in seen_texts:
             return
+        # 严禁包含公司自身名称拼词或字典/游戏废词
+        if clean_company and clean_company in t.replace(" ", ""):
+            return
+        if any(g in t for g in hard_garbage):
+            return
         seen_texts.add(t)
         candidates.append((t, src))
 
-    # 1. 真实搜索下拉联想词（主产品词 × 采购意图修饰词）
+    # 路 A：买前寻源比价词（纯净产品词 × 百度/搜狗/1688 真实下拉联想）
     for root in cleaned_roots[:2]:
         for mod in _INTENT_MODIFIERS[:6]:
             q = f"{root} {mod}"
             for sug in fetcher(q):
                 _add_candidate(sug, QuestionSourceType.SUGGEST)
 
-    # 2. 从真实搜到的知乎问答 / 行业排障帖标题中提取买家真实痛点问题
+    # 路 B：用中工艺排障痛点词（SearXNG 真实买家求助帖 + 已传入搜索命中）
+    if suggest_fetcher is None:
+        for root in cleaned_roots[:2]:
+            for raw_title in _fetch_searxng_troubleshooting_titles(root):
+                clean_title = re.sub(r"\s*[-_|—]\s*(?:知乎|百度知道|搜狐|百家号|1688|CSDN|简书).*$", "", raw_title).strip()
+                if 6 <= len(clean_title) <= 60:
+                    _add_candidate(clean_title, QuestionSourceType.QA)
+
     for hit in (search_hits or []):
         title = _clean_text(hit.title)
-        if any(k in title for k in ("？", "?", "怎么", "如何", "哪家", "推荐", "区别", "故障", "选型")):
-            # 去掉站点后缀如 " - 知乎"
+        if any(k in title for k in ("？", "?", "怎么", "如何", "哪家", "推荐", "区别", "故障", "选型", "浑浊", "避坑")):
             clean_title = re.sub(r"\s*[-_|—]\s*(?:知乎|百度知道|搜狐|百家号|1688|CSDN).*$", "", title).strip()
             if 6 <= len(clean_title) <= 60:
                 _add_candidate(clean_title, QuestionSourceType.QA)
 
-    # 3. 兜底：若外网下拉接口全部被本地网络拦截，至少基于去重后的干净词根生成无病句的标准调研词
+    # 纯净品类兜底（绝不拿公司名拼词）
     if len(candidates) < 4:
         primary = cleaned_roots[0]
         for suffix in ("源头生产厂家推荐", "批发采购价格行情", "规格参数怎么选型", "常见故障如何排查"):
             _add_candidate(f"{primary}{suffix}", QuestionSourceType.SUGGEST)
 
-    # 4. 经纯函数 score_purchase_intent_funnel 自动过滤科普废词并分级
+    # 大模型批量语义质检守门员（仅实调且未注入离线 suggest_fetcher 时调用）
+    llm_verdicts = (
+        _filter_and_classify_keywords_with_llm(candidates, company_name)
+        if suggest_fetcher is None
+        else {}
+    )
+
     graded: list[dict[str, Any]] = []
+    valid_intents = {e.value for e in QuestionIntent}
+    valid_roles = {e.value for e in BuyerRole}
     for text, src in candidates:
+        verdict = llm_verdicts.get(text)
+        if verdict and verdict.get("keep") == "0":
+            continue
         funnel = score_purchase_intent_funnel(text)
         tier = str(funnel.get("tier") or "")
         is_rejected = tier == "tier3_waste"
         intent, role = _infer_intent_and_role(text)
+        if verdict:
+            if verdict.get("intent") in valid_intents:
+                intent = QuestionIntent(verdict["intent"])
+            if verdict.get("buyer_role") in valid_roles:
+                role = BuyerRole(verdict["buyer_role"])
         if is_rejected:
             quad = QuestionQuadrant.UNCLASSIFIED
             grade_label = "⚪ 无效科普淘汰词"
@@ -1112,12 +1479,13 @@ def _ensure_crawl_source_doc(db: Session, workspace_id: str, website_url: str, p
 
 
 def build_citation_map(
-    raw_hits: list[SearchHit],
+    db: Session,
+    workspace_id: str,
     *,
     official_url: str = "",
     competitors: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """构建「AI 与搜索引用信源逆向图谱（Citation Map）」：统计各域名占比与前排热帖链接。"""
+    """100% 真实 AI 引用信源逆向图谱（Citation Map）：只统计非品牌采购题下 AI 回答的真实 Citation 外部链接。"""
     official_host = urlparse(official_url).netloc.lower().removeprefix("www.") if official_url else ""
     comp_hosts = {
         urlparse(str(c.get("sample_url") or "")).netloc.lower().removeprefix("www.")
@@ -1128,41 +1496,60 @@ def build_citation_map(
     def _classify_domain(dom: str) -> str:
         d = dom.lower()
         if official_host and (d == official_host or d.endswith(f".{official_host}")):
-            return "我方官网"
+            return "我方官网及商铺"
         if d in comp_hosts:
             return "同行官网"
         if any(k in d for k in ("zhihu.com", "mp.weixin.qq.com", "sohu.com", "baijiahao", "toutiao.com", "xiaohongshu", "douyin", "bilibili")):
-            return "高权自媒体/问答"
+            return "知乎/公众号等自媒体"
         if any(k in d for k in ("1688.com", "b2b.baidu.com", "hc360.com", "china.cn", "11467.com", "made-in-china")):
-            return "B2B采购/黄页平台"
+            return "1688/爱采购等B2B"
         if any(k in d for k in ("baike.baidu.com", "baike.sogou.com", "qcc.com", "tianyancha.com", "aiqicha")):
-            return "百科/工商信用"
+            return "标准/百科/工商"
         return "行业垂直/第三方网站"
+
+    stmt = (
+        select(Citation, Question.text)
+        .join(AnswerRecord, Citation.answer_record_id == AnswerRecord.id)
+        .join(Question, AnswerRecord.question_id == Question.id)
+        .where(
+            AnswerRecord.workspace_id == workspace_id,
+            Question.is_branded.is_(False),
+        )
+    )
+    rows = db.execute(stmt).all()
+    if not rows:
+        return {
+            "total_cited_urls": 0,
+            "unique_domains": 0,
+            "top_domains": [],
+            "category_breakdown": [],
+            "top_urls": [],
+            "empty_reason": "尚未采集 AI 联网回答，请点击上方『一键发起 AI 联网实测』获取真实 AI 引用网站榜单",
+        }
 
     dom_counter: Counter[str] = Counter()
     dom_samples: dict[str, list[dict[str, str]]] = {}
-    top_urls: list[dict[str, str]] = []
-    seen_u: set[str] = set()
+    url_counter: Counter[str] = Counter()
+    url_meta: dict[str, dict[str, str]] = {}
 
-    for h in raw_hits:
-        dom = (h.domain or urlparse(h.url).netloc.lower().removeprefix("www.")).strip()
-        if not dom:
+    for cit, q_text in rows:
+        raw_url = str(cit.normalized_url or cit.raw_url or "").strip()
+        dom = str(cit.domain or urlparse(raw_url).netloc.lower().removeprefix("www.")).strip()
+        if not dom or not raw_url:
             continue
         dom_counter[dom] += 1
         dom_samples.setdefault(dom, [])
-        if len(dom_samples[dom]) < 3:
-            dom_samples[dom].append({"title": h.title[:60], "url": h.url})
-        if h.url not in seen_u and len(top_urls) < 15:
-            seen_u.add(h.url)
-            top_urls.append(
-                {
-                    "title": h.title[:70],
-                    "url": h.url,
-                    "domain": dom,
-                    "category": _classify_domain(dom),
-                    "engine": h.engine,
-                }
-            )
+        if len(dom_samples[dom]) < 3 and all(s["url"] != raw_url for s in dom_samples[dom]):
+            dom_samples[dom].append({"title": f"引用自：{str(q_text or '')[:36]}", "url": raw_url})
+        url_counter[raw_url] += 1
+        if raw_url not in url_meta:
+            url_meta[raw_url] = {
+                "title": f"AI 回答引用：{str(q_text or '')[:42]}",
+                "url": raw_url,
+                "domain": dom,
+                "category": _classify_domain(dom),
+                "engine": "ai_citation",
+            }
 
     total_hits = sum(dom_counter.values()) or 1
     cat_counter: Counter[str] = Counter()
@@ -1180,16 +1567,18 @@ def build_citation_map(
             }
         )
 
+    top_urls = [{**url_meta[u], "hit_count": c} for u, c in url_counter.most_common(15)]
     category_breakdown = [
         {"category": cat, "count": cnt, "share_pct": round(cnt / total_hits * 100.0, 1)}
         for cat, cnt in cat_counter.most_common()
     ]
     return {
-        "total_cited_urls": len(raw_hits),
+        "total_cited_urls": sum(dom_counter.values()),
         "unique_domains": len(dom_counter),
         "category_breakdown": category_breakdown,
         "top_domains": top_domains,
         "top_urls": top_urls,
+        "empty_reason": None,
     }
 
 
@@ -1276,6 +1665,8 @@ def run_full_diagnosis(
         anchors["products"] = merged_products[:10]
         if site_crawl.get("company_intro"):
             anchors["company_intro"] = site_crawl["company_intro"]
+        if site_crawl.get("b2b_links"):
+            anchors["b2b_links"] = site_crawl["b2b_links"]
         self_ent.anchors = anchors
         if resolved_website and resolved_website not in (self_ent.domains or []):
             self_ent.domains = [resolved_website, *(self_ent.domains or [])]
@@ -1331,25 +1722,42 @@ def run_full_diagnosis(
         search_client=active_searcher,
     )
 
-    # 写入真实 PresenceAudit（官网 + 全网汇总）
+    # 写入真实 PresenceAudit（官网白盒体检 + 原站内容硬伤抓现行）
     if site_crawl.get("reachable"):
         wb = site_crawl.get("whitebox_audit") or {}
+        combined_issues = [
+            {
+                "code": f"SITE_{m['key'].upper()}",
+                "title": m["name"],
+                "severity": "high" if m["status"] == "fail" else "medium",
+                "evidence": m["detail"],
+                "url": site_crawl["target_url"],
+            }
+            for m in (wb.get("metrics") or [])
+            if m.get("status") != "pass"
+        ]
+        for defect in (site_crawl.get("content_defects") or []):
+            combined_issues.append(
+                {
+                    "code": f"CONTENT_{str(defect.get('type') or 'DEFECT').upper()}",
+                    "title": str(defect.get("title") or ""),
+                    "severity": str(defect.get("severity") or "high"),
+                    "evidence": str(defect.get("evidence") or ""),
+                    "url": str(defect.get("url") or site_crawl["target_url"]),
+                }
+            )
         db.add(
             PresenceAudit(
                 workspace_id=ws.id,
                 dimension=AuditDimension.WEBSITE,
                 target_url=site_crawl["target_url"],
-                issues_json=[
-                    {
-                        "code": f"SITE_{m['key'].upper()}",
-                        "title": m["name"],
-                        "severity": "high" if m["status"] == "fail" else "medium",
-                        "evidence": m["detail"],
-                    }
-                    for m in (wb.get("metrics") or [])
-                    if m.get("status") != "pass"
-                ],
-                consistency_json={"deep_crawl_pages": site_crawl.get("crawled_page_count", 0), "whitebox_geo": wb},
+                issues_json=combined_issues,
+                consistency_json={
+                    "deep_crawl_pages": site_crawl.get("crawled_page_count", 0),
+                    "whitebox_geo": wb,
+                    "content_defects": site_crawl.get("content_defects") or [],
+                    "missing_core_fields": site_crawl.get("missing_core_fields") or [],
+                },
                 score=float(wb.get("total_score", 70.0)),
             )
         )
@@ -1394,10 +1802,15 @@ def run_full_diagnosis(
         )
         competitors_created += 1
 
-    # 第 4 步：真实搜索下拉联想词 + 痛点词挖掘入库
+    # 第 4 步：真实搜索下拉联想词 + 痛点词挖掘入库（严禁拿公司名当词根）
+    kw_products = list(merged_products)
+    if not kw_products:
+        pack_cfg = get_config_bundle().industry_packs.get(ws.industry_pack)
+        if pack_cfg:
+            kw_products = list(pack_cfg.seed_keywords.products[:3])
     mined_keywords = mine_real_purchase_keywords(
         company_name=clean_name,
-        core_products=merged_products or [clean_name],
+        core_products=kw_products,
         search_hits=platform_probe.get("raw_hits") or [],
         suggest_fetcher=suggest_fetcher,
     )
@@ -1432,7 +1845,8 @@ def run_full_diagnosis(
         search_client=active_searcher,
     )
     citation_map = build_citation_map(
-        platform_probe.get("raw_hits") or [],
+        db,
+        ws.id,
         official_url=resolved_website,
         competitors=competitors,
     )

@@ -13,6 +13,8 @@ export interface EngineProbeItem {
   chromium_ready?: boolean;
   pdfplumber?: boolean;
   rapidocr_onnxruntime?: boolean;
+  dashscope_configured?: boolean;
+  deepseek_configured?: boolean;
   http_status?: number;
   error?: string;
   url?: string;
@@ -25,6 +27,7 @@ export interface SystemHealthData {
   banned_words_count: number;
   engines_health: {
     direct_web_searcher?: EngineProbeItem & { mode?: string };
+    llm_gateway?: EngineProbeItem;
     trafilatura?: EngineProbeItem;
     crawl4ai: EngineProbeItem;
     document_parser: EngineProbeItem;
@@ -32,6 +35,16 @@ export interface SystemHealthData {
     changedetection: EngineProbeItem;
     rsshub: EngineProbeItem;
   };
+}
+
+export interface BudgetSummaryData {
+  workspace_id: string;
+  workspace_name: string;
+  monthly_budget_cny: number;
+  monthly_spent_cny: number;
+  remaining_budget_cny: number;
+  usage_ratio: number;
+  run_count_this_month: number;
 }
 
 export interface PlatformCatalogItem {
@@ -124,6 +137,8 @@ export interface FullDiagnosisSummary {
       needs_plugin_capture: boolean;
       has_negative: boolean;
       top_hits: Array<{ title: string; url: string; snippet?: string }>;
+      search_query?: string;
+      verify_search_url?: string;
       cost_tag: string;
       ai_affinity: string;
       diag_card: {
@@ -161,19 +176,7 @@ export interface FullDiagnosisSummary {
     evidence_urls: Array<{ title: string; url: string; domain: string }>;
     signal_available: boolean;
   }>;
-  citation_map?: {
-    total_cited_urls: number;
-    unique_domains: number;
-    category_breakdown: Array<{ category: string; count: number; share_pct: number }>;
-    top_domains: Array<{
-      domain: string;
-      category: string;
-      hit_count: number;
-      share_pct: number;
-      sample_urls: Array<{ title: string; url: string }>;
-    }>;
-    top_urls: Array<{ title: string; url: string; domain: string; category: string; engine: string }>;
-  };
+  citation_map?: CitationMapData;
   stats: {
     crawled_pages: number;
     facts_created: number;
@@ -184,6 +187,21 @@ export interface FullDiagnosisSummary {
     blue_ocean_count: number;
     cited_domains?: number;
   };
+}
+
+export interface CitationMapData {
+  total_cited_urls: number;
+  unique_domains: number;
+  category_breakdown: Array<{ category: string; count: number; share_pct: number }>;
+  top_domains: Array<{
+    domain: string;
+    category: string;
+    hit_count: number;
+    share_pct: number;
+    sample_urls: Array<{ title: string; url: string }>;
+  }>;
+  top_urls?: Array<{ title: string; url: string; domain: string; category: string; hit_count?: number }>;
+  empty_reason?: string | null;
 }
 
 export interface CompetitorPageDissection {
@@ -240,6 +258,10 @@ export function fetchIndustryPacksApi(): Promise<Array<Record<string, unknown>>>
 
 export function fetchSystemHealth(): Promise<SystemHealthData> {
   return requestApiJson<SystemHealthData>(API_ENDPOINTS.HEALTH, undefined, REQUEST_CONFIG.HEALTH_TIMEOUT_MS);
+}
+
+export function fetchWorkspaceBudgetSummary(workspaceId: string): Promise<BudgetSummaryData> {
+  return requestApiJson<BudgetSummaryData>(API_ENDPOINTS.workspaceBudgetSummary(workspaceId));
 }
 
 export function fetchPlatformsCatalog(): Promise<PlatformCatalogData> {

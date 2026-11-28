@@ -69,6 +69,9 @@ export interface MonitoringRunItem {
   channel_id: string;
   channel_key?: string;
   channel_name?: string;
+  provider?: string;
+  kind?: string;
+  valid_records_count?: number;
   repeats: number;
   status: string;
   estimated_cost_cny: number;
@@ -168,4 +171,11 @@ export function fetchRuns(workspaceId: string): Promise<MonitoringRunItem[]> {
 
 export function fetchRunDetail(workspaceId: string, runId: string): Promise<RunDetailResult> {
   return requestApiJson<RunDetailResult>(API_ENDPOINTS.workspaceRunDetail(workspaceId, runId));
+}
+
+export function judgeRun(runId: string): Promise<Record<string, unknown>> {
+  return requestApiJson<Record<string, unknown>>(API_ENDPOINTS.runJudge(runId), {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
 }

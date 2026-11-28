@@ -18,69 +18,259 @@ import {
   syncCompetitorWatchesApi,
   updateWorkspaceApi,
 } from "../services/workbenchApi";
+import {
+  ChannelSummaryItem,
+  MonitoringRunItem,
+  RunDetailResult,
+  RunEstimateResult,
+  createAndExecuteRun,
+  estimateRun,
+  fetchChannels,
+  fetchRunDetail,
+  judgeRun,
+} from "../services/runApi";
+import { CitationMapData } from "../services/workbenchApi";
 import { SharedPageProps } from "./WorkbenchPagesA";
 
 /* ============================================================================
  * 6. AI 监测与错漏排雷 (monitor) — 五大AI表现总表 + AI引用信源逆向排行榜(Citation Map) + 红绿排雷
  * ========================================================================== */
-export const MonitorPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, onJump }) => {
+export const MonitorPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, onJump, onNotify }) => {
   const [hallucinations, setHallucinations] = useState<
     Array<{ id: string; claim_text?: string; expected_value?: string; actual_value?: string; severity?: string; source_url?: string }>
   >([]);
-  const [runs, setRuns] = useState<Array<{ id: string; channel_key?: string; status: string; created_at: string }>>([]);
+  const [runs, setRuns] = useState<MonitoringRunItem[]>([]);
+  const [channels, setChannels] = useState<ChannelSummaryItem[]>([]);
+  const [questionSets, setQuestionSets] = useState<Array<{ id: string; version_tag: string; is_frozen: boolean; question_count?: number }>>([]);
+  const [selectedSetId, setSelectedSetId] = useState("");
+  const [selectedChannelKey, setSelectedChannelKey] = useState("dashscope_qwen_search");
+  const [repeats, setRepeats] = useState(1);
+  const [estimate, setEstimate] = useState<RunEstimateResult | null>(null);
+  const [runningLive, setRunningLive] = useState(false);
+  const [freezing, setFreezing] = useState(false);
+  const [liveCitationMap, setLiveCitationMap] = useState<CitationMapData | null>(null);
+  const [detailRun, setDetailRun] = useState<RunDetailResult | null>(null);
+  const [loadingDetail, setLoadingDetail] = useState(false);
   const [showPluginGuide, setShowPluginGuide] = useState(false);
 
-  useEffect(() => {
-    void (async () => {
-      try {
-        const [hList, rList] = await Promise.all([
-          requestApiJson<typeof hallucinations>(API_ENDPOINTS.workspaceHallucinations(workspace.id)),
-          requestApiJson<typeof runs>(API_ENDPOINTS.workspaceRuns(workspace.id)),
-        ]);
-        setHallucinations(hList || []);
-        setRuns(rList || []);
-      } catch {
-        // ignore
+  async function loadMonitorData() {
+    try {
+      const [hList, rList, chList, qsList, cmap] = await Promise.all([
+        requestApiJson<typeof hallucinations>(API_ENDPOINTS.workspaceHallucinations(workspace.id)),
+        requestApiJson<MonitoringRunItem[]>(API_ENDPOINTS.workspaceRuns(workspace.id)),
+        fetchChannels().catch(() => [] as ChannelSummaryItem[]),
+        requestApiJson<Array<{ id: string; version_tag: string; is_frozen: boolean; question_count?: number }>>(
+          API_ENDPOINTS.workspaceQuestionSets(workspace.id)
+        ).catch(() => []),
+        requestApiJson<CitationMapData>(API_ENDPOINTS.workspaceCitationMap(workspace.id)).catch(() => null),
+      ]);
+      setHallucinations(hList || []);
+      setRuns(rList || []);
+      const activeChs = (chList || []).filter((c) => c.is_active && c.kind === "api_proxy");
+      setChannels(activeChs);
+      if (activeChs.length > 0 && !activeChs.some((c) => c.channel_key === selectedChannelKey)) {
+        setSelectedChannelKey(activeChs[0].channel_key);
       }
-    })();
+      const frozenSets = (qsList || []).filter((q) => q.is_frozen);
+      setQuestionSets(frozenSets);
+      if (frozenSets.length > 0 && !frozenSets.some((q) => q.id === selectedSetId)) {
+        setSelectedSetId(frozenSets[0].id);
+      }
+      if (cmap) setLiveCitationMap(cmap);
+    } catch {
+      // ignore
+    }
+  }
+
+  useEffect(() => {
+    void loadMonitorData();
   }, [workspace.id]);
 
-  const citationMap = diagnosis?.citation_map;
+  useEffect(() => {
+    if (!selectedSetId || !selectedChannelKey) {
+      setEstimate(null);
+      return;
+    }
+    void estimateRun(workspace.id, {
+      question_set_id: selectedSetId,
+      channel_key: selectedChannelKey,
+      repeats,
+    })
+      .then((res) => setEstimate(res))
+      .catch(() => setEstimate(null));
+  }, [workspace.id, selectedSetId, selectedChannelKey, repeats]);
+
+  async function handleFreezeQuickSet() {
+    setFreezing(true);
+    try {
+      const qList = await requestApiJson<Array<{ id: string; is_branded?: boolean; text: string }>>(
+        API_ENDPOINTS.workspaceQuestions(workspace.id)
+      );
+      const nonBranded = (qList || []).filter((q) => !q.is_branded).slice(0, 12);
+      if (nonBranded.length === 0) {
+        onNotify("当前工作区尚无可用采购词，请先前往「02 采购词与痛点库」生成采购词。");
+        return;
+      }
+      const created = await requestApiJson<{ id: string }>(API_ENDPOINTS.workspaceQuestionSetFreeze(workspace.id), {
+        method: "POST",
+        body: JSON.stringify({
+          version_tag: `V_${new Date().toISOString().slice(0, 10)}`,
+          question_ids: nonBranded.map((q) => q.id),
+        }),
+      });
+      onNotify(`已锁定 ${nonBranded.length} 道非品牌采购题为本期考核题集！`);
+      await loadMonitorData();
+      if (created?.id) setSelectedSetId(created.id);
+    } catch (err) {
+      onNotify(`冻结题集失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setFreezing(false);
+    }
+  }
+
+  async function handleExecuteLiveRun() {
+    if (!selectedSetId || !selectedChannelKey) return;
+    setRunningLive(true);
+    try {
+      const run = await createAndExecuteRun(workspace.id, {
+        question_set_id: selectedSetId,
+        channel_key: selectedChannelKey,
+        run_type: runs.length === 0 ? "baseline" : "retest",
+        repeats,
+        execution_mode: "live",
+        confirm_live_cost: true,
+      });
+      await judgeRun(run.id).catch(() => null);
+      onNotify("已完成 AI 联网批量采样并自动完成三率与引用判定！");
+      await loadMonitorData();
+    } catch (err) {
+      onNotify(`联网采样失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setRunningLive(false);
+    }
+  }
+
+  async function handleOpenRunDetail(runId: string) {
+    setLoadingDetail(true);
+    try {
+      const d = await fetchRunDetail(workspace.id, runId);
+      setDetailRun(d);
+    } catch (err) {
+      onNotify(`读取实测原文失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setLoadingDetail(false);
+    }
+  }
+
+  const citationMap = liveCitationMap || diagnosis?.citation_map;
   const aiPlatforms = [
-    { name: "DeepSeek", pref: "偏爱结构化参数对照表、国标依据与知乎硬核横评", tested: runs.some((r) => (r.channel_key || "").includes("deepseek")) },
-    { name: "字节豆包", pref: "偏爱抖音口播字幕、今日头条与痛点避坑问答卡", tested: runs.some((r) => (r.channel_key || "").includes("doubao")) },
-    { name: "腾讯元宝", pref: "强依赖微信公众号实证长文与搜狗搜索收录", tested: runs.some((r) => (r.channel_key || "").includes("yuanbao")) },
-    { name: "通义千问", pref: "高频抓取 1688 纯文字规格块、搜狐号与行业站", tested: runs.some((r) => (r.channel_key || "").includes("qwen") || (r.channel_key || "").includes("qianwen")) },
-    { name: "百度文心一言", pref: "优先引用百度百科、百家号、百度知道与爱采购", tested: runs.some((r) => (r.channel_key || "").includes("wenxin")) },
+    { name: "DeepSeek", pref: "偏爱结构化参数对照表、国标依据与知乎硬核横评", tested: runs.some((r) => (r.channel_key || "").includes("deepseek") && (r.valid_records_count ?? 0) > 0) },
+    { name: "字节豆包", pref: "偏爱抖音口播字幕、今日头条与痛点避坑问答卡", tested: runs.some((r) => (r.channel_key || "").includes("doubao") && (r.valid_records_count ?? 0) > 0) },
+    { name: "腾讯元宝", pref: "强依赖微信公众号实证长文与搜狗搜索收录", tested: runs.some((r) => (r.channel_key || "").includes("yuanbao") && (r.valid_records_count ?? 0) > 0) },
+    { name: "通义千问（百炼联网）", pref: "高频抓取 1688 纯文字规格块、搜狐号与行业站", tested: runs.some((r) => ((r.channel_key || "").includes("qwen") || (r.channel_key || "").includes("dashscope")) && (r.valid_records_count ?? 0) > 0) },
+    { name: "百度文心一言", pref: "优先引用百度百科、百家号、百度知道与爱采购", tested: runs.some((r) => (r.channel_key || "").includes("wenxin") && (r.valid_records_count ?? 0) > 0) },
   ];
 
   return (
     <div className="fade-in">
-      <div className="eyebrow">02 全网诊断与扒同行 · AI 三率表现 + 引用信源逆向图谱</div>
+      <div className="eyebrow">04 AI 监测与排雷 · 联网批量实测 + 真引用信源逆向图谱</div>
       <div className="page-head">
         <div>
           <h1>🛡️ AI 监测与错漏排雷</h1>
           <p className="lede">
-            一眼看穿主流 AI 到底引用了哪几个网站、哪几篇帖子才推荐同行；发现 AI 错报参数或过时电话时一键生成澄清稿。
+            支持一键发起主流 AI 联网批量实测或浏览器插件 0 费用回传，真实统计 AI 引用网站榜单与错参排雷。
           </p>
         </div>
         <div className="actions">
-          <button className="btn primary" onClick={() => setShowPluginGuide(true)}>
+          <button className="btn" onClick={() => setShowPluginGuide(true)}>
             🧩 浏览器采集助手 0 费用同步指引
           </button>
         </div>
       </div>
 
-      {/* 五大主流 AI 平台推荐表现总表 */}
+      {/* 一键发起 AI 联网批量实测控制台 */}
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div className="card-head">
+          <div>
+            <h2>🚀 AI 联网批量实测控制台（预算闸门保护）</h2>
+            <p className="sub">选择已冻结考核题集与模型通道，发起前明确展示预估调用次数与预计金额</p>
+          </div>
+          <span className="tag brand">真实联网采样</span>
+        </div>
+
+        {questionSets.length === 0 ? (
+          <div className="notice warn" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <span>当前尚未冻结本期考核题集，需先锁定采购词后再发起批量实测。</span>
+            <button className="btn sm primary" disabled={freezing} onClick={() => void handleFreezeQuickSet()}>
+              {freezing ? "正在冻结题集..." : "⚡ 一键冻结现有采购词为考核题集"}
+            </button>
+          </div>
+        ) : (
+          <div style={{ display: "grid", gap: 12 }}>
+            <div className="grid3">
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>考核题集</label>
+                <select className="select" value={selectedSetId} onChange={(e) => setSelectedSetId(e.target.value)}>
+                  {questionSets.map((qs) => (
+                    <option key={qs.id} value={qs.id}>
+                      {qs.version_tag}（已冻结）
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>联网大模型通道</label>
+                <select className="select" value={selectedChannelKey} onChange={(e) => setSelectedChannelKey(e.target.value)}>
+                  {channels.map((ch) => (
+                    <option key={ch.channel_key} value={ch.channel_key}>
+                      {ch.name} {ch.has_api_key ? "🟢" : "🔴(缺Key)"}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>每题采样轮次</label>
+                <select className="select" value={repeats} onChange={(e) => setRepeats(Number(e.target.value))}>
+                  <option value={1}>1 轮（快速摸底）</option>
+                  <option value={2}>2 轮（稳健采样）</option>
+                  <option value={3}>3 轮（高精度复测）</option>
+                </select>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", padding: "10px 14px", background: "var(--card-sub)", borderRadius: 10, border: "1px solid var(--line)" }}>
+              <div style={{ fontSize: 13, color: "var(--t2)" }}>
+                {estimate ? (
+                  <>
+                    预估调用：<b>{estimate.total_calls} 次</b> ｜ 预计费用：<b>¥{estimate.estimated_cost_cny.toFixed(4)}</b> ｜ 本月剩余预算：
+                    <b>¥{estimate.remaining_budget_cny.toFixed(2)}</b>
+                    {estimate.would_exceed_budget && <span className="tag danger" style={{ marginLeft: 8 }}>超月度预算上限</span>}
+                  </>
+                ) : (
+                  "正在计算预估调用次数与费用..."
+                )}
+              </div>
+              <button
+                className="btn primary"
+                disabled={runningLive || !estimate || estimate.would_exceed_budget}
+                onClick={() => void handleExecuteLiveRun()}
+              >
+                {runningLive ? "正在联网实测并判定..." : "⚡ 确认发起真实 AI 联网实测"}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 五大主流 AI 平台推荐表现总表 + 实测批次明细 */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-head">
           <div>
             <h2>主流 AI 平台推荐表现总表（已入库实测批次：{runs.length} 批）</h2>
-            <p className="sub">用浏览器插件在各 AI 网页点「1. 提取 → 2. 入库」，三率占比自动更新</p>
+            <p className="sub">支持 API 批量联网实测与浏览器插件 0 费用回传，自动点亮已实测状态</p>
           </div>
-          <span className="tag ok">🟢 免费保护模式（0 付费 API 消耗）</span>
         </div>
-        <table className="tbl">
+        <table className="tbl" style={{ marginBottom: runs.length > 0 ? 16 : 0 }}>
           <thead>
             <tr>
               <th>主流 AI 平台</th>
@@ -92,61 +282,89 @@ export const MonitorPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, o
           <tbody>
             {aiPlatforms.map((ap) => (
               <tr key={ap.name}>
+                <td><b>{ap.name}</b></td>
                 <td>
-                  <b>{ap.name}</b>
-                </td>
-                <td>
-                  <span className={`tag ${ap.tested ? "ok" : "neutral"}`}>{ap.tested ? "✅ 已回传实测" : "待插件回传"}</span>
+                  <span className={`tag ${ap.tested ? "ok" : "neutral"}`}>{ap.tested ? "✅ 已实测" : "待实测/待回传"}</span>
                 </td>
                 <td style={{ fontSize: 13, color: "var(--t2)" }}>{ap.pref}</td>
                 <td>
                   <button className="btn sm" onClick={() => setShowPluginGuide(true)}>
-                    去同步实测 →
+                    插件同步指引 →
                   </button>
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
+
+        {runs.length > 0 && (
+          <>
+            <h3 style={{ fontSize: 14, margin: "12px 0 8px" }}>历史实测批次存证（点击查看真实回答原文与引用链接）</h3>
+            <table className="tbl">
+              <thead>
+                <tr>
+                  <th>通道名称</th>
+                  <th>类型</th>
+                  <th>有效存证</th>
+                  <th>状态</th>
+                  <th>时间</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {runs.slice(0, 8).map((r) => (
+                  <tr key={r.id}>
+                    <td><b>{r.channel_name || r.channel_key}</b></td>
+                    <td><span className="tag neutral">{r.run_type}</span></td>
+                    <td><b>{r.valid_records_count ?? 0} 条</b></td>
+                    <td><span className={`tag ${r.status === "completed" ? "ok" : "warn"}`}>{r.status}</span></td>
+                    <td style={{ fontSize: 12 }}>{new Date(r.created_at).toLocaleString()}</td>
+                    <td>
+                      <button className="btn sm primary" disabled={loadingDetail} onClick={() => void handleOpenRunDetail(r.id)}>
+                        查看实测问答原文
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </>
+        )}
       </div>
 
-      {/* AI 与搜索引用信源逆向排行榜 (Citation Map) */}
+      {/* AI 引用信源逆向排行榜 (100% 真实 Citation Map) */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-head">
           <div>
-            <h2>🔍 AI 与搜索引用信源逆向排行榜（对手靠哪些网站喂饱 AI？）</h2>
+            <h2>🔍 AI 引用信源逆向排行榜（100% 来自非品牌采购题真实 AI 引用）</h2>
             <p className="sub">
-              累计分析 {citationMap?.total_cited_urls ?? 0} 条真实检索命中 · 覆盖 {citationMap?.unique_domains ?? 0} 个独立域名
+              累计分析 {citationMap?.total_cited_urls ?? 0} 条 AI 引用链接 · 覆盖 {citationMap?.unique_domains ?? 0} 个独立域名
             </p>
           </div>
         </div>
         {citationMap && citationMap.top_domains.length > 0 ? (
           <div className="dash">
             <div>
-              <h3 style={{ fontSize: 14, margin: "0 0 10px" }}>前排引用网站域名榜</h3>
+              <h3 style={{ fontSize: 14, margin: "0 0 10px" }}>前排被 AI 引用的网站域名榜</h3>
               <table className="tbl">
                 <thead>
                   <tr>
                     <th>网站域名</th>
                     <th>信源归类</th>
-                    <th>命中占比</th>
+                    <th>引用占比</th>
                     <th>热帖直达 / 扒皮</th>
                   </tr>
                 </thead>
                 <tbody>
                   {citationMap.top_domains.slice(0, 8).map((d) => (
                     <tr key={d.domain}>
+                      <td><b>{d.domain}</b></td>
                       <td>
-                        <b>{d.domain}</b>
-                      </td>
-                      <td>
-                        <span className={`tag ${d.category === "我方官网" ? "ok" : d.category === "同行官网" ? "danger" : "brand"}`}>
+                        <span className={`tag ${d.category.includes("我方") ? "ok" : d.category === "同行官网" ? "danger" : "brand"}`}>
                           {d.category}
                         </span>
                       </td>
-                      <td>
-                        <b>{d.share_pct}%</b> ({d.hit_count}条)
-                      </td>
+                      <td><b>{d.share_pct}%</b> ({d.hit_count}次)</td>
                       <td style={{ fontSize: 12 }}>
                         {d.sample_urls[0] ? (
                           <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
@@ -170,7 +388,7 @@ export const MonitorPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, o
               </table>
             </div>
             <div>
-              <h3 style={{ fontSize: 14, margin: "0 0 10px" }}>信源渠道结构占比</h3>
+              <h3 style={{ fontSize: 14, margin: "0 0 10px" }}>AI 信源渠道结构占比</h3>
               {citationMap.category_breakdown.map((cb) => (
                 <div key={cb.category} className="bar-row">
                   <span>{cb.category}</span>
@@ -183,7 +401,9 @@ export const MonitorPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, o
             </div>
           </div>
         ) : (
-          <div className="notice info">暂未汇总引用域名，请在总览页运行一次「一键刷新全网深度采集」立即生成。</div>
+          <div className="notice info">
+            {citationMap?.empty_reason || "尚未采集 AI 联网回答，请点击上方『确认发起真实 AI 联网实测』获取真实 AI 引用网站榜单。"}
+          </div>
         )}
       </div>
 
@@ -237,6 +457,43 @@ export const MonitorPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, o
         )}
       </div>
 
+      {/* 实测问答原文与引用明细抽屉 */}
+      {detailRun && (
+        <div className="modal-mask" onClick={() => setDetailRun(null)}>
+          <div className="modal" style={{ maxWidth: 860 }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h3>📄 实测问答原文与引用明细（{detailRun.run.channel_name || detailRun.run.channel_key}）</h3>
+              <button className="btn sm" onClick={() => setDetailRun(null)}>
+                关闭
+              </button>
+            </div>
+            <div className="modal-body" style={{ maxHeight: "70vh", overflowY: "auto" }}>
+              {detailRun.answer_records.map((ar, idx) => (
+                <div key={ar.id} style={{ padding: 12, border: "1px solid var(--line)", borderRadius: 10, marginBottom: 12 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 6 }}>
+                    <b>Q{idx + 1}. {ar.question_text}</b>
+                    <span className={`tag ${ar.is_valid ? "ok" : "warn"}`}>{ar.is_valid ? "有效存证" : ar.invalid_reason || "无效"}</span>
+                  </div>
+                  <div style={{ fontSize: 13, color: "var(--t2)", whiteSpace: "pre-wrap", lineHeight: 1.7, maxHeight: 220, overflowY: "auto", background: "var(--card-sub)", padding: 10, borderRadius: 8 }}>
+                    {ar.answer_text}
+                  </div>
+                  {ar.citations.length > 0 && (
+                    <div style={{ marginTop: 8, fontSize: 12 }}>
+                      <b>AI 引用来源（{ar.citations.length} 条）：</b>
+                      {ar.citations.map((c) => (
+                        <a key={c.id} href={c.normalized_url || c.raw_url} target="_blank" rel="noreferrer" style={{ color: "var(--brand)", marginRight: 10 }}>
+                          [{c.domain}] ↗
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {showPluginGuide && (
         <div className="modal-mask" onClick={() => setShowPluginGuide(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
@@ -265,7 +522,6 @@ export const MonitorPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, o
  * ========================================================================== */
 export const CompetitorsPage: React.FC<SharedPageProps & { initialUrl?: string }> = ({
   workspace,
-  diagnosis,
   initialUrl,
   onJump,
   onNotify,
@@ -276,9 +532,22 @@ export const CompetitorsPage: React.FC<SharedPageProps & { initialUrl?: string }
   const [newDimLabel, setNewDimLabel] = useState("");
   const [extractingId, setExtractingId] = useState<string | null>(null);
 
-  const [selectedQuestion, setSelectedQuestion] = useState(
-    diagnosis?.keywords?.[0]?.text || `${diagnosis?.core_products?.[0] || workspace.name} 源头生产厂家哪家好？`
-  );
+  const [questionOptions, setQuestionOptions] = useState<Array<{ id: string; text: string; is_branded?: boolean }>>([]);
+  const [selectedQuestionId, setSelectedQuestionId] = useState("");
+  const [questionComp, setQuestionComp] = useState<{
+    question_text: string;
+    channels: Array<{
+      channel_key: string;
+      channel_name: string;
+      self_mentioned: boolean;
+      self_recommended: boolean;
+      self_rank: number | null;
+      recommended_competitors: string[];
+      answer_excerpt: string;
+      citations: Array<{ domain: string; url: string }>;
+    }>;
+  } | null>(null);
+  const [loadingComp, setLoadingComp] = useState(false);
 
   // 同行网页扒皮
   const [targetUrl, setTargetUrl] = useState(initialUrl || "");
@@ -297,13 +566,21 @@ export const CompetitorsPage: React.FC<SharedPageProps & { initialUrl?: string }
 
   async function loadAll() {
     try {
-      const [m, w] = await Promise.all([
+      const [m, w, qs] = await Promise.all([
         fetchCompetitorMatrix(workspace.id),
         fetchCompetitorWatches(workspace.id),
+        requestApiJson<Array<{ id: string; text: string; is_branded?: boolean }>>(
+          API_ENDPOINTS.workspaceQuestions(workspace.id)
+        ).catch(() => []),
       ]);
       setMatrix(m);
       setEditDims(m.dimensions || []);
       setWatches(w || []);
+      const nonBranded = (qs || []).filter((q) => !q.is_branded);
+      setQuestionOptions(nonBranded);
+      if (nonBranded.length > 0 && !nonBranded.some((q) => q.id === selectedQuestionId)) {
+        setSelectedQuestionId(nonBranded[0].id);
+      }
     } catch {
       // ignore
     }
@@ -312,6 +589,20 @@ export const CompetitorsPage: React.FC<SharedPageProps & { initialUrl?: string }
   useEffect(() => {
     void loadAll();
   }, [workspace.id]);
+
+  useEffect(() => {
+    if (!selectedQuestionId) {
+      setQuestionComp(null);
+      return;
+    }
+    setLoadingComp(true);
+    void requestApiJson<NonNullable<typeof questionComp>>(
+      API_ENDPOINTS.workspaceQuestionCompetitorComparison(workspace.id, selectedQuestionId)
+    )
+      .then((res) => setQuestionComp(res))
+      .catch(() => setQuestionComp(null))
+      .finally(() => setLoadingComp(false));
+  }, [workspace.id, selectedQuestionId]);
 
   async function handleSaveDimensions() {
     try {
@@ -361,8 +652,6 @@ export const CompetitorsPage: React.FC<SharedPageProps & { initialUrl?: string }
     }
   }
 
-  const comps = diagnosis?.competitors || [];
-
   return (
     <div className="fade-in">
       <div className="eyebrow">02 全网诊断与扒同行 · 同题对标 + 可编辑对比矩阵 + 盲区扒皮</div>
@@ -380,81 +669,92 @@ export const CompetitorsPage: React.FC<SharedPageProps & { initialUrl?: string }
         </div>
       </div>
 
-      {/* 模块 A：同一采购问题跨平台同行推荐对标表 */}
+      {/* 模块 A：同一采购问题跨 AI 通道同行推荐对标表（真实数据库联动） */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-head">
           <div>
-            <h2>同一采购问题 · 跨平台同行曝光对标表</h2>
-            <p className="sub">切换不同采购问题，查看当前全网谁排前面、对手赢在哪里</p>
+            <h2>同一采购问题 · 跨 AI 通道同行推荐对比表</h2>
+            <p className="sub">切换任意采购问题，真实查询各 AI 通道的最新回答、我方排名、被推荐同行与引用链接</p>
           </div>
           <select
             className="select"
-            style={{ maxWidth: 340 }}
-            value={selectedQuestion}
-            onChange={(e) => setSelectedQuestion(e.target.value)}
+            style={{ maxWidth: 380 }}
+            value={selectedQuestionId}
+            onChange={(e) => setSelectedQuestionId(e.target.value)}
           >
-            {(diagnosis?.keywords || []).slice(0, 8).map((k) => (
-              <option key={k.text} value={k.text}>
-                {k.text}
+            {questionOptions.map((q) => (
+              <option key={q.id} value={q.id}>
+                {q.text}
               </option>
             ))}
-            {!(diagnosis?.keywords || []).length && <option value={selectedQuestion}>{selectedQuestion}</option>}
+            {questionOptions.length === 0 && <option value="">暂无采购问题（请先在 02 页生成）</option>}
           </select>
         </div>
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>霸榜同行企业</th>
-              <th>全网高频检出</th>
-              <th>对手参考信源网址</th>
-              <th>对手弱点与反超突破口</th>
-              <th>操作</th>
-            </tr>
-          </thead>
-          <tbody>
-            {comps.slice(0, 6).map((c) => (
-              <tr key={c.name}>
-                <td>
-                  <b>{c.name}</b>
-                </td>
-                <td>
-                  <span className="tag danger">检出 {c.appear_count} 次</span>
-                </td>
-                <td style={{ fontSize: 12 }}>
-                  {c.sample_url ? (
-                    <a href={c.sample_url} target="_blank" rel="noreferrer" style={{ color: "var(--brand)" }}>
-                      打开对手网页 ↗
-                    </a>
-                  ) : (
-                    "—"
-                  )}
-                </td>
-                <td style={{ fontSize: 13, color: "var(--t2)" }}>
-                  {c.page_dissection?.blind_spots?.[0] || "可一键扒皮该同行页面剥离结构盲区"}
-                </td>
-                <td>
-                  <button
-                    className="btn sm primary"
-                    disabled={!c.sample_url}
-                    onClick={() => {
-                      setTargetUrl(c.sample_url);
-                      void handleDissect(c.sample_url);
-                    }}
-                  >
-                    🔍 扒皮此对手
-                  </button>
-                </td>
-              </tr>
-            ))}
-            {comps.length === 0 && (
+
+        {loadingComp ? (
+          <div className="notice info">正在查询该问题在各 AI 通道的真实回答记录...</div>
+        ) : questionComp && questionComp.channels.length > 0 ? (
+          <table className="tbl">
+            <thead>
               <tr>
-                <td colSpan={5} style={{ color: "var(--t3)" }}>
-                  暂未检出同行数据，请在总览页点击「一键刷新全网深度采集」。
-                </td>
+                <th>AI 通道</th>
+                <th>我方表现</th>
+                <th>被推荐同行</th>
+                <th>AI 推荐原话片段</th>
+                <th>回答引用链接</th>
               </tr>
-            )}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {questionComp.channels.map((ch) => (
+                <tr key={ch.channel_key}>
+                  <td><b>{ch.channel_name}</b></td>
+                  <td>
+                    {ch.self_recommended ? (
+                      <span className="tag ok">✅ 首推/推荐（第 {ch.self_rank || "-"} 位）</span>
+                    ) : ch.self_mentioned ? (
+                      <span className="tag brand">仅提及（第 {ch.self_rank || "-"} 位）</span>
+                    ) : (
+                      <span className="tag danger">❌ 未提及我方</span>
+                    )}
+                  </td>
+                  <td>
+                    {ch.recommended_competitors.length > 0 ? (
+                      ch.recommended_competitors.map((rc) => (
+                        <span key={rc} className="tag warn" style={{ marginRight: 4, marginBottom: 4 }}>
+                          {rc}
+                        </span>
+                      ))
+                    ) : (
+                      <span style={{ color: "var(--t3)", fontSize: 12 }}>未检出已知同行</span>
+                    )}
+                  </td>
+                  <td style={{ fontSize: 12, color: "var(--t2)", maxWidth: 320 }}>
+                    {ch.answer_excerpt}...
+                  </td>
+                  <td style={{ fontSize: 12 }}>
+                    {ch.citations.length > 0
+                      ? ch.citations.slice(0, 3).map((cit, i) => (
+                          <a
+                            key={i}
+                            href={cit.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ display: "block", color: "var(--brand)" }}
+                          >
+                            [{cit.domain}] ↗
+                          </a>
+                        ))
+                      : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : (
+          <div className="notice info">
+            当前问题尚未在任何 AI 通道采集到实测回答。请前往「04 AI 监测与排雷」发起 AI 联网批量实测，或使用浏览器助手回传该题实测记录。
+          </div>
+        )}
       </div>
 
       {/* 模块 B：千企千面可自由编辑同行综合实力对比矩阵 */}
@@ -759,6 +1059,12 @@ export const ContentWorkshopPage: React.FC<
   const [wordCount, setWordCount] = useState(0);
   const [strategyTip, setStrategyTip] = useState(PLATFORM_TABS[1].tip);
   const [bannedWords, setBannedWords] = useState<string[]>([]);
+  const [factsList, setFactsList] = useState<Array<{ id: string; subject: string; attribute: string; raw_value: string }>>([]);
+  const [selectedFactIds, setSelectedFactIds] = useState<string[]>([]);
+  const [promptsMap, setPromptsMap] = useState<Record<string, { effective_prompt: string; default_prompt: string; is_customized: boolean }>>({});
+  const [showPromptDrawer, setShowPromptDrawer] = useState(false);
+  const [draftPrompt, setDraftPrompt] = useState("");
+  const [savingPrompt, setSavingPrompt] = useState(false);
 
   useEffect(() => {
     if (initialTopic) setTopic(initialTopic);
@@ -772,10 +1078,57 @@ export const ContentWorkshopPage: React.FC<
     void fetchAdminOverview()
       .then((res) => setBannedWords(res.banned_words || []))
       .catch(() => {});
-  }, []);
+    void requestApiJson<Array<{ id: string; subject: string; attribute: string; raw_value: string; status: string }>>(
+      API_ENDPOINTS.workspaceFacts(workspace.id)
+    )
+      .then((list) => {
+        const verified = (list || []).filter((f) => f.status === "verified" || f.status === "client_signed");
+        setFactsList(verified);
+        setSelectedFactIds(verified.slice(0, 6).map((f) => f.id));
+      })
+      .catch(() => {});
+    void requestApiJson<Array<{ platform_key: string; effective_prompt: string; default_prompt: string; is_customized: boolean }>>(
+      API_ENDPOINTS.workspacePlatformPrompts(workspace.id)
+    )
+      .then((list) => {
+        const map: Record<string, { effective_prompt: string; default_prompt: string; is_customized: boolean }> = {};
+        for (const item of list || []) {
+          map[item.platform_key] = item;
+        }
+        setPromptsMap(map);
+        if (map[activePlat]) setDraftPrompt(map[activePlat].effective_prompt);
+      })
+      .catch(() => {});
+  }, [workspace.id]);
+
+  useEffect(() => {
+    if (promptsMap[activePlat]) {
+      setDraftPrompt(promptsMap[activePlat].effective_prompt);
+    }
+  }, [activePlat, promptsMap]);
 
   const currentTabMeta = PLATFORM_TABS.find((p) => p.key === activePlat) || PLATFORM_TABS[0];
   const hitBanned = bannedWords.filter((w) => w && contentMd.includes(w));
+
+  async function handleSavePrompt(reset = false) {
+    setSavingPrompt(true);
+    try {
+      const res = await requestApiJson<{ platform_key: string; effective_prompt: string; default_prompt: string; is_customized: boolean }>(
+        API_ENDPOINTS.workspacePlatformPromptItem(workspace.id, activePlat),
+        {
+          method: "PUT",
+          body: JSON.stringify({ custom_prompt: draftPrompt, reset }),
+        }
+      );
+      setPromptsMap((prev) => ({ ...prev, [activePlat]: res }));
+      setDraftPrompt(res.effective_prompt);
+      onNotify(reset ? "已恢复该平台默认写作 Prompt！" : "已保存本厂自定义 Prompt，生成时自动生效！");
+    } catch (err) {
+      onNotify(`保存 Prompt 失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setSavingPrompt(false);
+    }
+  }
 
   async function handleGenerate() {
     if (!topic.trim()) return;
@@ -786,13 +1139,15 @@ export const ContentWorkshopPage: React.FC<
         platform_key: activePlat,
         topic: topic.trim(),
         competitor_weakness: weakness.trim() || undefined,
+        fact_card_ids: selectedFactIds.length > 0 ? selectedFactIds : undefined,
+        custom_notes: draftPrompt.trim() || undefined,
       });
       setTitle(res.title || topic);
       setContentMd(res.content_markdown || res.plain_text || "");
       setContentHtml(res.content_html || "");
       setWordCount(res.word_count || (res.content_markdown || "").length);
       if (res.strategy_tip) setStrategyTip(res.strategy_tip);
-      onNotify(`已调用后端深度引擎生成「${res.platform_name || currentTabMeta.label}」（共 ${res.word_count || 0} 字）！`);
+      onNotify(`已调用百炼大模型引擎生成「${res.platform_name || currentTabMeta.label}」（共 ${res.word_count || 0} 字）！`);
     } catch (err) {
       setErrorMsg(`后端生成接口调用失败：${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -824,10 +1179,42 @@ export const ContentWorkshopPage: React.FC<
         <div>
           <h1>✍️ 分平台内容生产车间</h1>
           <p className="lede">
-            深度融合本厂核验规格表、真实采购痛点问答与同行盲区，一次产出 1200~2000+ 字专业成品，右侧实时预览排版效果。
+            注入本厂已核验参数卡与行业工程边界，由百炼大模型按平台生态配方差异化实写，支持随时查看和微调平台 Prompt。
           </p>
         </div>
+        <div className="actions">
+          <button className="btn" onClick={() => setShowPromptDrawer((v) => !v)}>
+            {showPromptDrawer ? "收起 Prompt 编辑器" : "🛠️ 查看/微调本平台 Prompt"}
+          </button>
+        </div>
       </div>
+
+      {showPromptDrawer && (
+        <div className="card" style={{ marginBottom: 16, borderColor: "var(--brand-soft)", background: "#fafcff" }}>
+          <div className="card-head">
+            <div>
+              <h2>🛠️ {currentTabMeta.label} · 写作提示词（Prompt）透明微调</h2>
+              <p className="sub">修改后可直接用于本次生成，或点击保存为本企业在该平台的长期默认配方</p>
+            </div>
+            {promptsMap[activePlat]?.is_customized && <span className="tag brand">已自定义</span>}
+          </div>
+          <textarea
+            className="textarea"
+            rows={4}
+            value={draftPrompt}
+            onChange={(e) => setDraftPrompt(e.target.value)}
+            placeholder="输入或微调该平台的写作要求，支持 {topic} 与 {weakness} 占位变量..."
+          />
+          <div className="actions" style={{ marginTop: 10 }}>
+            <button className="btn sm primary" disabled={savingPrompt} onClick={() => void handleSavePrompt(false)}>
+              保存为本厂默认 Prompt
+            </button>
+            <button className="btn sm" disabled={savingPrompt} onClick={() => void handleSavePrompt(true)}>
+              恢复系统默认
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="grid2">
@@ -840,6 +1227,35 @@ export const ContentWorkshopPage: React.FC<
             <input className="input" value={weakness} onChange={(e) => setWeakness(e.target.value)} placeholder="从同行扒皮台带入或手填" />
           </div>
         </div>
+
+        {/* 勾选要注入的已核验参数卡 */}
+        {factsList.length > 0 && (
+          <div style={{ marginBottom: 12 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: "var(--t2)", marginBottom: 6 }}>
+              勾选注入的已核验参数卡（已选 {selectedFactIds.length} / {factsList.length} 条，严禁编造卡外指标）：
+            </div>
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap", maxHeight: 110, overflowY: "auto" }}>
+              {factsList.slice(0, 18).map((f) => {
+                const checked = selectedFactIds.includes(f.id);
+                return (
+                  <button
+                    key={f.id}
+                    type="button"
+                    className={`tag ${checked ? "brand" : "neutral"}`}
+                    style={{ cursor: "pointer" }}
+                    onClick={() =>
+                      setSelectedFactIds((prev) =>
+                        prev.includes(f.id) ? prev.filter((id) => id !== f.id) : [...prev, f.id]
+                      )
+                    }
+                  >
+                    {checked ? "☑" : "☐"} {f.subject} · {f.attribute}: {f.raw_value.slice(0, 18)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
         <div className="tabs" style={{ marginBottom: 12 }}>
           {PLATFORM_TABS.map((p) => (
             <button
@@ -974,7 +1390,16 @@ export const SubsiteAndLedgerPage: React.FC<SharedPageProps> = ({
   onRefreshWorkspace,
   onNotify,
 }) => {
-  const [tab, setTab] = useState<"subsite" | "ledger">("subsite");
+  const [tab, setTab] = useState<"fixpack" | "subsite" | "ledger">("fixpack");
+  const [fixPack, setFixPack] = useState<{
+    html_spec_table: string;
+    tdk_and_about: string;
+    json_ld_snippet: string;
+    robots_txt: string;
+    llms_txt: string;
+    catalog_json: string;
+  } | null>(null);
+  const [buildingPack, setBuildingPack] = useState(false);
   const [logs, setLogs] = useState<Array<{ id: string; title: string; platform_name: string; published_url?: string; created_at: string }>>([]);
   const [logTitle, setLogTitle] = useState("");
   const [logPlat, setLogPlat] = useState("微信公众号");
@@ -982,6 +1407,22 @@ export const SubsiteAndLedgerPage: React.FC<SharedPageProps> = ({
   const [compiling, setCompiling] = useState(false);
   const [subsiteInfo, setSubsiteInfo] = useState<Record<string, unknown> | null>(null);
   const [sampleCode, setSampleCode] = useState(workspace.contact_hook?.sample_code || "AI-VIP-2026");
+
+  async function handleBuildFixPack() {
+    setBuildingPack(true);
+    try {
+      const res = await requestApiJson<NonNullable<typeof fixPack>>(
+        `${API_ENDPOINTS.workspaceAssets(workspace.id)}/site-fix-pack`,
+        { method: "POST", body: JSON.stringify({}) }
+      );
+      setFixPack(res);
+      onNotify("已基于本厂核验参数与原站硬伤生成官网傻瓜复制 5 件套！");
+    } catch (err) {
+      onNotify(`生成失败：${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBuildingPack(false);
+    }
+  }
 
   async function loadAll() {
     try {
@@ -1023,6 +1464,9 @@ export const SubsiteAndLedgerPage: React.FC<SharedPageProps> = ({
       </div>
 
       <div className="tabs">
+        <button className={tab === "fixpack" ? "active" : ""} onClick={() => setTab("fixpack")}>
+          🔧 官网傻瓜复制 5 件套工坊
+        </button>
         <button className={tab === "subsite" ? "active" : ""} onClick={() => setTab("subsite")}>
           🌐 企业 AI 专属说明书子站
         </button>
@@ -1031,7 +1475,48 @@ export const SubsiteAndLedgerPage: React.FC<SharedPageProps> = ({
         </button>
       </div>
 
-      {tab === "subsite" ? (
+      {tab === "fixpack" ? (
+        <div className="card">
+          <div className="card-head">
+            <div>
+              <h2>官网傻瓜复制成品工坊（直接粘贴进老网站后台源码即可生效）</h2>
+              <p className="sub">自动融入本厂已核验参数卡并修复体检发现的违禁词与笔误，输出 5 个独立代码块</p>
+            </div>
+            <button className="btn primary" disabled={buildingPack} onClick={() => void handleBuildFixPack()}>
+              {buildingPack ? "正在编译官网改造包..." : "⚡ 一键生成官网改造 5 件套"}
+            </button>
+          </div>
+          {!fixPack ? (
+            <div className="notice info">点击右上角按钮，立即基于「01 企业数字家底」与「05 全网体检」结果生成可直接复制上线的 5 份成品代码。</div>
+          ) : (
+            <div style={{ display: "grid", gap: 14 }}>
+              {[
+                { title: "① 产品纯文字 HTML <table> 规格总表（彻底解决图片参数盲区）", code: fixPack.html_spec_table },
+                { title: "② 修正错字与违禁词后的标准 TDK 与合规版《关于我们》", code: fixPack.tdk_and_about },
+                { title: "③ 嵌入真实参数与高频问答的 JSON-LD 微数据代码块", code: fixPack.json_ld_snippet },
+                { title: "④ 放行主流搜索与 AI 爬虫的 robots.txt 标准全文", code: fixPack.robots_txt },
+                { title: "⑤ 面向 AI Agent 自主寻源的 llms.txt & catalog.json", code: `${fixPack.llms_txt}\n\n--- catalog.json ---\n${fixPack.catalog_json}` },
+              ].map((blk, i) => (
+                <div key={i} style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                    <b>{blk.title}</b>
+                    <button
+                      className="btn sm primary"
+                      onClick={() => {
+                        void navigator.clipboard.writeText(blk.code);
+                        onNotify(`已复制「${blk.title}」！`);
+                      }}
+                    >
+                      📋 一键复制代码
+                    </button>
+                  </div>
+                  <pre className="pre-box" style={{ maxHeight: 180, overflowY: "auto", margin: 0 }}>{blk.code}</pre>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : tab === "subsite" ? (
         <div className="dash">
           {/* 左侧：真实可见子站网页卡片预览 */}
           <div className="card">
@@ -1094,29 +1579,17 @@ export const SubsiteAndLedgerPage: React.FC<SharedPageProps> = ({
             </div>
           </div>
 
-          {/* 右侧：百度/必应秒推 + 近 30 天 AI 蜘蛛五维雷达图 SVG */}
+          {/* 右侧：真实 AI 蜘蛛访问统计空状态引导 */}
           <div className="col">
             <div className="card">
               <div className="card-head">
-                <h2>近 30 天 AI 蜘蛛来访五维雷达图</h2>
+                <h2>AI 蜘蛛来访统计</h2>
               </div>
-              <svg viewBox="0 0 260 220" style={{ width: "100%", height: 210, display: "block" }}>
-                <polygon points="130,30 215,90 182,185 78,185 45,90" fill="none" stroke="#E6EBF2" strokeWidth="1" />
-                <polygon points="130,65 182,102 162,160 98,160 78,102" fill="none" stroke="#E6EBF2" strokeWidth="1" />
-                <polygon
-                  points="130,48 195,96 170,170 88,165 65,98"
-                  fill="rgba(27,77,143,0.18)"
-                  stroke="#1B4D8F"
-                  strokeWidth="2.5"
-                />
-                <text x="108" y="20" fontSize="11" fill="#14202F" fontWeight="700">字节豆包</text>
-                <text x="218" y="94" fontSize="11" fill="#14202F" fontWeight="700">DeepSeek</text>
-                <text x="178" y="202" fontSize="11" fill="#14202F" fontWeight="700">腾讯元宝</text>
-                <text x="48" y="202" fontSize="11" fill="#14202F" fontWeight="700">通义千问</text>
-                <text x="4" y="94" fontSize="11" fill="#14202F" fontWeight="700">必应/百度</text>
-              </svg>
+              <div className="notice info" style={{ margin: "8px 0 12px" }}>
+                尚未接入真实服务器访问日志。请前往「系统管理后台」粘贴或上传 Nginx / Caddy 真实访问日志后，系统将统计主流 AI 爬虫真实抓取频次。
+              </div>
               <div style={{ fontSize: 12, color: "var(--t3)", textAlign: "center" }}>
-                {subsiteInfo?.public_url ? `托管地址：${String(subsiteInfo.public_url)}` : "更新托管说明书页后自动开启搜索引擎推送"}
+                {subsiteInfo?.public_url ? `托管地址：${String(subsiteInfo.public_url)}` : "更新托管说明书页后可追踪搜索引擎推送状态"}
               </div>
             </div>
           </div>
@@ -1208,18 +1681,44 @@ export const SubsiteAndLedgerPage: React.FC<SharedPageProps> = ({
  * ========================================================================== */
 export const ResultsAndReportPage: React.FC<
   SharedPageProps & { onOpenBossReport: () => void }
-> = ({ workspace, diagnosis, onOpenBossReport }) => {
+> = ({ workspace, onJump, onOpenBossReport }) => {
+  const [runs, setRuns] = useState<MonitoringRunItem[]>([]);
+  const [timeline, setTimeline] = useState<Array<{ run_id: string; run_type: string; created_at: string; mention_rate?: number; recommend_rate?: number }>>([]);
+  const [diffData, setDiffData] = useState<{ items?: Array<{ question_text: string; baseline_answer?: string; retest_answer?: string; delta_label?: string }> } | null>(null);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const rList = await requestApiJson<MonitoringRunItem[]>(API_ENDPOINTS.workspaceRuns(workspace.id));
+        const completed = (rList || []).filter((r) => r.status === "completed");
+        setRuns(completed);
+        const tl = await requestApiJson<{ points?: typeof timeline }>(API_ENDPOINTS.workspaceMetricsTimeline(workspace.id)).catch(() => null);
+        if (tl?.points) setTimeline(tl.points);
+        if (completed.length >= 2) {
+          const baseRun = completed[completed.length - 1];
+          const retestRun = completed[0];
+          const df = await requestApiJson<NonNullable<typeof diffData>>(
+            `${API_ENDPOINTS.workspaceMetricsDiff(workspace.id)}?baseline_run_id=${baseRun.id}&retest_run_id=${retestRun.id}`
+          ).catch(() => null);
+          if (df) setDiffData(df);
+        }
+      } catch {
+        // ignore
+      }
+    })();
+  }, [workspace.id]);
+
   return (
     <div className="fade-in">
-      <div className="eyebrow">04 效果复盘与报告 · 改前改后铁证对比 + 增长曲线 SVG</div>
+      <div className="eyebrow">09 验证与复盘 · 真实批次效果对比</div>
       <div className="page-head">
         <div>
-          <h1>📈 前后效果对比与报告中心</h1>
-          <p className="lede">用同一采购问题改前改后的原话并排高亮对照，叠加每次发稿回填日期的绿色动作竖线，直观呈现净提升。</p>
+          <h1>📈 前后效果对比</h1>
+          <p className="lede">基于已冻结考核题集的真实基线 vs 复测批次，呈现真实提及/推荐变化与逐题 AI 原话对比。</p>
         </div>
         <div className="actions">
           <button className="btn primary" onClick={onOpenBossReport}>
-            💻 打开 3 屏老板诊断书 & 微信 1 页简报
+            💻 打开 3 屏老板诊断书
           </button>
           <a className="btn" href={API_ENDPOINTS.workspacePresalesDiagnosisHtml(workspace.id)} target="_blank" rel="noreferrer">
             🖨️ 导出独立打印版 HTML / PDF
@@ -1227,49 +1726,63 @@ export const ResultsAndReportPage: React.FC<
         </div>
       </div>
 
-      {/* 铁证 ②：推荐增长曲线 SVG 大图（叠加绿色发稿动作竖线） */}
+      {/* 真实批次对比引擎 */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-head">
           <div>
-            <h2>铁证 ②：我方推荐增长走势 vs 参照组走势（自动叠加发稿与子站动作标线）</h2>
-            <p className="sub">实线为我方主攻词推荐率走势，虚线为未优化参照词走势，绿色竖线标注外发高权内容节点</p>
+            <h2>基线批次 vs 周期复测对比（已完成实测：{runs.length} 批）</h2>
+            <p className="sub">直连 /metrics/diff 与 /metrics/timeline 真实指标，绝不使用写死预设曲线</p>
           </div>
-          <span className="tag ok">支持 14 天周期复测对比</span>
+          {runs.length < 2 && (
+            <button className="btn sm primary" onClick={() => onJump("monitor")}>
+              🚀 去发起复测
+            </button>
+          )}
         </div>
-        <svg viewBox="0 0 700 185" style={{ width: "100%", height: 185, display: "block" }}>
-          <line x1="40" y1="150" x2="660" y2="150" stroke="#E6EBF2" />
-          <line x1="230" y1="20" x2="230" y2="150" stroke="#0B7A57" strokeDasharray="4 3" strokeWidth="1.5" />
-          <text x="235" y="32" fontSize="11" fill="#0B7A57" fontWeight="700">▲ 子站上线 & 1688 改造</text>
-          <line x1="430" y1="20" x2="430" y2="150" stroke="#0B7A57" strokeDasharray="4 3" strokeWidth="1.5" />
-          <text x="435" y="32" fontSize="11" fill="#0B7A57" fontWeight="700">▲ 公众号/知乎/搜狐铺稿</text>
-          {/* 参照组虚线 */}
-          <polyline fill="none" stroke="#94A3B8" strokeWidth="2" strokeDasharray="6 4" points="40,130 160,128 280,125 400,126 520,124 640,122" />
-          {/* 我方主攻词实线 */}
-          <polyline fill="none" stroke="#1B4D8F" strokeWidth="3" points="40,130 160,124 280,104 400,82 520,58 640,42" />
-          <text x="580" y="38" fontSize="12" fill="#1B4D8F" fontWeight="700">我方主攻词</text>
-          <text x="580" y="116" fontSize="11" fill="#64748B">未优化参照词</text>
-        </svg>
-      </div>
 
-      {/* 铁证 ①：改前改后原话并排对比 */}
-      <div className="card" style={{ marginBottom: 20 }}>
-        <div className="card-head">
-          <h2>铁证 ①：整改前 vs 整改后同一问题原话并排高亮对比</h2>
-        </div>
-        <div className="compare-2">
-          <div className="cmp-box bad">
-            <div style={{ fontWeight: 700, color: "var(--danger)", marginBottom: 6 }}>整改前（基线原话）</div>
-            <p style={{ margin: 0, fontSize: 13, color: "var(--t2)" }}>
-              发稿前，AI 仅能抓到老旧目录页或贸易商链接，经常漏提 <span className="hl-bad">{workspace.name}</span> 或缺失核心参数。
-            </p>
+        {runs.length === 0 ? (
+          <div className="notice info">当前工作区尚无已完成的 AI 实测批次，请先前往「04 AI 监测与排雷」发起基线实测。</div>
+        ) : runs.length === 1 ? (
+          <div className="notice info">
+            当前仅有 1 轮基线实测批次（{runs[0].channel_name || runs[0].channel_key} · 有效存证 {runs[0].valid_records_count ?? 0} 条）。完成整改并运行第 2 轮复测后，此处将自动展示基线 vs 复测的逐题 AI 原话左右高亮对比与真实趋势变化。
           </div>
-          <div className="cmp-box good">
-            <div style={{ fontWeight: 700, color: "var(--ok)", marginBottom: 6 }}>整改后（复测目标效果）</div>
-            <p style={{ margin: 0, fontSize: 13, color: "var(--t2)" }}>
-              完成外发与 14 天复测后，此处自动高亮呈现 <span className="hl-good">{workspace.name}</span> 首次进入首推位及引用链接铁证（当前已追踪 {diagnosis?.citation_map?.unique_domains ?? 0} 个外部引用域名）。
-            </p>
+        ) : (
+          <div style={{ display: "grid", gap: 14 }}>
+            {timeline.length > 0 && (
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                {timeline.map((pt, i) => (
+                  <div key={pt.run_id || i} style={{ padding: "10px 14px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--card-sub)" }}>
+                    <div style={{ fontSize: 12, color: "var(--t3)" }}>
+                      第 {i + 1} 轮（{pt.run_type}）· {new Date(pt.created_at).toLocaleDateString()}
+                    </div>
+                    <div style={{ fontSize: 15, fontWeight: 700, color: "var(--brand)", marginTop: 4 }}>
+                      提及率 {((pt.mention_rate ?? 0) * 100).toFixed(1)}% ｜ 推荐率 {((pt.recommend_rate ?? 0) * 100).toFixed(1)}%
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {(diffData?.items || []).slice(0, 6).map((item, idx) => (
+              <div key={idx} style={{ border: "1px solid var(--line)", borderRadius: 10, padding: 12 }}>
+                <div style={{ fontWeight: 700, marginBottom: 8 }}>
+                  Q{idx + 1}. {item.question_text}
+                  {item.delta_label && <span className="tag ok" style={{ marginLeft: 8 }}>{item.delta_label}</span>}
+                </div>
+                <div className="compare-2">
+                  <div className="cmp-box bad">
+                    <div style={{ fontWeight: 700, color: "var(--danger)", marginBottom: 4 }}>基线回答摘要</div>
+                    <div style={{ fontSize: 12, color: "var(--t2)" }}>{(item.baseline_answer || "未提及").slice(0, 220)}</div>
+                  </div>
+                  <div className="cmp-box good">
+                    <div style={{ fontWeight: 700, color: "var(--ok)", marginBottom: 4 }}>复测回答摘要</div>
+                    <div style={{ fontSize: 12, color: "var(--t2)" }}>{(item.retest_answer || "未提及").slice(0, 220)}</div>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
+        )}
       </div>
 
       <details className="fold-drawer">
