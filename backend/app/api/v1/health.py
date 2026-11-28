@@ -1,7 +1,12 @@
 """系统健康检查与公开启动配置接口（GET /api/v1/health）。"""
 
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
 from typing import Any
 
+import httpx
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
@@ -9,6 +14,72 @@ from app.core.config import get_config_bundle, resolve_project_path
 from app.core.errors import ApiResponse
 
 router = APIRouter(tags=["system"])
+
+
+def _probe_http_service(url: str, timeout_s: float = 1.5) -> dict[str, Any]:
+    """发起真实 HTTP 探活，如实返回 online / offline 状态。"""
+    try:
+        with httpx.Client(timeout=timeout_s, follow_redirects=True) as client:
+            resp = client.get(url)
+        is_ok = resp.status_code < 500
+        return {
+            "status": "online" if is_ok else "offline",
+            "http_status": resp.status_code,
+            "url": url,
+        }
+    except Exception as exc:
+        return {
+            "status": "offline",
+            "error": str(exc)[:120],
+            "url": url,
+        }
+
+
+def _probe_playwright_chromium() -> bool:
+    """检查 Playwright Chromium 浏览器内核是否已就绪。"""
+    if importlib.util.find_spec("playwright") is None:
+        return False
+    try:
+        from playwright.sync_api import sync_playwright  # type: ignore[import-not-found]
+
+        with sync_playwright() as p:
+            exe = Path(p.chromium.executable_path)
+            return exe.exists()
+    except ImportError:
+        return False
+    except Exception:
+        return False
+
+
+def probe_crawler_engines() -> dict[str, Any]:
+    """真实探测五大本地/容器采集与文档识别组件健康状态。"""
+    bundle = get_config_bundle()
+    crawl4ai_installed = importlib.util.find_spec("crawl4ai") is not None
+    chromium_ready = _probe_playwright_chromium() if crawl4ai_installed else False
+    pdfplumber_ok = importlib.util.find_spec("pdfplumber") is not None
+    rapidocr_ok = importlib.util.find_spec("rapidocr_onnxruntime") is not None
+
+    searxng_probe = _probe_http_service(f"{bundle.settings.signals.searxng.base_url.rstrip('/')}/")
+    changedetection_probe = _probe_http_service(f"{bundle.settings.signals.changedetection.base_url.rstrip('/')}/")
+    rsshub_probe = _probe_http_service(f"{bundle.settings.signals.rsshub.base_url.rstrip('/')}/")
+
+    return {
+        "crawl4ai": {
+            "status": "online" if (crawl4ai_installed and chromium_ready) else "offline",
+            "installed": crawl4ai_installed,
+            "chromium_ready": chromium_ready,
+            "license": "Apache-2.0",
+        },
+        "document_parser": {
+            "status": "online" if (pdfplumber_ok and rapidocr_ok) else "offline",
+            "pdfplumber": pdfplumber_ok,
+            "rapidocr_onnxruntime": rapidocr_ok,
+            "license": "MIT / Apache-2.0",
+        },
+        "searxng": {**searxng_probe, "license": "AGPL-3.0"},
+        "changedetection": {**changedetection_probe, "license": "Apache-2.0"},
+        "rsshub": {**rsshub_probe, "license": "AGPL-3.0"},
+    }
 
 
 class BannedWordsUpdate(BaseModel):
@@ -56,6 +127,7 @@ def get_health() -> ApiResponse[dict[str, Any]]:
                 "max_template_expand_default": bundle.settings.question_mining.max_template_expand_default,
             },
             "theme_tokens": bundle.theme_tokens.model_dump(),
+            "engines_health": probe_crawler_engines(),
         }
     )
 
@@ -86,24 +158,37 @@ def get_admin_overview() -> ApiResponse[dict[str, Any]]:
         for ch in bundle.channels.channels
     ]
 
+    engines = probe_crawler_engines()
     crawler_nodes = [
         {
             "name": "SearXNG 全网元搜索聚合节点",
             "role": "免费聚合全网搜索联想词、新闻与外链探测",
-            "status": "已集成就绪",
+            "status": engines["searxng"]["status"],
             "license": "AGPL-3.0（内部自用）",
         },
         {
             "name": "Crawl4AI 同行网页逆向拆解引擎",
             "role": "渲染前后官网对照与同行霸榜网页结构剥离",
-            "status": "已集成就绪",
+            "status": engines["crawl4ai"]["status"],
             "license": "Apache-2.0",
         },
         {
-            "name": "MinerU 复杂画册高精度解析服务",
-            "role": "双栏画册、跨页参数表与扫描件解析",
-            "status": "已集成就绪",
+            "name": "changedetection.io 同行网页改版监控",
+            "role": "同行产品页与价格交期变动实时对比",
+            "status": engines["changedetection"]["status"],
+            "license": "Apache-2.0",
+        },
+        {
+            "name": "RSSHub 行业资讯与专栏订阅",
+            "role": "公开资讯与行业信号聚合",
+            "status": engines["rsshub"]["status"],
             "license": "AGPL-3.0（内部自用）",
+        },
+        {
+            "name": "文档与画册表格 OCR 识别引擎",
+            "role": "pdfplumber + RapidOCR 解析画册表格与扫描件",
+            "status": engines["document_parser"]["status"],
+            "license": "MIT / Apache-2.0",
         },
     ]
 
