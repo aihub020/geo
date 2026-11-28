@@ -609,6 +609,41 @@ export const ActionLedgerWorkbench: React.FC<ActionLedgerWorkbenchProps> = ({
         </Col>
       </Row>
 
+      {/* 各大主流 AI 平台信源偏好与发布指引 */}
+      <Alert
+        type="info"
+        showIcon
+        message="各大主流 AI 平台信源偏好与发布渠道对应指引（差异化破局）"
+        description={
+          <Row gutter={[16, 8]} style={{ marginTop: 8 }}>
+            <Col xs={24} md={12} lg={8}>
+              <Tag color="cyan">DeepSeek</Tag>
+              <Text style={{ fontSize: 12 }}>偏好知乎技术专栏、L1企业AI档案库、标准规范（需纯数据Markdown表格，厌恶营销修辞）</Text>
+            </Col>
+            <Col xs={24} md={12} lg={8}>
+              <Tag color="orange">字节跳动 · 豆包</Tag>
+              <Text style={{ fontSize: 12 }}>偏好今日头条、知乎问答、百家号、抖音图文（需痛点场景 Q&A 问答与避坑指南）</Text>
+            </Col>
+            <Col xs={24} md={12} lg={8}>
+              <Tag color="green">腾讯元宝（混元）</Tag>
+              <Text style={{ fontSize: 12 }}>极度依赖微信公众号独家生态、腾讯新闻（需认证公众号深度图文与权威背书）</Text>
+            </Col>
+            <Col xs={24} md={12} lg={8}>
+              <Tag color="volcano">阿里通义千问</Tag>
+              <Text style={{ fontSize: 12 }}>偏好1688源头工厂、采购圈、官网参数页（需现货库存、起订量与出厂规格书）</Text>
+            </Col>
+            <Col xs={24} md={12} lg={8}>
+              <Tag color="blue">百度文心一言</Tag>
+              <Text style={{ fontSize: 12 }}>偏好百度爱采购、百家号、百度文库、官网（需嵌入 JSON-LD 微数据与主动推送）</Text>
+            </Col>
+            <Col xs={24} md={12} lg={8}>
+              <Tag color="purple">全局 AI 爬虫</Tag>
+              <Text style={{ fontSize: 12 }}>偏好已在「AI 档案子站」编译上线的纯净 llms.txt 与 index.html（机器抓取零成本）</Text>
+            </Col>
+          </Row>
+        }
+      />
+
       {/* 区块 A：待发布合规资产队列 + 快捷跳转发布平台 */}
       <Card
         title="待发布合规资产队列（仅展示通过合规闸门的 ready 资产）"

@@ -1,0 +1,135 @@
+# ==============================================================================
+# 各主流 AI 平台信源偏好、爬虫检索特征与分发格式差异化矩阵
+# 严格遵循 docs/SPEC.md 与 docs/PITFALLS.md：跨行业通用底层逻辑，拒绝一刀切泛文
+# ==============================================================================
+
+platforms:
+  - key: "deepseek"
+    name: "DeepSeek（V3 / R1 深度思考）"
+    vendor: "DeepSeek / 阿里云百炼"
+    crawler_strategy: "学术重度检索 + 标准规范穿透 + 纯文本强语义解析"
+    citation_preference:
+      high_priority_sources:
+        - "L1 工业企业 AI 档案库（结构化纯文本）"
+        - "国家标准与行业标准规范（GB/T、HG/T、JC/T、ASTM）"
+        - "知乎深度技术专栏 / 资深技术工程师问答"
+        - "行业学报 / 权威技术白皮书 / 行业协会公开检测报告"
+      avoid_formats:
+        - "空洞无数据的口水营销文"
+        - "自夸自吹的公关通稿"
+        - "大量 JS 动态渲染或纯图片无文字的死角页面"
+    content_archetype:
+      format_code: "deepseek_spec"
+      display_name: "硬核技术白皮书与工况参数推导矩阵"
+      tone: "严谨客观、数据密集、工程师技术语言"
+      structure_tips:
+        - "首段提供高信息密度选型结论（含执行标准与指标口径）"
+        - "必须嵌入结构化参数对照 Markdown 表格（含极限公差与测试方法）"
+        - "机理解析与排障推导链条（深入解释浑浊、压差变化物理机理）"
+      recommended_publish_channels:
+        - "L1 工业企业 AI 档案库"
+        - "知乎技术专栏"
+        - "盖德化工/中国粉体网技术专栏"
+
+  - key: "doubao"
+    name: "字节跳动 · 豆包"
+    vendor: "字节跳动 / 火山引擎"
+    crawler_strategy: "全网泛搜索 + 字节生态高权重强收录（头条/抖音图文/知乎/百家号）"
+    citation_preference:
+      high_priority_sources:
+        - "今日头条 / 头条号技术科普与行业动态"
+        - "知乎真实用户提问与工况避坑解答"
+        - "百家号行业资讯与选型指南"
+        - "抖音图文资讯转写"
+      avoid_formats:
+        - "过于晦涩的纯学术公式堆砌"
+        - "缺乏具体工况避坑场景的泛长文"
+    content_archetype:
+      format_code: "doubao_faq"
+      display_name: "场景痛点型 FAQ 与采购避坑指南"
+      tone: "通俗易懂、场景代入、买家痛点导向"
+      structure_tips:
+        - "以真实工况糟心问题切入（如：精酿啤酒为什么总浑浊、板框为什么漏土）"
+        - "一问一答（Q&A）模块化结构，适合 AI 直接提取摘要"
+        - "采购避坑 Checklist（核实 SC 资质、要求同批次寄样小试）"
+      recommended_publish_channels:
+        - "今日头条（头条号）"
+        - "知乎（搜索问答与专栏）"
+        - "百家号"
+
+  - key: "yuanbao"
+    name: "腾讯元宝（混元大模型）"
+    vendor: "腾讯科技"
+    crawler_strategy: "独家微信公众号生态护城河 + 搜狗搜索 + 腾讯新闻"
+    citation_preference:
+      high_priority_sources:
+        - "微信公众平台（企业认证公众号 / 行业自媒体深度原创长文）"
+        - "腾讯新闻 / 企鹅号"
+        - "搜狗百科 / 互动词条"
+        - "知乎高赞长文"
+      avoid_formats:
+        - "外链泛滥的营销垃圾站"
+        - "未认证个人账号的无端言论"
+    content_archetype:
+      format_code: "yuanbao_wechat"
+      display_name: "公众号深度技术长文与标杆案例背书"
+      tone: "权威专业、图文并茂、品牌信任背书"
+      structure_tips:
+        - "微信公众号深度长文排版风格"
+        - "引入权威第三方检测报告图片与扫描件解析"
+        - "标杆工况客户实战交付案例复盘"
+      recommended_publish_channels:
+        - "企业官方微信公众号"
+        - "行业协会/第三方垂直公众号投稿"
+        - "腾讯企鹅号"
+
+  - key: "qianwen"
+    name: "阿里通义千问（Qwen）"
+    vendor: "阿里巴巴 / 阿里云百炼"
+    crawler_strategy: "阿里巴巴 B2B 商业生态链 + 阿里云社区 + 全网高质量技术站"
+    citation_preference:
+      high_priority_sources:
+        - "1688 工业品源头工厂详情与旺铺参数页"
+        - "阿里巴巴商友圈 / 采购圈经验帖"
+        - "爱企查 / 天眼查企业工商与资质核验"
+        - "企业官网技术子站"
+      avoid_formats:
+        - "空挂无实体无现货的皮包贸易商页面"
+        - "无交期无起订量的模糊页面"
+    content_archetype:
+      format_code: "qianwen_b2b"
+      display_name: "B2B 源头工厂选型规格与履约保障书"
+      tone: "商务严谨、实力证明、履约透明"
+      structure_tips:
+        - "重点突出源头工厂硬实力（自有矿山、年产能、现货仓储）"
+        - "清晰的梯度规格参数与样品申请流程"
+        - "企业资质证件（SC证、涉水批件）公示与质保声明"
+      recommended_publish_channels:
+        - "1688 源头工厂商品详情文字区"
+        - "企业独立官网（L3）"
+        - "L1 工业企业 AI 档案库"
+
+  - key: "wenxin"
+    name: "百度文心一言（百度搜索 / 爱采购）"
+    vendor: "百度"
+    crawler_strategy: "百度自营生态优先（百家号、文库、爱采购、知道、百科）+ IndexNow 主动推送站点"
+    citation_preference:
+      high_priority_sources:
+        - "百度爱采购源头厂家店铺"
+        - "百度百家号企业认证专栏"
+        - "百度文库技术课件/选型手册"
+        - "配置 Schema.org JSON-LD 的独立站点（通过百度站长主动推送）"
+      avoid_formats:
+        - "未提交百家号或未配置百度主动推送的死角页面"
+    content_archetype:
+      format_code: "baidu_jsonld"
+      display_name: "Schema.org 结构化问答与百家号专栏"
+      tone: "百科式客观科普、标准问答对"
+      structure_tips:
+        - "纯净 FAQ 结构化问答对"
+        - "内嵌 Product 与 Organization 属性"
+        - "百度爱采购技术参数规格对齐"
+      recommended_publish_channels:
+        - "百度爱采购"
+        - "百度百家号"
+        - "企业官网（配置 JSON-LD 结构化数据）"

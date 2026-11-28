@@ -33,6 +33,8 @@ class ContactHookSchema(BaseModel):
     email: str = ""
     website: str = ""
     cta_text: str = ""
+    sample_code: str = ""
+    condition_codes: dict[str, str] = Field(default_factory=dict)
 
 
 class WorkspaceCreate(BaseModel):

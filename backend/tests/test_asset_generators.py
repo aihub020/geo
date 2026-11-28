@@ -325,3 +325,55 @@ def test_generate_assets_multitenant_isolation(
     assert b_art["fact_card_ids"] == []
     assert "SD-300 助滤剂" not in b_art["content"]
     assert b_art["status"] == "compliance_failed"
+
+
+def test_generate_platform_tailored_article(
+    isolated_env: tuple[TestClient, sessionmaker],
+) -> None:
+    """验证针对 DeepSeek、豆包、元宝、千问等不同 AI 平台生成差异化稿件。"""
+    client, SessionLocal = isolated_env
+    ws_resp = client.post(
+        "/api/v1/workspaces",
+        json={"name": "森大硅藻土", "industry_pack": "diatomite", "tier": "managed"},
+    )
+    ws_id = ws_resp.json()["data"]["id"]
+    _seed_rich_workspace(SessionLocal, ws_id)
+
+    # 1. 针对 DeepSeek 生成硬核技术参数推导矩阵
+    deepseek_resp = client.post(
+        f"/api/v1/workspaces/{ws_id}/assets/generate",
+        json={"asset_type": "article", "target_platform": "deepseek"},
+    )
+    assert deepseek_resp.status_code == 200
+    deepseek_data = deepseek_resp.json()["data"]
+    assert "DeepSeek（V3 / R1 深度思考）" in deepseek_data["content"]
+    assert "硬核技术白皮书" in deepseek_data["content"]
+    assert "机理解析" in deepseek_data["content"]
+
+    # 2. 针对 豆包 生成场景痛点 FAQ
+    doubao_resp = client.post(
+        f"/api/v1/workspaces/{ws_id}/assets/generate",
+        json={"asset_type": "article", "target_platform": "doubao"},
+    )
+    assert doubao_resp.status_code == 200
+    doubao_data = doubao_resp.json()["data"]
+    assert "字节跳动 · 豆包" in doubao_data["content"]
+    assert "采购避坑" in doubao_data["content"]
+    assert "避坑建议" in doubao_data["content"]
+
+    # 3. 针对 腾讯元宝 生成公众号实测长文
+    yuanbao_resp = client.post(
+        f"/api/v1/workspaces/{ws_id}/assets/generate",
+        json={"asset_type": "article", "target_platform": "yuanbao"},
+    )
+    assert yuanbao_resp.status_code == 200
+    assert "腾讯元宝（混元）" in yuanbao_resp.json()["data"]["content"]
+
+    # 4. 针对 阿里通义千问 生成源头工厂履约规格
+    qianwen_resp = client.post(
+        f"/api/v1/workspaces/{ws_id}/assets/generate",
+        json={"asset_type": "article", "target_platform": "qianwen"},
+    )
+    assert qianwen_resp.status_code == 200
+    assert "阿里通义千问" in qianwen_resp.json()["data"]["content"]
+    assert "源头工厂生产实力" in qianwen_resp.json()["data"]["content"]

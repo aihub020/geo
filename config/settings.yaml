@@ -95,11 +95,16 @@ directory:
 crawl:
   max_pages: 50
   timeout_s: 15
+  enable_crawl4ai: true
+  crawl4ai_timeout_s: 25
 
 fact:
   cert_expiry_warn_days: 30
   max_upload_size_mb: 50
   allowed_extensions: [".pdf", ".docx", ".txt", ".md"]
+  pdf_parser_priority: ["mineru", "docling"]
+  mineru_backend: "pipeline"
+  mineru_api_url: ""
   allowed_categories:
     - "product_spec"
     - "certification"
@@ -138,6 +143,11 @@ signals:
   rsshub:
     base_url: "http://127.0.0.1:1200"
     per_route_limit: 10
+  searxng:
+    base_url: "http://127.0.0.1:18080"
+    engines: ["baidu", "sogou"]
+    max_results_per_query: 10
+    timeout_s: 25
   changedetection:
     base_url: "http://127.0.0.1:5000"
     max_watches: 20

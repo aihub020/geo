@@ -4,12 +4,48 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 from collections.abc import Mapping, Sequence
 from typing import Any
+
+import httpx
 
 from app.core.config import IndustryPackConfig
 from app.providers.ai.probe_client import extract_domain
 from app.services.run_service import normalize_citation_url
+
+# 302 跳转解析内存缓存（默认 7 天 TTL，超时降级返回原 URL）
+_REDIRECT_CACHE: dict[str, tuple[float, str]] = {}
+_REDIRECT_TTL_SECONDS = 7 * 24 * 3600
+
+
+def resolve_redirect_url(
+    raw_url: str,
+    *,
+    timeout_s: float = 5.0,
+    enable_network: bool = False,
+) -> str:
+    """解析短链/302 跳转后的最终目标 URL（缓存 7 天，超时或离线安全降级返回原 URL）。"""
+    clean = (raw_url or "").strip()
+    if not clean or not clean.lower().startswith(("http://", "https://")) or not enable_network:
+        return clean
+
+    now = time.time()
+    cached = _REDIRECT_CACHE.get(clean)
+    if cached and (now - cached[0]) < _REDIRECT_TTL_SECONDS:
+        return cached[1]
+
+    final = clean
+    try:
+        with httpx.Client(follow_redirects=True, timeout=timeout_s) as client:
+            resp = client.head(clean)
+            if resp.url:
+                final = str(resp.url)
+    except Exception:
+        final = clean
+
+    _REDIRECT_CACHE[clean] = (now, final)
+    return final
 
 
 def compute_wechat_fingerprint(title: str, publish_date: str) -> str:

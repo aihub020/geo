@@ -31,7 +31,12 @@ from app.db.models import (
     PresenceAudit,
     Workspace,
 )
-from app.providers.crawl.website_auditor import PageFetcher, run_website_audit
+from app.providers.crawl.website_auditor import (
+    PageFetcher,
+    extract_competitor_page_markdown,
+    run_website_audit,
+)
+from app.providers.search.searxng_client import SearchTransport, auto_probe_presence_via_searxng
 from app.services.inquiry_masker import (
     extract_questions_from_masked_text,
     mask_inquiry_text,
@@ -681,6 +686,56 @@ def get_process_diagnosis(db: Session, workspace_id: str) -> dict[str, Any]:
     }
 
 
+def run_all_dimensions_audit(
+    db: Session,
+    workspace_id: str,
+    *,
+    website_url: str | None = None,
+) -> dict[str, Any]:
+    """一键运行全网全部 6 维（官网、SEO、B2B、百科、工商、自媒体、流程）体检并汇总落库。"""
+    ws = get_workspace(db, workspace_id)
+    audited_dims: list[str] = []
+
+    # 1. 官网体检
+    clean_url = (website_url or "").strip()
+    if not clean_url:
+        self_entity = db.scalar(
+            select(Entity).where(
+                Entity.workspace_id == workspace_id,
+                Entity.role == EntityRole.SELF,
+            )
+        )
+        if self_entity and self_entity.domains:
+            clean_url = self_entity.domains[0]
+
+    if clean_url:
+        try:
+            run_audit(db, workspace_id, {"dimension": AuditDimension.WEBSITE.value, "target_url": clean_url})
+            audited_dims.append("website")
+        except Exception:
+            pass
+
+    # 2. 依次运行其他 6 个维度
+    non_web_dims = [
+        AuditDimension.SEO,
+        AuditDimension.B2B,
+        AuditDimension.WIKI,
+        AuditDimension.REGISTRY,
+        AuditDimension.SOCIAL,
+        AuditDimension.PROCESS,
+    ]
+    for dim in non_web_dims:
+        run_audit(db, workspace_id, {"dimension": dim.value, "metrics": {}})
+        audited_dims.append(dim.value)
+
+    overview = list_audits(db, workspace_id)
+    return {
+        "workspace_id": workspace_id,
+        "audited_dimensions": audited_dims,
+        "overview": overview,
+    }
+
+
 def export_audit_checklist(
     db: Session,
     workspace_id: str,
@@ -753,3 +808,77 @@ def export_audit_checklist(
         "issue_count": len(merged_issues),
         "content": rendered,
     }
+
+
+def run_auto_presence_probe(
+    db: Session,
+    workspace_id: str,
+    *,
+    search_client: SearchTransport | None = None,
+) -> dict[str, Any]:
+    """使用本地 SearXNG 一键自动探测并落库 SEO / B2B / 百科 / 工商 / 自媒体 5 维体检结果（根治 OQ-03）。"""
+    ws = get_workspace(db, workspace_id)
+    bundle = get_config_bundle()
+    pack = bundle.industry_packs.get(ws.industry_pack)
+    self_entity = db.scalar(
+        select(Entity).where(
+            Entity.workspace_id == workspace_id,
+            Entity.role == EntityRole.SELF,
+        )
+    )
+    company_name = self_entity.name if self_entity else ws.name
+    aliases = list(self_entity.aliases or []) if self_entity else []
+    official_domains = list(self_entity.domains or []) if self_entity else []
+
+    probe = auto_probe_presence_via_searxng(
+        company_name=company_name,
+        aliases=aliases,
+        official_domains=official_domains,
+        pack=pack,
+        client=search_client,
+    )
+    if not probe.get("available"):
+        return {
+            "workspace_id": workspace_id,
+            "available": False,
+            "error": probe.get("error") or "SearXNG 本地容器未启动",
+            "audited_dimensions": [],
+        }
+
+    saved: list[dict[str, Any]] = []
+    for dim_key, dim_metrics in (probe.get("dimensions") or {}).items():
+        audit_row = run_audit(
+            db,
+            workspace_id,
+            {"dimension": dim_key, "metrics": dim_metrics},
+        )
+        saved.append(
+            {
+                "id": audit_row.id,
+                "dimension": audit_row.dimension.value,
+                "score": audit_row.score,
+                "issue_count": len(audit_row.issues_json or []),
+                "evidence_urls": dim_metrics.get("evidence_urls") or [],
+            }
+        )
+
+    return {
+        "workspace_id": workspace_id,
+        "available": True,
+        "company_name": company_name,
+        "total_hits": probe.get("total_hits", 0),
+        "audited_dimensions": saved,
+    }
+
+
+def extract_competitor_page_brief(
+    db: Session,
+    workspace_id: str,
+    url: str,
+    *,
+    fetcher: PageFetcher | None = None,
+) -> dict[str, Any]:
+    """调用 Crawl4AI 一键剥离竞争对手霸榜网页正文、标题结构与定量指标。"""
+    get_workspace(db, workspace_id)
+    timeout_s = float(get_config_bundle().settings.crawl.crawl4ai_timeout_s)
+    return extract_competitor_page_markdown(url, timeout_s=timeout_s, fetcher=fetcher)

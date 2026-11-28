@@ -8,11 +8,13 @@ from app.providers.signals.changedetection_provider import ChangedetectionSignal
 from app.providers.signals.competitor_spike_provider import CompetitorSpikeSignalProvider
 from app.providers.signals.openalex_provider import OpenAlexSignalProvider
 from app.providers.signals.rsshub_provider import RssHubSignalProvider
+from app.providers.signals.searxng_provider import SearxngSignalProvider
 from app.providers.signals.suggest_provider import SuggestSignalProvider
 
 _SIGNAL_PROVIDERS: tuple[SignalProvider, ...] = (
     OpenAlexSignalProvider(),
     RssHubSignalProvider(),
+    SearxngSignalProvider(),
     ChangedetectionSignalProvider(),
     SuggestSignalProvider(),
     CompetitorSpikeSignalProvider(),

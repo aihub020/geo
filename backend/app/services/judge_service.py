@@ -165,6 +165,8 @@ def judge_monitoring_run(
                 action_logs=action_dicts,
                 pack=pack,
                 url_rules=url_rules,
+                final_url=cite.final_url,
+                wechat_fingerprint=cite.wechat_fingerprint,
             )
             cite.normalized_url = attr_info["normalized_url"]
             cite.domain = attr_info["domain"]
@@ -181,8 +183,9 @@ def judge_monitoring_run(
             judge_rules=judge_rules,
         )
 
-        # 仅当实体被提及或需要做事实核验时抽取参数声明
-        claims_checked: list[dict[str, Any]] | None = None
+        entity_by_id = {e["id"]: e for e in entity_dicts}
+
+        # 仅当实体被提及或需要做事实核验时抽取参数声明（按实体归属切分防跨厂串味）
         self_mentioned = False
         self_recommended = False
         self_stance = "neutral"
@@ -194,15 +197,15 @@ def judge_monitoring_run(
             else:
                 claim_checks: list[dict[str, Any]] = []
                 if j.is_mentioned and j.entity_id in self_entity_ids:
-                    if claims_checked is None:
-                        claims_checked = check_claims_against_fact_cards(
-                            answer_text=rec.answer_text,
-                            fact_cards=fact_dicts,
-                            pack=pack,
-                            default_tolerance=bundle.settings.judge.numeric_tolerance,
-                            today=today,
-                        )
-                    claim_checks = claims_checked
+                    claim_checks = check_claims_against_fact_cards(
+                        answer_text=rec.answer_text,
+                        fact_cards=fact_dicts,
+                        pack=pack,
+                        default_tolerance=bundle.settings.judge.numeric_tolerance,
+                        today=today,
+                        target_entity=entity_by_id.get(j.entity_id),
+                        all_entities=entity_dicts,
+                    )
 
                 mention_obj = AnswerMention(
                     workspace_id=ws.id,
@@ -341,3 +344,43 @@ def list_workspace_hallucinations(
             }
         )
     return items
+
+
+def append_golden_feedback_sample(
+    db: Session,
+    workspace_id: str,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """工业术语金标纠偏飞轮：将人工纠偏后的误判样本持久化沉淀至回归金标库（jsonl）。"""
+    import json
+    from datetime import datetime, timezone
+
+    ws = workspace_service.get_workspace(db, workspace_id)
+    golden_dir = REPO_ROOT / "data" / "golden_feedback"
+    golden_dir.mkdir(parents=True, exist_ok=True)
+    out_file = golden_dir / f"{ws.industry_pack}_feedback.jsonl"
+
+    record = {
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "workspace_id": ws.id,
+        "industry_pack": ws.industry_pack,
+        "answer_record_id": payload.get("answer_record_id"),
+        "entity_name": str(payload.get("entity_name") or "").strip(),
+        "answer_excerpt": str(payload.get("answer_excerpt") or "").strip()[:500],
+        "expected_mentioned": payload.get("expected_mentioned"),
+        "expected_recommended": payload.get("expected_recommended"),
+        "expected_rank": payload.get("expected_rank"),
+        "expected_stance": payload.get("expected_stance"),
+        "correction_note": str(payload.get("correction_note") or "").strip(),
+    }
+    with out_file.open("a", encoding="utf-8") as fp:
+        fp.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    total_lines = sum(1 for _ in out_file.open("r", encoding="utf-8"))
+    return {
+        "workspace_id": ws.id,
+        "industry_pack": ws.industry_pack,
+        "golden_file": str(out_file),
+        "total_feedback_samples": total_lines,
+        "sample": record,
+    }

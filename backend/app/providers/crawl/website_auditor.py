@@ -75,7 +75,130 @@ class WebsitePageSummary(BaseModel):
     has_viewport: bool = False
     jsonld_types: list[str] = Field(default_factory=list)
     visible_text_chars: int = 0
+    rendered_text_chars: int | None = None
+    js_render_gap_ratio: float | None = None
     suspected_js_shell: bool = False
+
+
+def crawl_with_crawl4ai(url: str, timeout_s: float = 25.0) -> dict[str, Any]:
+    """使用 Crawl4AI 无头浏览器动态渲染网页并提取纯净 Markdown（未安装时优雅降级）。"""
+    try:
+        import asyncio
+        from crawl4ai import AsyncWebCrawler, BrowserConfig, CrawlerRunConfig  # type: ignore[import-not-found]
+    except ImportError:
+        return {"available": False, "error": "crawl4ai 未安装", "markdown": "", "rendered_text_chars": 0}
+
+    async def _run() -> dict[str, Any]:
+        browser_cfg = BrowserConfig(headless=True, verbose=False)
+        run_cfg = CrawlerRunConfig(page_timeout=int(timeout_s * 1000))
+        async with AsyncWebCrawler(config=browser_cfg) as crawler:
+            res = await crawler.arun(url=url, config=run_cfg)
+            md_obj = getattr(res, "markdown", "")
+            md_text = str(getattr(md_obj, "raw_markdown", None) or md_obj or "").strip()
+            plain = re.sub(r"\s+", " ", md_text).strip()
+            return {
+                "available": True,
+                "success": bool(getattr(res, "success", True)),
+                "markdown": md_text,
+                "rendered_text_chars": len(plain),
+                "error": getattr(res, "error_message", None),
+            }
+
+    try:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            loop = None
+        if loop and loop.is_running():
+            # 在已有事件循环中用独立线程跑，防止嵌套 asyncio.run 冲突
+            import concurrent.futures
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                return pool.submit(lambda: asyncio.run(_run())).result(timeout=timeout_s + 5)
+        return asyncio.run(_run())
+    except Exception as exc:
+        return {"available": True, "success": False, "error": str(exc), "markdown": "", "rendered_text_chars": 0}
+
+
+def extract_competitor_page_markdown(
+    url: str,
+    *,
+    timeout_s: float = 25.0,
+    fetcher: PageFetcher | None = None,
+) -> dict[str, Any]:
+    """一键剥离竞品霸榜网页正文为纯净 Markdown 与标题大纲（优先 Crawl4AI，未装时自动降级 httpx）。"""
+    target_url = normalize_website_url(url)
+    engine_used = "httpx+lxml"
+    markdown_text = ""
+    title = ""
+    headings: list[str] = []
+
+    if fetcher is None:
+        c4_res = crawl_with_crawl4ai(target_url, timeout_s=timeout_s)
+        if c4_res.get("available") and c4_res.get("success") and c4_res.get("markdown"):
+            engine_used = "crawl4ai"
+            markdown_text = str(c4_res["markdown"])
+            for line in markdown_text.splitlines():
+                m = re.match(r"^\s*#{1,3}\s+(.+)$", line)
+                if m:
+                    h = m.group(1).strip()
+                    if h and h not in headings:
+                        headings.append(h)
+            title = headings[0] if headings else target_url
+
+    if not markdown_text:
+        active_fetcher = fetcher or HttpxPageFetcher()
+        resp = active_fetcher.fetch(target_url, min(timeout_s, 15.0))
+        if resp.status_code == 0 or resp.status_code >= 400 or not resp.text.strip():
+            return {
+                "url": target_url,
+                "engine_used": engine_used,
+                "success": False,
+                "title": "",
+                "headings": [],
+                "markdown": "",
+                "char_count": 0,
+                "numeric_highlights": [],
+                "error": resp.error or f"HTTP {resp.status_code}",
+            }
+        tree = lxml_html.fromstring(resp.text)
+        t_nodes = tree.xpath("//title/text()")
+        title = t_nodes[0].strip() if t_nodes else target_url
+        for h_node in tree.xpath("//h1 | //h2 | //h3"):
+            ht = re.sub(r"\s+", " ", h_node.text_content() or "").strip()
+            if ht and ht not in headings:
+                headings.append(ht)
+        body_nodes = tree.xpath("//body")
+        if body_nodes:
+            body_clone = lxml_html.fromstring(lxml_html.tostring(body_nodes[0]))
+            for bad in body_clone.xpath(".//script | .//style | .//noscript | .//nav | .//footer"):
+                bad.drop_tree()
+            lines = [
+                re.sub(r"\s+", " ", ln).strip()
+                for ln in (body_clone.text_content() or "").splitlines()
+            ]
+            markdown_text = "\n".join(ln for ln in lines if len(ln) >= 2)
+
+    numeric_highlights = list(
+        dict.fromkeys(
+            re.findall(
+                r"[^\n，,。；;]{2,18}\d+(?:\.\d+)?\s*(?:%|％|目|mesh|μm|um|mg/kg|ppm|达西|mD|℃|°C|年|吨)[^\n，,。；;]{0,12}",
+                markdown_text,
+            )
+        )
+    )[:20]
+
+    return {
+        "url": target_url,
+        "engine_used": engine_used,
+        "success": bool(markdown_text),
+        "title": title,
+        "headings": headings[:20],
+        "markdown": markdown_text[:20000],
+        "char_count": len(markdown_text),
+        "numeric_highlights": numeric_highlights,
+        "error": None,
+    }
 
 
 class WebsiteAuditOutput(BaseModel):
@@ -289,7 +412,28 @@ def run_website_audit(
     origin = f"{parsed_root.scheme}://{parsed_root.netloc}"
     active_fetcher = fetcher or HttpxPageFetcher()
 
-    home_resp = active_fetcher.fetch(target_url, float(crawl_cfg.timeout_s))
+    probe_timeout = min(float(crawl_cfg.timeout_s), 8.0) if fetcher is None else float(crawl_cfg.timeout_s)
+    home_resp = active_fetcher.fetch(target_url, probe_timeout)
+
+    # 传统工业老官网常未配置 HTTPS 或仅开 www. 域名：真实抓取失败时自动依次回退探测 http:// 与 www.
+    if fetcher is None and (home_resp.status_code == 0 or home_resp.status_code >= 400):
+        host = parsed_root.netloc
+        path_part = parsed_root.path or ""
+        alt_candidates: list[str] = []
+        if parsed_root.scheme == "https":
+            alt_candidates.append(f"http://{host}{path_part}")
+        if not host.lower().startswith("www."):
+            alt_candidates.append(f"https://www.{host}{path_part}")
+            alt_candidates.append(f"http://www.{host}{path_part}")
+        for alt_url in alt_candidates:
+            alt_resp = active_fetcher.fetch(alt_url, probe_timeout)
+            if 200 <= alt_resp.status_code < 400:
+                home_resp = alt_resp
+                target_url = alt_resp.url or alt_url
+                parsed_root = urlparse(target_url)
+                origin = f"{parsed_root.scheme}://{parsed_root.netloc}"
+                break
+
     issues: list[dict[str, Any]] = []
 
     if home_resp.status_code == 0 or home_resp.status_code >= 400:
@@ -402,12 +546,32 @@ def run_website_audit(
             )
         )
 
+    # 若启用了 Crawl4AI 且为真实在线抓取（未注入离线 fetcher），对首页做 JS 渲染前后正文量对比
+    if fetcher is None and crawl_cfg.enable_crawl4ai and pages:
+        c4_home = crawl_with_crawl4ai(pages[0].url, timeout_s=float(crawl_cfg.crawl4ai_timeout_s))
+        if c4_home.get("available") and c4_home.get("success"):
+            rendered_chars = int(c4_home.get("rendered_text_chars") or 0)
+            pages[0].rendered_text_chars = rendered_chars
+            static_chars = max(pages[0].visible_text_chars, 1)
+            gap_ratio = round(rendered_chars / static_chars, 2)
+            pages[0].js_render_gap_ratio = gap_ratio
+            if rendered_chars >= thresholds.min_visible_text_chars and gap_ratio >= 3.0:
+                pages[0].suspected_js_shell = True
+
     js_shell_urls = [p.url for p in pages if p.suspected_js_shell]
     if js_shell_urls:
+        home_p = pages[0] if pages else None
+        if home_p and home_p.rendered_text_chars is not None and home_p.js_render_gap_ratio:
+            js_evidence = (
+                f"Crawl4AI 动态渲染对比：人眼可见约 {home_p.rendered_text_chars} 字，"
+                f"但 AI 爬虫静态抓取仅见 {home_p.visible_text_chars} 字（膨胀比 {home_p.js_render_gap_ratio}x），存在严重 JS 空壳风险"
+            )
+        else:
+            js_evidence = f"首页或子页纯 HTML 可见字符不足 {thresholds.min_visible_text_chars} 字且含 SPA 挂载点"
         issues.append(
             _make_issue(
                 rules_map["WEB_JS_RENDER_RISK"],
-                evidence=f"首页或子页纯 HTML 可见字符不足 {thresholds.min_visible_text_chars} 字且含 SPA 挂载点",
+                evidence=js_evidence,
                 affected_urls=js_shell_urls,
             )
         )

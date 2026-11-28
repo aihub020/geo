@@ -1,114 +1,147 @@
 /**
- * 7 栏标准导航配置中心（严格对应 docs/SPEC.md 6.1 节）。
+ * 前台 6 组 20 入口导航配置（含「关键词库」与「AI 档案子站」，AI 助手与能力门禁标注二期接入）
+ * 以及独立「管理员后台」8 大配置模块导航。
  */
 
 export type NavKey =
-  | "overview"
-  | "blue_ocean"
-  | "question_bank"
-  | "audit_and_run"
-  | "facts_and_assets"
-  | "action_ledger"
-  | "retest_and_report";
+  | "workspace"
+  | "industry"
+  | "projects"
+  | "opportunity"
+  | "keywords"
+  | "questions"
+  | "monitor"
+  | "diagnosis"
+  | "competitors"
+  | "review"
+  | "strategy"
+  | "content"
+  | "directory"
+  | "execute"
+  | "performance"
+  | "report"
+  | "sources"
+  | "indicators"
+  | "assistant"
+  | "agents";
 
-export interface NavModuleItem {
+export type DateRangeKey = "7d" | "30d" | "90d" | "all";
+
+export const DATE_RANGE_OPTIONS: readonly { key: DateRangeKey; label: string; days: number | null }[] = [
+  { key: "7d", label: "近 7 天", days: 7 },
+  { key: "30d", label: "近 30 天", days: 30 },
+  { key: "90d", label: "近 90 天", days: 90 },
+  { key: "all", label: "全部周期", days: null },
+] as const;
+
+export interface NavItemConfig {
   key: NavKey;
   label: string;
-  deliverable: string;
-  summary: string;
-  plannedFeatures: string[];
-  milestoneCards: string;
+  eyebrow: string;
+  phase2?: boolean;
 }
 
-export const WORKBENCH_NAV_ITEMS: readonly NavModuleItem[] = [
+export interface NavGroupConfig {
+  id: string;
+  label: string;
+  code: string;
+  items: NavItemConfig[];
+}
+
+export const NAV_GROUPS: readonly NavGroupConfig[] = [
   {
-    key: "overview",
-    label: "1. 总览",
-    deliverable: "经营与风险驾驶舱",
-    summary: "客户工作区切换、月度 API 成本与预算进度、同品类排他冲突红色告警、证书到期预警与通道健康灯。",
-    plannedFeatures: [
-      "客户工作区快速切换与月度预算使用率监控",
-      "同行业核心品类/地域排他冲突自动扫描横幅",
-      "资质证书（ISO / 涉水批件等）30 天到期预警",
-      "各采集通道成功率与联网触发率健康状态灯",
-    ],
-    milestoneCards: "T-03 / T-07",
+    id: "overview",
+    label: "总览",
+    code: "00",
+    items: [{ key: "workspace", label: "工作台首页", eyebrow: "Workspace · 可见性总览" }],
   },
   {
-    key: "blue_ocean",
-    label: "2. 蓝海情报",
-    deliverable: "《蓝海机会卡》与《行业机会月报》",
-    summary: "聚合政策、OpenAlex 论文、扩产公告与竞品 AI 声量异动，计算趋势加速度与企业能力匹配度。",
-    plannedFeatures: [
-      "RSSHub / changedetection.io / OpenAlex 公开信号拉取",
-      "动态主题聚类与近 8 周趋势加速度曲线（ECharts）",
-      "双类独立证据研判与《蓝海机会卡》筛选",
-      "一键将高潜机会转入 GEO 问题库 & 导出无私数据行业月报",
+    id: "discover",
+    label: "发现",
+    code: "01—02",
+    items: [
+      { key: "industry", label: "行业研究", eyebrow: "Research · 01 发现" },
+      { key: "projects", label: "企业与项目", eyebrow: "Research · 01 发现" },
+      { key: "opportunity", label: "商业机会", eyebrow: "Opportunity · 02 发现" },
+      { key: "keywords", label: "关键词库", eyebrow: "Keywords · 02 发现" },
+      { key: "questions", label: "问题库管理", eyebrow: "Research · 02 发现" },
     ],
-    milestoneCards: "T-11 ~ T-13",
   },
   {
-    key: "question_bank",
-    label: "3. 问题库",
-    deliverable: "商机四象限矩阵与冻结考核题库",
-    summary: "脱敏询盘抽取真实提问，按工况裂变去重，自动划分商机四象限并冻结实验组与对照组。",
-    plannedFeatures: [
-      "客户询盘导入自动脱敏预览（屏蔽手机号/邮箱/人名/公司名）",
-      "按「品类 × 意图 × 角色 × 地域 × 工况」智能裂变与同义聚类",
-      "商机四象限视图（蓝海区 / 同行偷家区 / 红海区 / 放弃区）",
-      "实验组与对照组比例实时校验（强制 >= 30%）及题库不可变冻结",
+    id: "diagnose",
+    label: "诊断",
+    code: "03—04",
+    items: [
+      { key: "monitor", label: "GEO 监测", eyebrow: "Monitor · 03 诊断" },
+      { key: "diagnosis", label: "GEO 诊断", eyebrow: "Diagnosis · 04 诊断" },
+      { key: "competitors", label: "竞品对比", eyebrow: "Monitor · 03 诊断" },
+      { key: "review", label: "人工复核", eyebrow: "Diagnosis · 04 诊断" },
     ],
-    milestoneCards: "T-06",
   },
   {
-    key: "audit_and_run",
-    label: "4. 摸底与体检",
-    deliverable: "《网络营销体检与流程诊断清单》",
-    summary: "全网 6 维体检、内部获客流程诊断、带预算与 MDE 闸门的批量实测及 AI 幻觉负面排雷。",
-    plannedFeatures: [
-      "官网（TDK / JSON-LD / AI 爬虫 robots）及 B2B/百科/自媒体 6 维体检",
-      "历史询盘响应时效与 AI 渠道占比诊断",
-      "批量实测发起弹窗（强制展示预估费用与最小可检测变化 MDE）",
-      "AI 幻觉参数冲突排雷（直达误导信源 URL）与 C 端 10 题校准台",
+    id: "execute",
+    label: "执行",
+    code: "05—07",
+    items: [
+      { key: "strategy", label: "内容策略", eyebrow: "Content · 05 执行" },
+      { key: "content", label: "内容生产", eyebrow: "Content · 06 执行" },
+      { key: "directory", label: "AI 档案子站", eyebrow: "Directory · 06 执行" },
+      { key: "execute", label: "优化执行", eyebrow: "Execute · 07 执行" },
     ],
-    milestoneCards: "T-05 / T-07 ~ T-09",
   },
   {
-    key: "facts_and_assets",
-    label: "5. 事实与资产",
-    deliverable: "《客户事实确认单》、L1 档案页与合规稿件",
-    summary: "企业画册与检测报告结构化解析、左右对照核验签收、广告法/AIGC 合规闸门及自有档案库静态编译。",
-    plannedFeatures: [
-      "PDF 画册与扫描证书异步解析（Docling + RapidOCR 精确到页码）",
-      "事实卡左右对照核验台与《客户事实确认单》导出",
-      "强制合规闸门（拦截广告法禁用词与 [待确认] 未核验占位符）",
-      "L1 工业企业 AI 档案库编译（含 JSON-LD / catalog.json / 停费一键降级）",
+    id: "verify",
+    label: "验证",
+    code: "08—09",
+    items: [
+      { key: "performance", label: "效果分析", eyebrow: "Performance · 08—09 验证" },
+      { key: "report", label: "项目报告", eyebrow: "Performance · 08 验证" },
     ],
-    milestoneCards: "T-04 / T-14 ~ T-16",
   },
   {
-    key: "action_ledger",
-    label: "6. 执行台账",
-    deliverable: "可溯源发布执行台账",
-    summary: "管理人工发布队列，登记真实上线 URL、平台与关联问题，跟踪主流搜索引擎索引提交状态。",
-    plannedFeatures: [
-      "待发布合规资产队列（一键复制正文与跳转目标平台）",
-      "回填真实发布 URL、发布日期并绑定考核问题簇",
-      "百度 / 头条 / 搜狗 / 360 / IndexNow 索引提交状态清单",
+    id: "system",
+    label: "基础与系统",
+    code: "SYS",
+    items: [
+      { key: "sources", label: "数据源登记", eyebrow: "System · 数据源" },
+      { key: "indicators", label: "指标注册表", eyebrow: "System · 口径" },
+      { key: "assistant", label: "AI 助手", eyebrow: "System · 二期规划", phase2: true },
+      { key: "agents", label: "能力门禁", eyebrow: "System · 二期规划", phase2: true },
     ],
-    milestoneCards: "T-17",
-  },
-  {
-    key: "retest_and_report",
-    label: "7. 复测与报告",
-    deliverable: "《AI 可见度体检报告》与《月度考核报告》",
-    summary: "冻结题库同通道复测，叠加执行动作时间轴标线、引用命中铁证、对照组双重差分（DiD）与原文并排对比。",
-    plannedFeatures: [
-      "通道指纹漂移检测（模型升级自动标红置灰告警）",
-      "曝光率 E / 提及率 M / 推荐率 R 与问题级 Bootstrap 95% 置信区间",
-      "趋势图叠加执行动作时间轴标线 + 我方发布 URL 引用命中明细",
-      "同一问题优化前后回答并排高亮对比与高颜值 PDF 报告一键导出",
-    ],
-    milestoneCards: "T-10 / T-18 / T-19",
   },
 ] as const;
+
+export type AdminTabKey =
+  | "workspaces"
+  | "blue_ocean"
+  | "questions"
+  | "audit_run"
+  | "facts_assets"
+  | "directory_site"
+  | "calibration"
+  | "action_ledger";
+
+export interface AdminNavItem {
+  key: AdminTabKey;
+  label: string;
+  desc: string;
+}
+
+export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
+  { key: "workspaces", label: "1. 工作区与实体管理", desc: "客户工作区、品牌/竞品实体、排他冲突" },
+  { key: "blue_ocean", label: "2. 蓝海信号与机会研判", desc: "公开信号拉取、主题聚类、机会卡转问题" },
+  { key: "questions", label: "3. 询盘脱敏与题库冻结", desc: "询盘导入脱敏、五维裂变、四象限、题库冻结" },
+  { key: "audit_run", label: "4. 体检、采样与幻觉排雷", desc: "6维体检、批量实测、自动判定与幻觉排雷" },
+  { key: "facts_assets", label: "5. 画册核验与合规资产", desc: "PDF OCR、事实签收、广告法合规闸门与稿件生成" },
+  { key: "directory_site", label: "6. AI 档案子站编译与降级", desc: "L1 自有企业档案子站静态编译、JSON-LD/llms.txt 与停费一键降级" },
+  { key: "calibration", label: "7. C 端 10 题校准台", desc: "人工留痕真实 C 端 AI 界面表现，交叉验证 API 一致性" },
+  { key: "action_ledger", label: "8. 发布台账与索引提交", desc: "上线 URL 登记、搜索引擎索引提交与 AI 引用命中同步" },
+] as const;
+
+export function findNavItem(key: NavKey): NavItemConfig {
+  for (const group of NAV_GROUPS) {
+    const hit = group.items.find((item) => item.key === key);
+    if (hit) return hit;
+  }
+  return NAV_GROUPS[0].items[0];
+}

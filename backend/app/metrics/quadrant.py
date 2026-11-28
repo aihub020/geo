@@ -13,6 +13,122 @@ from typing import Any
 
 VALID_QUESTION_SET_GROUPS: frozenset[str] = frozenset({"treatment", "control", "explore"})
 
+_GOLD_PURCHASE_KEYWORDS: tuple[str, ...] = (
+    "源头厂家",
+    "生产厂家",
+    "供应商",
+    "厂家推荐",
+    "哪家靠谱",
+    "哪家好",
+    "哪家稳定",
+    "寄样",
+    "打样",
+    "多少钱",
+    "价格",
+    "报价",
+    "替代",
+    "平替",
+    "进口",
+    "批发",
+    "定制",
+    "资质",
+    "SC证",
+    "涉水批件",
+    "食品级",
+    "源头工厂",
+    "厂家",
+)
+
+_SILVER_TECHNICAL_KEYWORDS: tuple[str, ...] = (
+    "工况",
+    "选型",
+    "型号",
+    "配比",
+    "渗透率",
+    "白度",
+    "粒度",
+    "目数",
+    "微米",
+    "压差",
+    "跑浑",
+    "浑浊",
+    "耐酸",
+    "耐高温",
+    "怎么解决",
+    "如何控制",
+    "超标",
+    "标准",
+    "检测报告",
+    "煅烧",
+    "涂覆",
+    "载体",
+    "过滤",
+    "区别",
+    "差异",
+)
+
+_WASTE_INFO_KEYWORDS: tuple[str, ...] = (
+    "是什么",
+    "形成历史",
+    "起源",
+    "百度百科",
+    "定义",
+    "概念",
+    "成分是什么",
+    "怎么形成的",
+    "英文怎么说",
+)
+
+
+def score_purchase_intent_funnel(question_text: str) -> dict[str, Any]:
+    """跨行业通用的「采购意向三级漏斗」纯函数打分器。
+
+    - tier1_gold（一级黄金词）：直接寻源拿单型（采购正在找厂、比价、查资质、找国产替代）；
+    - tier2_silver（二级白银词）：工程选型排障型（总工/车间主任定工艺参数与排故障）；
+    - tier3_waste（三级废词）：纯科普好奇型（0 预算，建议直接打入放弃区省算力）。
+    """
+    text = (question_text or "").strip()
+    gold_hits = [kw for kw in _GOLD_PURCHASE_KEYWORDS if kw in text]
+    silver_hits = [kw for kw in _SILVER_TECHNICAL_KEYWORDS if kw in text]
+    waste_hits = [kw for kw in _WASTE_INFO_KEYWORDS if kw in text]
+
+    if gold_hits:
+        score = min(1.0, round(0.85 + 0.05 * min(len(gold_hits), 3), 2))
+        return {
+            "tier": "tier1_gold",
+            "tier_label": "一级黄金词（直接寻源拿单）",
+            "intent_score": score,
+            "matched_keywords": gold_hits[:5],
+            "recommended_action": "最高优先投入：主攻选型对比表、源头资质与领样钩子",
+        }
+
+    if silver_hits:
+        score = min(0.84, round(0.60 + 0.06 * min(len(silver_hits), 4), 2))
+        return {
+            "tier": "tier2_silver",
+            "tier_label": "二级白银词（总工选型排障）",
+            "intent_score": score,
+            "matched_keywords": silver_hits[:5],
+            "recommended_action": "高转化技术种草：输出定量参数干货与工艺排障问答",
+        }
+
+    if waste_hits:
+        return {
+            "tier": "tier3_waste",
+            "tier_label": "三级废词（纯科普无预算）",
+            "intent_score": 0.15,
+            "matched_keywords": waste_hits[:5],
+            "recommended_action": "建议移入放弃区，不浪费采样算力与发稿成本",
+        }
+
+    return {
+        "tier": "tier2_silver",
+        "tier_label": "二级白银词（待进一步细分工况）",
+        "intent_score": 0.55,
+        "matched_keywords": [],
+        "recommended_action": "建议补充具体工况、资质或地域约束提升采购精准度",
+    }
+
 
 def calculate_hhi(entity_mention_counts: Mapping[str, int]) -> float:
     """计算供应商集中度（赫芬达尔-赫希曼指数 HHI = sum(s_i^2)）。

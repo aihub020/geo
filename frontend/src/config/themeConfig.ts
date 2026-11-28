@@ -39,20 +39,20 @@ export interface ThemeTokens {
 
 export const DEFAULT_THEME_TOKENS: ThemeTokens = {
   colors: {
-    primary: "#165DFF",
-    primary_hover: "#4080FF",
-    success: "#00B42A",
-    warning: "#FF7D00",
-    danger: "#F53F3F",
-    bg_layout: "#F4F6F9",
+    primary: "#1B4D8F",
+    primary_hover: "#3B72D9",
+    success: "#0B7A57",
+    warning: "#9A6316",
+    danger: "#B43427",
+    bg_layout: "#F6F8FB",
     bg_surface: "#FFFFFF",
-    bg_sidebar: "#0F172A",
-    bg_sidebar_active: "#1E293B",
-    text_primary: "#1D2129",
-    text_secondary: "#4E5969",
-    text_muted: "#86909C",
-    text_on_dark: "#F8FAFC",
-    border: "#E5E6EB",
+    bg_sidebar: "#FFFFFF",
+    bg_sidebar_active: "#E8F0FD",
+    text_primary: "#14202F",
+    text_secondary: "#4A5768",
+    text_muted: "#5F6B7E",
+    text_on_dark: "#FFFFFF",
+    border: "#E6EBF2",
   },
   spacing: {
     xs_px: 4,
@@ -62,12 +62,32 @@ export const DEFAULT_THEME_TOKENS: ThemeTokens = {
     xl_px: 32,
   },
   radius: {
-    sm_px: 4,
-    md_px: 8,
-    lg_px: 12,
+    sm_px: 8,
+    md_px: 12,
+    lg_px: 16,
   },
   layout: {
-    sidebar_width_px: 240,
-    header_height_px: 64,
+    sidebar_width_px: 256,
+    header_height_px: 66,
   },
 };
+
+export function applyThemeCssVariables(tokens: ThemeTokens): void {
+  const root = document.documentElement;
+  root.style.setProperty("--brand", tokens.colors.primary);
+  root.style.setProperty("--brand-bright", tokens.colors.primary_hover);
+  root.style.setProperty("--ok", tokens.colors.success);
+  root.style.setProperty("--warn", tokens.colors.warning);
+  root.style.setProperty("--danger", tokens.colors.danger);
+  root.style.setProperty("--bg", tokens.colors.bg_layout);
+  root.style.setProperty("--card", tokens.colors.bg_surface);
+  root.style.setProperty("--line", tokens.colors.border);
+  root.style.setProperty("--t1", tokens.colors.text_primary);
+  root.style.setProperty("--t2", tokens.colors.text_secondary);
+  root.style.setProperty("--t3", tokens.colors.text_muted);
+  root.style.setProperty("--r-sm", `${tokens.radius.sm_px}px`);
+  root.style.setProperty("--r-md", `${tokens.radius.md_px}px`);
+  root.style.setProperty("--r-lg", `${tokens.radius.lg_px}px`);
+  root.style.setProperty("--sidebar-w", `${tokens.layout.sidebar_width_px}px`);
+  root.style.setProperty("--header-h", `${tokens.layout.header_height_px}px`);
+}

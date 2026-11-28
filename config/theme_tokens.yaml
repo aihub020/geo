@@ -1,20 +1,21 @@
 # 全局 UI 设计令牌（颜色、圆角、间距与布局尺寸集中定义，禁止组件硬编码固定色值）
+# 已与前台原型浅色企业商务风对齐
 
 colors:
-  primary: "#165DFF"
-  primary_hover: "#4080FF"
-  success: "#00B42A"
-  warning: "#FF7D00"
-  danger: "#F53F3F"
-  bg_layout: "#F4F6F9"
+  primary: "#1B4D8F"
+  primary_hover: "#3B72D9"
+  success: "#0B7A57"
+  warning: "#9A6316"
+  danger: "#B43427"
+  bg_layout: "#F6F8FB"
   bg_surface: "#FFFFFF"
-  bg_sidebar: "#0F172A"
-  bg_sidebar_active: "#1E293B"
-  text_primary: "#1D2129"
-  text_secondary: "#4E5969"
-  text_muted: "#86909C"
-  text_on_dark: "#F8FAFC"
-  border: "#E5E6EB"
+  bg_sidebar: "#FFFFFF"
+  bg_sidebar_active: "#E8F0FD"
+  text_primary: "#14202F"
+  text_secondary: "#4A5768"
+  text_muted: "#5F6B7E"
+  text_on_dark: "#FFFFFF"
+  border: "#E6EBF2"
 
 spacing:
   xs_px: 4
@@ -24,10 +25,10 @@ spacing:
   xl_px: 32
 
 radius:
-  sm_px: 4
-  md_px: 8
-  lg_px: 12
+  sm_px: 8
+  md_px: 12
+  lg_px: 16
 
 layout:
-  sidebar_width_px: 240
-  header_height_px: 64
+  sidebar_width_px: 256
+  header_height_px: 66

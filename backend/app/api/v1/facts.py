@@ -343,3 +343,46 @@ def export_signoff_endpoint(
         export_format=body.format,
     )
     return ApiResponse(data=ExportSignoffOut.model_validate(result))
+
+
+class QuickOnboardRequest(BaseModel):
+    origin_region: str | None = Field(default=None, max_length=128)
+    models: list[dict | str] = Field(default_factory=list)
+    applications: list[str] = Field(default_factory=list)
+    certifications: list[dict | str] = Field(default_factory=list)
+    highlights: list[str] = Field(default_factory=list)
+    auto_verify: bool = True
+
+
+@router.post(
+    "/workspaces/{workspace_id}/facts/quick-onboard",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ApiResponse[dict],
+)
+def quick_onboard_facts_endpoint(
+    workspace_id: str,
+    body: QuickOnboardRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict]:
+    """无 PDF 手册 3 分钟快速表单建档，一键批量生成结构化事实卡。"""
+    result = fact_service.quick_onboard_facts(db, workspace_id, body.model_dump())
+    return ApiResponse(
+        data={
+            "workspace_id": result["workspace_id"],
+            "source_doc_id": result["source_doc_id"],
+            "created_count": result["created_count"],
+            "status": result["status"],
+            "items": [
+                _to_fact_out(
+                    {
+                        "fact": item,
+                        "source_filename": "快速表单建档（口头确认）.md",
+                        "days_until_expiry": None,
+                        "is_expired": False,
+                        "is_expiring_soon": False,
+                    }
+                ).model_dump()
+                for item in result["items"]
+            ],
+        }
+    )

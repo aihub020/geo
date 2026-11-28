@@ -329,3 +329,41 @@ def delete_question_set(
 ) -> ApiResponse[dict[str, str]]:
     question_service.delete_question_set(db, workspace_id, question_set_id)
     return ApiResponse(data={"deleted_id": question_set_id})
+
+
+@router.get(
+    "/workspaces/{workspace_id}/questions/intent-funnel",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def get_question_intent_funnel(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """按「采购意向三级漏斗」自动对当前工作区全部问题分级排序（一级黄金/二级白银/三级废词）。"""
+    from app.metrics.quadrant import score_purchase_intent_funnel
+
+    questions = question_service.list_questions(db, workspace_id)
+    scored_items: list[dict[str, Any]] = []
+    counts = {"tier1_gold": 0, "tier2_silver": 0, "tier3_waste": 0}
+    for q in questions:
+        funnel = score_purchase_intent_funnel(q.text)
+        tier = funnel["tier"]
+        counts[tier] = counts.get(tier, 0) + 1
+        scored_items.append(
+            {
+                "question_id": q.id,
+                "text": q.text,
+                "quadrant": q.quadrant.value,
+                "is_branded": q.is_branded,
+                **funnel,
+            }
+        )
+    scored_items.sort(key=lambda x: (-float(x["intent_score"]), x["text"]))
+    return ApiResponse(
+        data={
+            "workspace_id": workspace_id,
+            "total": len(scored_items),
+            "summary": counts,
+            "items": scored_items,
+        }
+    )

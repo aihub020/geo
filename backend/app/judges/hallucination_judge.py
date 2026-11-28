@@ -119,6 +119,80 @@ def _filter_usable_fact_cards(
     return usable
 
 
+def _entity_terms(ent: Mapping[str, Any]) -> list[str]:
+    terms = [str(ent.get("name") or "").strip(), *(str(a).strip() for a in (ent.get("aliases") or ()))]
+    return sorted({t for t in terms if len(t) >= 2}, key=len, reverse=True)
+
+
+def _segment_hits_entity(segment: str, ent: Mapping[str, Any]) -> bool:
+    """判断单个文本段落/句子是否提及指定实体（先排除该实体的负向别名）。"""
+    cleaned = segment
+    for neg in sorted(
+        {str(n).strip() for n in (ent.get("negative_aliases") or ()) if str(n).strip()},
+        key=len,
+        reverse=True,
+    ):
+        cleaned = re.sub(re.escape(neg), " " * len(neg), cleaned, flags=re.IGNORECASE)
+    lowered = cleaned.lower()
+    return any(term.lower() in lowered for term in _entity_terms(ent))
+
+
+def extract_entity_scoped_text(
+    answer_text: str,
+    target_entity: Mapping[str, Any],
+    all_entities: Sequence[Mapping[str, Any]],
+) -> str:
+    """按段落/句子切分实体归属，仅保留归属于目标实体的文本，防止同篇竞品参数跨厂串味。"""
+    text = answer_text or ""
+    if not text.strip():
+        return ""
+
+    target_id = str(target_entity.get("id") or "")
+    other_entities = [e for e in all_entities if str(e.get("id") or "") != target_id]
+    if not other_entities:
+        return text
+
+    # 若全文未出现任何其他追踪实体，直接返回全文（兼容单厂回答与纯参数句）
+    if not any(_segment_hits_entity(text, oe) for oe in other_entities):
+        return text
+
+    lines = [ln for ln in re.split(r"[\r\n]+", text) if ln.strip()]
+    scoped_segments: list[str] = []
+    current_owner: str | None = None  # "target" | "other" | None
+
+    for line in lines:
+        hits_target = _segment_hits_entity(line, target_entity)
+        hits_other = any(_segment_hits_entity(line, oe) for oe in other_entities)
+
+        if hits_target and not hits_other:
+            current_owner = "target"
+            scoped_segments.append(line)
+        elif hits_other and not hits_target:
+            current_owner = "other"
+        elif hits_target and hits_other:
+            # 同一行同时提及双方，再按句号/分号细拆，只留属于目标实体的句子
+            sub_sents = [s.strip() for s in re.split(r"[。！？；;]+", line) if s.strip()]
+            for sent in sub_sents:
+                s_target = _segment_hits_entity(sent, target_entity)
+                s_other = any(_segment_hits_entity(sent, oe) for oe in other_entities)
+                if s_target and not s_other:
+                    scoped_segments.append(sent)
+                elif s_target and s_other:
+                    # 同一句混提时按逗号再拆，仅取含目标实体的从句
+                    for clause in re.split(r"[，,]+", sent):
+                        if _segment_hits_entity(clause, target_entity) and not any(
+                            _segment_hits_entity(clause, oe) for oe in other_entities
+                        ):
+                            scoped_segments.append(clause.strip())
+            current_owner = None
+        else:
+            # 未显式出现任何厂名，继承上一段的归属（处理“1. 森大硅藻土：\n - 白度90%”结构）
+            if current_owner == "target":
+                scoped_segments.append(line)
+
+    return "\n".join(scoped_segments)
+
+
 def check_claims_against_fact_cards(
     answer_text: str,
     fact_cards: Sequence[Mapping[str, Any]],
@@ -126,10 +200,17 @@ def check_claims_against_fact_cards(
     *,
     default_tolerance: float = 0.05,
     today: date | None = None,
+    target_entity: Mapping[str, Any] | None = None,
+    all_entities: Sequence[Mapping[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """拿 AI 回答中抽取的参数声明比对已核验事实卡，输出 consistent / conflict / not_covered / unparseable。"""
     usable_cards = _filter_usable_fact_cards(fact_cards, today=today)
-    claims = extract_numeric_claims(answer_text, pack)
+    scoped_text = (
+        extract_entity_scoped_text(answer_text, target_entity, all_entities)
+        if target_entity is not None and all_entities
+        else answer_text
+    )
+    claims = extract_numeric_claims(scoped_text, pack)
     if not claims:
         return []
 

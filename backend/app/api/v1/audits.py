@@ -4,13 +4,15 @@ from datetime import datetime
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, File, Query, Response, UploadFile, status
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
-from app.core.errors import ApiResponse
+from app.core.config import get_config_bundle, resolve_project_path
+from app.core.errors import ApiResponse, AppError, ErrorCode
 from app.db import get_db
 from app.db.models import AuditDimension
-from app.services import audit_service
+from app.services import audit_service, deep_audit_service
 
 router = APIRouter(tags=["全网体检与流程诊断"])
 
@@ -148,6 +150,20 @@ def run_audit_endpoint(
     return ApiResponse(data=AuditRecordOut.model_validate(record))
 
 
+@router.post(
+    "/workspaces/{workspace_id}/audits/run-all",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def run_all_audits_endpoint(
+    workspace_id: str,
+    website_url: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """一键运行全网全部 6 维体检（官网、SEO、B2B、百科、工商、自媒体、流程）。"""
+    data = audit_service.run_all_dimensions_audit(db, workspace_id, website_url=website_url)
+    return ApiResponse(data=data)
+
+
 @router.get(
     "/workspaces/{workspace_id}/audits",
     response_model=ApiResponse[AuditOverviewOut],
@@ -267,3 +283,94 @@ def get_process_diagnosis_endpoint(
     """获取基于脱敏询盘计算的响应时效、AI 渠道占比与流程诊断报告。"""
     result = audit_service.get_process_diagnosis(db, workspace_id)
     return ApiResponse(data=ProcessDiagnosisOut.model_validate(result))
+
+
+@router.post(
+    "/workspaces/{workspace_id}/audits/auto-probe",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def auto_probe_presence_endpoint(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """通过本地 SearXNG 一键自动完成 SEO / B2B / 百科 / 工商 / 自媒体 5 维体检并入库。"""
+    return ApiResponse(data=audit_service.run_auto_presence_probe(db, workspace_id))
+
+
+class ExtractPageRequest(BaseModel):
+    url: str = Field(min_length=4, max_length=1024)
+
+
+@router.post(
+    "/workspaces/{workspace_id}/audits/extract-page",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def extract_competitor_page_endpoint(
+    workspace_id: str,
+    payload: ExtractPageRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """使用 Crawl4AI 一键剥离竞品霸榜网页正文、标题大纲与定量参数亮点。"""
+    return ApiResponse(
+        data=audit_service.extract_competitor_page_brief(db, workspace_id, payload.url)
+    )
+
+
+class OneClickDeepAuditRequest(BaseModel):
+    company_name: str = Field(min_length=1, max_length=128)
+    website_url: str = Field(min_length=3, max_length=512)
+    industry_pack: str = Field(default="diatomite", max_length=64)
+    competitors: list[str] | None = None
+    enterprise_profile: dict[str, Any] | None = None
+    ai_mode: Literal["mock", "live"] = "mock"
+    confirm_live_cost: bool = False
+    workspace_id: str | None = None
+    channel_key: str = Field(default="dashscope_qwen_search", max_length=64)
+    repeats: int = Field(default=1, ge=1, le=10)
+
+
+@router.post(
+    "/deep-audit/run",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def run_one_click_deep_audit_endpoint(
+    payload: OneClickDeepAuditRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """⚡ 一键企业 GEO 战略深度体检：企业底牌 + 多模型接力实测 + 自动扒抢单同行 + 免费高权信源作战图 + 高利润蓝海赛道。"""
+    return ApiResponse(
+        data=deep_audit_service.run_one_click_deep_audit(
+            db,
+            company_name=payload.company_name,
+            website_url=payload.website_url,
+            industry_pack=payload.industry_pack,
+            competitors=payload.competitors,
+            enterprise_profile=payload.enterprise_profile,
+            ai_mode=payload.ai_mode,
+            confirm_live_cost=payload.confirm_live_cost,
+            workspace_id=payload.workspace_id,
+            channel_key=payload.channel_key,
+            repeats=payload.repeats,
+        )
+    )
+
+
+@router.get("/deep-audit/report/{filename}", response_class=HTMLResponse)
+def view_deep_audit_report(filename: str) -> HTMLResponse:
+    """在浏览器中直接预览已生成的《企业 GEO 战略深度体检总报告》HTML 页面。"""
+    safe_name = filename.replace("/", "").replace("\\", "").strip()
+    if not (safe_name.startswith("deep_audit_") or safe_name.startswith("geo_strategic_audit_")) or not safe_name.endswith(".html"):
+        raise AppError(
+            code=ErrorCode.VALIDATION_ERROR,
+            message="无效的体检报告文件名",
+            http_status=400,
+        )
+    exports_root = resolve_project_path(get_config_bundle().settings.paths.exports_dir)
+    target = exports_root / safe_name
+    if not target.exists():
+        raise AppError(
+            code=ErrorCode.RESOURCE_NOT_FOUND,
+            message=f"未找到体检报告文件 '{safe_name}'",
+            http_status=404,
+        )
+    return HTMLResponse(content=target.read_text(encoding="utf-8"))

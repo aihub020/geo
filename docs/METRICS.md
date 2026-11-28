@@ -82,3 +82,16 @@
    - 计算提及率绝对增幅 $\Delta M = M_{\text{curr}} - M_{\text{prev}}$ 与相对增幅 $g = \Delta M / M_{\text{prev}}$（当 $M_{\text{prev}} = 0$ 且 $M_{\text{curr}} > 0$ 时记 $g = 1.0$）；
    - 当 $\Delta M \ge \text{min\_delta\_mention\_rate}$（默认 `0.15`）且（$M_{\text{prev}} = 0$ 或 $g \ge \text{min\_relative\_growth}$，默认 `0.50`）时触发异动信号；
    - 若 $\Delta M \ge \text{high\_delta\_mention\_rate}$（默认 `0.30`）标为 `high`（高危飙升），否则标为 `medium`（显著上升）。
+
+---
+
+## 六、企业自适应进化权重与平台偏好漂移指标（支撑「越用越懂企业」与抗演进）
+
+1. **商机词根与渠道贝叶斯后验价值权重（`metrics/adaptive_weights.py` 规划纯函数）**：
+   - 每个细分工况词簇或发布渠道 $i$ 维护 Beta 先验分布 $\text{Beta}(\alpha_{i,0}, \beta_{i,0})$（冷启动先验均值由公开需求热度 $D_i$ 与三级采购意图漏斗得分决定，读配置 `adaptive.prior_strength`）；
+   - 当产生真实业务闭环信号（员工采纳、发布链接被 AI 引用命中 `hit`、分工况暗号/脱敏询盘带来有效线索 `inquiry` 或成单 `converted`）时，按事件权重 $w_{\text{event}}$（全部读配置 `adaptive.event_weights`，绝不要求企业输入成本或利润机密）执行后验更新：
+     $$\alpha_i \leftarrow \alpha_{i,0} + \sum w_{\text{success}}, \quad \beta_i \leftarrow \beta_{i,0} + \sum w_{\text{trial\_no\_conv}}$$
+   - 输出后验期望得分 $\hat{\theta}_i = \frac{\alpha_i}{\alpha_i + \beta_i}$ 与 Thompson Sampling 探索加权分，驱动下一周期 AI 商机词推荐排序与高 ROI 渠道优先级自动调优。
+2. **AI 平台信源偏好漂移指数（`citation_preference_drift`）**：
+   - 按目标 AI 通道统计本周期与基准周期有效回答 `citations` 的平台生态分布向量 $\mathbf{p}_{\text{curr}}, \mathbf{p}_{\text{base}}$（如 B2B 平台、微信公众号、知乎问答、新闻门户、企业独立站/子站占比）；
+   - 计算 Jensen-Shannon 散度 $D_{\text{JS}}(\mathbf{p}_{\text{curr}} \parallel \mathbf{p}_{\text{base}}) \in [0, 1]$；当散度超过配置阈值 `channel.preference_drift_threshold`（默认 `0.20`）时触发「平台引用偏好漂移提示」，指导超管后台热更新该平台的自适应内容编译配方。

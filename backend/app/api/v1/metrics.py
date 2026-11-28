@@ -130,3 +130,20 @@ def export_monthly_assessment_report(
         export_pdf=payload.export_pdf,
     )
     return ApiResponse(data=data)
+
+
+@router.post(
+    "/workspaces/{workspace_id}/reports/wechat-icebreaker",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def export_wechat_icebreaker_brief(
+    workspace_id: str,
+    run_id: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """生成「微信竖屏 1 页破冰刺痛简报」（同行抢位 + 幻觉报错 + 蓝海机会卡）。"""
+    return ApiResponse(
+        data=audit_report_generator.generate_wechat_icebreaker_brief(
+            db=db, workspace_id=workspace_id, run_id=run_id
+        )
+    )

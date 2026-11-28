@@ -75,13 +75,17 @@ export const ReportWorkbench: React.FC<ReportWorkbenchProps> = ({ tokens, active
 
   useEffect(() => {
     setSelectedRunId(undefined);
-    if (activeWorkspace) {
-      void loadData();
-    } else {
+    if (!activeWorkspace) {
       setRuns([]);
       setOverview(null);
     }
-  }, [activeWorkspace]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeWorkspace]);
+
+  useEffect(() => {
+    if (activeWorkspace) {
+      void loadData();
+    }
+  }, [activeWorkspace, selectedRunId, loadData]);
 
   if (!activeWorkspace) {
     return <Empty description="请先选择客户工作区" />;

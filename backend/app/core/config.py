@@ -181,12 +181,17 @@ class DirectoryConfig(StrictSchema):
 class CrawlConfig(StrictSchema):
     max_pages: int = Field(ge=1, le=1000)
     timeout_s: int = Field(ge=1, le=120)
+    enable_crawl4ai: bool = True
+    crawl4ai_timeout_s: int = Field(default=25, ge=5, le=120)
 
 
 class FactConfig(StrictSchema):
     cert_expiry_warn_days: int = Field(ge=1, le=365)
     max_upload_size_mb: int = Field(ge=1, le=500)
     allowed_extensions: list[str] = Field(min_length=1)
+    pdf_parser_priority: list[str] = Field(default_factory=lambda: ["mineru", "docling"])
+    mineru_backend: str = Field(default="pipeline")
+    mineru_api_url: str = Field(default="")
     allowed_categories: list[str] = Field(min_length=1)
 
 
@@ -232,6 +237,13 @@ class RssHubSignalConfig(StrictSchema):
     per_route_limit: int = Field(ge=1, le=50)
 
 
+class SearxngSignalConfig(StrictSchema):
+    base_url: str = Field(default="http://127.0.0.1:18080", min_length=1)
+    engines: list[str] = Field(default_factory=lambda: ["baidu", "bing", "sogou"])
+    max_results_per_query: int = Field(default=10, ge=1, le=50)
+    timeout_s: int = Field(default=12, ge=2, le=60)
+
+
 class ChangedetectionSignalConfig(StrictSchema):
     base_url: str = Field(min_length=1)
     max_watches: int = Field(ge=1, le=200)
@@ -256,6 +268,7 @@ class SignalsConfig(StrictSchema):
     fixture_path: str = Field(min_length=1)
     openalex: OpenAlexSignalConfig
     rsshub: RssHubSignalConfig
+    searxng: SearxngSignalConfig = Field(default_factory=SearxngSignalConfig)
     changedetection: ChangedetectionSignalConfig
     suggest: SuggestSignalConfig
     competitor_spike: CompetitorSpikeConfig

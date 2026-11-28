@@ -4,7 +4,7 @@
 model_tiers:
   fast_structured:
     provider: "dashscope"
-    model_id: "qwen-plus"
+    model_id: "deepseek-v4.1-flash-1017"
     api_key_env: "DASHSCOPE_API_KEY"
     temperature: 0.0
   reasoning:
@@ -15,17 +15,112 @@ model_tiers:
 
 channels:
   - channel_key: "dashscope_qwen_search"
-    name: "阿里云百炼 · 千问联网代理"
+    name: "阿里云百炼 · 免费额度主力接力（DeepSeek → Kimi → Qwen4）"
     kind: "api_proxy"
     provider: "dashscope"
-    model_id: "qwen-plus"
+    model_id: "deepseek-v4.1-flash-1017"
+    api_key_env: "DASHSCOPE_API_KEY"
+    endpoint_url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+    is_active: true
+    estimated_unit_cost_cny: 0.0
+    pricing_per_1k_tokens_cny:
+      input: 0.0
+      output: 0.0
+    params:
+      temperature: 0.2
+      enable_search: true
+      forced_search: true
+      enable_source: true
+      enable_citation: true
+      fallback_models:
+        - "kimi-k3.1-pro"
+        - "qwen4-max"
+
+  - channel_key: "dashscope_deepseek_free"
+    name: "DeepSeek（百炼免费额度 · deepseek-v4.1-flash-1017）"
+    kind: "api_proxy"
+    provider: "dashscope"
+    model_id: "deepseek-v4.1-flash-1017"
+    api_key_env: "DASHSCOPE_API_KEY"
+    endpoint_url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+    is_active: true
+    estimated_unit_cost_cny: 0.0
+    pricing_per_1k_tokens_cny:
+      input: 0.0
+      output: 0.0
+    params:
+      temperature: 0.2
+      enable_search: true
+      enable_source: true
+      enable_citation: true
+
+  - channel_key: "dashscope_kimi_free"
+    name: "Kimi（百炼免费额度 · kimi-k3.1-pro）"
+    kind: "api_proxy"
+    provider: "dashscope"
+    model_id: "kimi-k3.1-pro"
+    api_key_env: "DASHSCOPE_API_KEY"
+    endpoint_url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+    is_active: true
+    estimated_unit_cost_cny: 0.0
+    pricing_per_1k_tokens_cny:
+      input: 0.0
+      output: 0.0
+    params:
+      temperature: 0.2
+      enable_search: true
+      enable_source: true
+      enable_citation: true
+
+  - channel_key: "dashscope_qwen4_free"
+    name: "通义千问（百炼免费额度 · qwen4-max）"
+    kind: "api_proxy"
+    provider: "dashscope"
+    model_id: "qwen4-max"
+    api_key_env: "DASHSCOPE_API_KEY"
+    endpoint_url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions"
+    is_active: true
+    estimated_unit_cost_cny: 0.0
+    pricing_per_1k_tokens_cny:
+      input: 0.0
+      output: 0.0
+    params:
+      temperature: 0.2
+      enable_search: true
+      enable_source: true
+      enable_citation: true
+
+  - channel_key: "dashscope_deepseek_v3_search"
+    name: "阿里云百炼 · DeepSeek-V3 联网代理"
+    kind: "api_proxy"
+    provider: "dashscope"
+    model_id: "deepseek-v3"
     api_key_env: "DASHSCOPE_API_KEY"
     endpoint_url: "https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation"
     is_active: true
-    estimated_unit_cost_cny: 0.015
+    estimated_unit_cost_cny: 0.012
     pricing_per_1k_tokens_cny:
-      input: 0.0008
-      output: 0.0020
+      input: 0.0020
+      output: 0.0080
+    params:
+      temperature: 0.2
+      enable_search: true
+      forced_search: true
+      enable_source: true
+      enable_citation: true
+
+  - channel_key: "dashscope_deepseek_r1_search"
+    name: "阿里云百炼 · DeepSeek-R1 深度思考联网代理"
+    kind: "api_proxy"
+    provider: "dashscope"
+    model_id: "deepseek-r1"
+    api_key_env: "DASHSCOPE_API_KEY"
+    endpoint_url: "https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation"
+    is_active: true
+    estimated_unit_cost_cny: 0.018
+    pricing_per_1k_tokens_cny:
+      input: 0.0040
+      output: 0.0160
     params:
       temperature: 0.2
       enable_search: true

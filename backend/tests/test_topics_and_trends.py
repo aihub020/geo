@@ -203,7 +203,7 @@ def test_topic_analysis_strictly_excludes_workspace_private_signals(
         json={"workspace_id": ws_id, "mode": "mock"},
     )
     assert fetch_resp.status_code == 200
-    assert fetch_resp.json()["data"]["inserted_count"] == 12
+    assert fetch_resp.json()["data"]["inserted_count"] == 16
 
     # 额外在库中注入一条带独特密文的私有竞品信号，确保绝对不泄露进公开主题
     with SessionLocal() as db:
@@ -228,8 +228,8 @@ def test_topic_analysis_strictly_excludes_workspace_private_signals(
     assert analyze_resp.status_code == 200
     analyze_data = analyze_resp.json()["data"]
     assert analyze_data["industry_pack"] == "diatomite"
-    # 仅统计 11 条公开信号，不含 2 条私有信号
-    assert analyze_data["public_signal_count"] == 11
+    # 仅统计 15 条公开信号，不含 2 条私有信号
+    assert analyze_data["public_signal_count"] == 15
     assert analyze_data["topic_count"] >= 2
 
     # 断言返回与落库均不包含私有密文

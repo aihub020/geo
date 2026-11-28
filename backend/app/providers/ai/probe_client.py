@@ -249,7 +249,12 @@ def parse_openai_compat_response(
         msg = choices[0].get("message") or {}
         answer_text = str(msg.get("content") or "")
 
-    raw_citations = raw_json.get("citations") or raw_json.get("references") or []
+    raw_citations = (
+        raw_json.get("citations")
+        or raw_json.get("references")
+        or (raw_json.get("search_info") or {}).get("search_results")
+        or []
+    )
     citations: list[CitationRecord] = []
     for idx, item in enumerate(raw_citations, start=1):
         if isinstance(item, str):
@@ -270,6 +275,8 @@ def parse_openai_compat_response(
     out_tok = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
     sanitized = sanitize_secrets(raw_json, known_secrets)
     canonical_bytes = json.dumps(sanitized, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    # 兼容接口开启 enable_search 时可能不单独回传 citations 列表，只要成功返回正文即视为联网已生效
+    search_triggered = len(citations) > 0 or bool(channel.params.get("enable_search", False) and answer_text)
 
     return ProbeAnswerResult(
         channel_key=channel.channel_key,
@@ -282,7 +289,7 @@ def parse_openai_compat_response(
         is_simulated=False,
         success=bool(answer_text),
         latency_ms=latency_ms,
-        search_triggered=len(citations) > 0,
+        search_triggered=search_triggered,
         returned_model_version=str(raw_json.get("model") or channel.model_id),
         answer_text=answer_text,
         citations=citations,
@@ -359,7 +366,7 @@ def call_live_channel(
     api_key: str,
     question: ProbeQuestionItem,
 ) -> ProbeAnswerResult:
-    """使用真实 API Key 向指定通道发起单题联网探测。"""
+    """使用真实 API Key 向指定通道发起单题联网探测，支持 params.fallback_models 顺位自动接力切换。"""
     if not channel.endpoint_url:
         raise ValueError(f"通道 {channel.channel_key} 缺少 endpoint_url 配置")
 
@@ -368,50 +375,104 @@ def call_live_channel(
         "Content-Type": "application/json",
     }
 
-    if channel.provider == "dashscope":
-        enable_search = bool(channel.params.get("enable_search", True))
-        parameters: dict[str, Any] = {
-            "result_format": "message",
-            "temperature": float(channel.params.get("temperature", 0.2)),
-            "enable_search": enable_search,
-        }
-        if enable_search:
-            parameters["search_options"] = {
-                "forced_search": bool(channel.params.get("forced_search", True)),
-                "enable_source": bool(channel.params.get("enable_source", True)),
-                "enable_citation": bool(channel.params.get("enable_citation", True)),
-            }
-        payload: dict[str, Any] = {
-            "model": channel.model_id,
-            "input": {
-                "messages": [
-                    {
-                        "role": "user",
-                        "content": question.text,
-                    }
-                ]
-            },
-            "parameters": parameters,
-        }
-    else:
-        payload = {
-            "model": channel.model_id,
-            "messages": [{"role": "user", "content": question.text}],
-            "temperature": float(channel.params.get("temperature", 0.2)),
-        }
+    raw_fallbacks = channel.params.get("fallback_models") or []
+    candidate_models = list(
+        dict.fromkeys([channel.model_id, *(str(m).strip() for m in raw_fallbacks if str(m).strip())])
+    )
+    last_failed_result: ProbeAnswerResult | None = None
 
-    started = time.perf_counter()
-    try:
-        resp = client.post(channel.endpoint_url, headers=headers, json=payload)
-        latency_ms = int((time.perf_counter() - started) * 1000)
-        raw_json = resp.json() if resp.content else {}
-        if resp.status_code >= 400:
-            err_detail = sanitize_secrets(raw_json, [api_key])
-            return ProbeAnswerResult(
-                channel_key=channel.channel_key,
-                channel_name=channel.name,
-                provider=channel.provider,
-                model_id=channel.model_id,
+    for active_model in candidate_models:
+        active_channel = (
+            channel if active_model == channel.model_id else channel.model_copy(update={"model_id": active_model})
+        )
+        is_dashscope_native = (
+            active_channel.provider == "dashscope"
+            and "compatible-mode" not in (active_channel.endpoint_url or "")
+        )
+        if is_dashscope_native:
+            enable_search = bool(active_channel.params.get("enable_search", True))
+            parameters: dict[str, Any] = {
+                "result_format": "message",
+                "temperature": float(active_channel.params.get("temperature", 0.2)),
+                "enable_search": enable_search,
+            }
+            if enable_search:
+                parameters["search_options"] = {
+                    "forced_search": bool(active_channel.params.get("forced_search", True)),
+                    "enable_source": bool(active_channel.params.get("enable_source", True)),
+                    "enable_citation": bool(active_channel.params.get("enable_citation", True)),
+                }
+            payload: dict[str, Any] = {
+                "model": active_model,
+                "input": {
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": question.text,
+                        }
+                    ]
+                },
+                "parameters": parameters,
+            }
+        else:
+            payload = {
+                "model": active_model,
+                "messages": [{"role": "user", "content": question.text}],
+                "temperature": float(active_channel.params.get("temperature", 0.2)),
+            }
+            if active_channel.provider == "dashscope" and bool(active_channel.params.get("enable_search", False)):
+                payload["enable_search"] = True
+                payload["search_options"] = {
+                    "enable_source": bool(active_channel.params.get("enable_source", True)),
+                    "enable_citation": bool(active_channel.params.get("enable_citation", True)),
+                }
+
+        started = time.perf_counter()
+        try:
+            resp = client.post(active_channel.endpoint_url, headers=headers, json=payload)
+            latency_ms = int((time.perf_counter() - started) * 1000)
+            raw_json = resp.json() if resp.content else {}
+            if resp.status_code >= 400:
+                err_detail = sanitize_secrets(raw_json, [api_key])
+                last_failed_result = ProbeAnswerResult(
+                    channel_key=active_channel.channel_key,
+                    channel_name=active_channel.name,
+                    provider=active_channel.provider,
+                    model_id=active_model,
+                    question_id=question.id,
+                    question_intent=question.intent,
+                    question_text=question.text,
+                    is_simulated=False,
+                    success=False,
+                    latency_ms=latency_ms,
+                    search_triggered=False,
+                    returned_model_version=active_model,
+                    answer_text="",
+                    error_message=f"[{active_model}] HTTP {resp.status_code}: {json.dumps(err_detail, ensure_ascii=False)[:220]}",
+                    sanitized_raw_response=err_detail if isinstance(err_detail, dict) else {},
+                )
+                continue
+
+            parsed = (
+                parse_dashscope_response(
+                    active_channel, question, raw_json, latency_ms, known_secrets=[api_key]
+                )
+                if is_dashscope_native
+                else parse_openai_compat_response(
+                    active_channel, question, raw_json, latency_ms, known_secrets=[api_key]
+                )
+            )
+            if parsed.success:
+                return parsed
+            last_failed_result = parsed
+        except Exception as exc:  # noqa: BLE001
+            latency_ms = int((time.perf_counter() - started) * 1000)
+            safe_err = sanitize_secrets(str(exc), [api_key])
+            last_failed_result = ProbeAnswerResult(
+                channel_key=active_channel.channel_key,
+                channel_name=active_channel.name,
+                provider=active_channel.provider,
+                model_id=active_model,
                 question_id=question.id,
                 question_intent=question.intent,
                 question_text=question.text,
@@ -419,35 +480,10 @@ def call_live_channel(
                 success=False,
                 latency_ms=latency_ms,
                 search_triggered=False,
-                returned_model_version=channel.model_id,
+                returned_model_version=active_model,
                 answer_text="",
-                error_message=f"HTTP {resp.status_code}: {json.dumps(err_detail, ensure_ascii=False)[:240]}",
-                sanitized_raw_response=err_detail if isinstance(err_detail, dict) else {},
+                error_message=f"[{active_model}] {safe_err}",
             )
 
-        if channel.provider == "dashscope":
-            return parse_dashscope_response(
-                channel, question, raw_json, latency_ms, known_secrets=[api_key]
-            )
-        return parse_openai_compat_response(
-            channel, question, raw_json, latency_ms, known_secrets=[api_key]
-        )
-    except Exception as exc:  # noqa: BLE001
-        latency_ms = int((time.perf_counter() - started) * 1000)
-        safe_err = sanitize_secrets(str(exc), [api_key])
-        return ProbeAnswerResult(
-            channel_key=channel.channel_key,
-            channel_name=channel.name,
-            provider=channel.provider,
-            model_id=channel.model_id,
-            question_id=question.id,
-            question_intent=question.intent,
-            question_text=question.text,
-            is_simulated=False,
-            success=False,
-            latency_ms=latency_ms,
-            search_triggered=False,
-            returned_model_version=channel.model_id,
-            answer_text="",
-            error_message=str(safe_err),
-        )
+    assert last_failed_result is not None
+    return last_failed_result

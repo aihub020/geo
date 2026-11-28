@@ -461,13 +461,49 @@ def get_workspace_metrics_diff(
     retest_run = _pick_target_run(db, ws.id, retest_run_id)
     assert base_run is not None and retest_run is not None
 
-    fingerprint_changed = base_run.channel_fingerprint != retest_run.channel_fingerprint
-    baseline_invalidated = fingerprint_changed
-    invalidation_reason = (
-        "检测到通道指纹发生变化（模型版本或联网搜索参数已变更），依据合同考核免责条款，本次对比基线已失效，严禁将算法波动误判为优化效果！"
-        if fingerprint_changed
-        else None
+    base_versions = sorted(
+        {
+            str(v).strip()
+            for v in db.scalars(
+                select(AnswerRecord.returned_model_version).where(
+                    AnswerRecord.workspace_id == ws.id,
+                    AnswerRecord.run_id == base_run.id,
+                    AnswerRecord.is_valid.is_(True),
+                    AnswerRecord.returned_model_version.is_not(None),
+                )
+            ).all()
+            if str(v or "").strip()
+        }
     )
+    retest_versions = sorted(
+        {
+            str(v).strip()
+            for v in db.scalars(
+                select(AnswerRecord.returned_model_version).where(
+                    AnswerRecord.workspace_id == ws.id,
+                    AnswerRecord.run_id == retest_run.id,
+                    AnswerRecord.is_valid.is_(True),
+                    AnswerRecord.returned_model_version.is_not(None),
+                )
+            ).all()
+            if str(v or "").strip()
+        }
+    )
+    model_version_changed = bool(base_versions and retest_versions and base_versions != retest_versions)
+
+    fingerprint_changed = base_run.channel_fingerprint != retest_run.channel_fingerprint
+    baseline_invalidated = fingerprint_changed or model_version_changed
+    if fingerprint_changed:
+        invalidation_reason = (
+            "检测到通道指纹发生变化（模型配置或联网搜索参数已变更），依据合同考核免责条款，本次对比基线已失效，严禁将算法波动误判为优化效果！"
+        )
+    elif model_version_changed:
+        invalidation_reason = (
+            f"检测到云端大模型发生静默版本升级（由 {'/'.join(base_versions)} 变更为 {'/'.join(retest_versions)}），"
+            "依据合同考核免责条款，本次对比基线已失效，请重建基线！"
+        )
+    else:
+        invalidation_reason = None
 
     entities = list(db.scalars(select(Entity).where(Entity.workspace_id == ws.id)).all())
     base_ext = _extract_run_samples(db, ws.id, base_run, entities, judge_version=judge_version)
@@ -601,6 +637,9 @@ def get_workspace_metrics_diff(
         "baseline_fingerprint": base_run.channel_fingerprint,
         "retest_fingerprint": retest_run.channel_fingerprint,
         "fingerprint_changed": fingerprint_changed,
+        "model_version_changed": model_version_changed,
+        "baseline_model_versions": base_versions,
+        "retest_model_versions": retest_versions,
         "baseline_invalidated": baseline_invalidated,
         "invalidation_reason": invalidation_reason,
         "baseline_metrics": base_metrics,

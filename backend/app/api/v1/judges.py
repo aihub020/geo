@@ -50,3 +50,33 @@ def list_hallucinations(
         db=db, workspace_id=workspace_id, run_id=run_id
     )
     return ApiResponse(data=items)
+
+
+class GoldenFeedbackRequest(BaseModel):
+    answer_record_id: str | None = None
+    entity_name: str
+    answer_excerpt: str
+    expected_mentioned: bool = True
+    expected_recommended: bool = False
+    expected_rank: int | None = None
+    expected_stance: str = "neutral"
+    correction_note: str = ""
+
+
+@router.post(
+    "/workspaces/{workspace_id}/judges/golden-feedback",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def submit_golden_feedback(
+    workspace_id: str,
+    payload: GoldenFeedbackRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """一键将人工纠偏后的误判样本沉淀至工业术语金标回归飞轮。"""
+    return ApiResponse(
+        data=judge_service.append_golden_feedback_sample(
+            db=db,
+            workspace_id=workspace_id,
+            payload=payload.model_dump(),
+        )
+    )

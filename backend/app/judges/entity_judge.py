@@ -16,8 +16,88 @@ from pydantic import BaseModel, model_validator
 from rapidfuzz import fuzz
 
 _NUMBERED_LIST_LINE_RE = re.compile(
-    r"^\s*(?:\d{1,2}\s*[\.、\)）]|[（(]\d{1,2}[）)]|[一二三四五六七八九十]{1,2}\s*、|[-*•●])\s+"
+    r"^\s*(?:(?P<num1>\d{1,2})\s*[\.、\)）]|[（(](?P<num2>\d{1,2})[）)]|(?P<cn>[一二三四五六七八九十]{1,2})\s*、|(?P<bullet>[-*•●]))\s+"
 )
+
+_CN_NUM_MAP = {
+    "一": 1,
+    "二": 2,
+    "三": 3,
+    "四": 4,
+    "五": 5,
+    "六": 6,
+    "七": 7,
+    "八": 8,
+    "九": 9,
+    "十": 10,
+}
+
+_UNTRACKED_CANDIDATE_RE = re.compile(
+    r"^\s*(?:(\d{1,2})\s*[\.、\)）]|[（(](\d{1,2})[）)]|([一二三四五六七八九十]{1,2})\s*、)\s*"
+    r"(?:\*{1,2})?([^：:（(，,。\n]{2,26}?)(?:\*{1,2})?(?:[：:（(，,。]|\s|$)"
+)
+
+
+def _parse_cn_rank(token: str) -> int | None:
+    if not token:
+        return None
+    if token in _CN_NUM_MAP:
+        return _CN_NUM_MAP[token]
+    if token.startswith("十") and len(token) == 2 and token[1] in _CN_NUM_MAP:
+        return 10 + _CN_NUM_MAP[token[1]]
+    return None
+
+
+def _extract_explicit_list_rank(seg_text: str) -> tuple[int | None, bool]:
+    """解析行首列表标记：返回 (显式序号或 None, 是否命中任意列表符号)。"""
+    m = _NUMBERED_LIST_LINE_RE.match(seg_text or "")
+    if not m:
+        return None, False
+    if m.group("num1"):
+        val = int(m.group("num1"))
+        return (val if 1 <= val <= 50 else None), True
+    if m.group("num2"):
+        val = int(m.group("num2"))
+        return (val if 1 <= val <= 50 else None), True
+    if m.group("cn"):
+        return _parse_cn_rank(m.group("cn")), True
+    return None, True
+
+
+def discover_untracked_competitors(
+    answer_text: str,
+    entities: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """从编号排行中自动发现排在前列但尚未入库的陌生竞品候选。"""
+    tracked_terms: set[str] = set()
+    for ent in entities:
+        for t in [ent.get("name"), *(ent.get("aliases") or ()), *(ent.get("negative_aliases") or ())]:
+            clean = str(t or "").strip().lower()
+            if len(clean) >= 2:
+                tracked_terms.add(clean)
+
+    discovered: list[dict[str, Any]] = []
+    seen_names: set[str] = set()
+    for line in re.split(r"[\r\n]+", answer_text or ""):
+        m = _UNTRACKED_CANDIDATE_RE.match(line)
+        if not m:
+            continue
+        rank = (
+            int(m.group(1))
+            if m.group(1)
+            else int(m.group(2))
+            if m.group(2)
+            else _parse_cn_rank(m.group(3) or "")
+        )
+        candidate = (m.group(4) or "").strip()
+        cand_low = candidate.lower()
+        if not candidate or rank is None or cand_low in seen_names:
+            continue
+        if any(term in cand_low or cand_low in term for term in tracked_terms):
+            continue
+        seen_names.add(cand_low)
+        discovered.append({"rank_position": rank, "candidate_name": candidate})
+    return discovered
 
 
 class EntityMentionJudgment(BaseModel):
@@ -209,19 +289,24 @@ def judge_entities_in_answer(
         else:
             has_rec_kw = any(kw in combined_ctx for kw in rec_kws)
             is_list_rec = False
+            explicit_rank: int | None = None
             for idx in matched_indices:
                 seg_text = sentence_spans[idx][2]
-                if _NUMBERED_LIST_LINE_RE.match(seg_text):
+                parsed_rank, is_list_line = _extract_explicit_list_rank(seg_text)
+                if parsed_rank is not None and explicit_rank is None:
+                    explicit_rank = parsed_rank
+                if is_list_line:
                     # 检查前 2 行是否有推荐引导语
                     prev_ctx = " ".join(
                         sentence_spans[j][2] for j in range(max(0, idx - 2), idx)
                     ).lower()
-                    if any(mk in prev_ctx for mk in intro_kws) or any(mk in prev_ctx for mk in rec_kws):
+                    if (
+                        any(mk in prev_ctx for mk in intro_kws)
+                        or any(mk in prev_ctx for mk in rec_kws)
+                        or parsed_rank is not None
+                    ):
                         is_list_rec = True
                         break
-                    # 无引导词但以编号排行形式列出多个厂商时也属于候选推荐位
-                    is_list_rec = True
-                    break
             is_recommended = bool(has_rec_kw or is_list_rec)
             stance = "positive" if is_recommended else "neutral"
 
@@ -231,6 +316,7 @@ def judge_entities_in_answer(
                 "entity_name": ent_name,
                 "is_mentioned": True,
                 "first_pos": first_pos,
+                "explicit_rank": explicit_rank if not has_negative else None,
                 "is_recommended": is_recommended,
                 "stance": stance,
                 "matched_alias": matched_alias,
@@ -239,12 +325,23 @@ def judge_entities_in_answer(
             }
         )
 
-    # 按首次提及字符偏移分配推荐/出现位次 1, 2, 3...
+    # 优先使用行首真实列表序号（防未录入竞品导致我方位次虚高），否则按首次提及偏移分配 1, 2, 3...
     mentioned_sorted = sorted(
         [item for item in preliminary if item["is_mentioned"] and item["first_pos"] is not None],
         key=lambda x: int(x["first_pos"]),
     )
-    rank_by_id = {item["entity_id"]: idx for idx, item in enumerate(mentioned_sorted, start=1)}
+    rank_by_id: dict[str, int] = {}
+    used_ranks: set[int] = set()
+    for rel_idx, item in enumerate(mentioned_sorted, start=1):
+        exp_r = item.get("explicit_rank")
+        if isinstance(exp_r, int) and exp_r >= rel_idx and exp_r not in used_ranks:
+            assigned_rank = exp_r
+        else:
+            assigned_rank = rel_idx
+            while assigned_rank in used_ranks:
+                assigned_rank += 1
+        used_ranks.add(assigned_rank)
+        rank_by_id[item["entity_id"]] = assigned_rank
 
     results: list[EntityMentionJudgment] = []
     for item in preliminary:

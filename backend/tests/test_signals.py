@@ -138,7 +138,14 @@ def test_signals_fetch_mock_and_dedup_idempotency(
     prov_body = prov_resp.json()
     assert prov_body["code"] == 0
     provider_keys = {p["provider"] for p in prov_body["data"]}
-    assert provider_keys == {"openalex", "rsshub", "changedetection", "suggest", "competitor_sov_spike"}
+    assert provider_keys == {
+        "openalex",
+        "rsshub",
+        "searxng",
+        "changedetection",
+        "suggest",
+        "competitor_sov_spike",
+    }
 
     # 2. 创建工作区并初始化森大硅藻土标杆实体
     ws_resp = client.post(
@@ -155,8 +162,8 @@ def test_signals_fetch_mock_and_dedup_idempotency(
     )
     assert first_fetch.status_code == 200
     first_data = first_fetch.json()["data"]
-    assert first_data["total_fetched"] == 12  # 3 + 3 + 2 + 3 + 1
-    assert first_data["inserted_count"] == 12
+    assert first_data["total_fetched"] == 16  # 3 + 3 + 4(searxng) + 2 + 3 + 1
+    assert first_data["inserted_count"] == 16
     assert first_data["skipped_duplicate_count"] == 0
 
     # 4. 重复拉取同一批信号：必须全部幂等跳过
@@ -166,14 +173,14 @@ def test_signals_fetch_mock_and_dedup_idempotency(
     )
     assert second_fetch.status_code == 200
     second_data = second_fetch.json()["data"]
-    assert second_data["total_fetched"] == 12
+    assert second_data["total_fetched"] == 16
     assert second_data["inserted_count"] == 0
-    assert second_data["skipped_duplicate_count"] == 12
+    assert second_data["skipped_duplicate_count"] == 16
 
     # 5. 查询筛选接口：全量 / 公开 / 私有 / 关键词 / provider
     all_list = client.get(f"/api/v1/signals?workspace_id={ws_id}").json()["data"]
-    assert all_list["summary"]["total_count"] == 12
-    assert all_list["summary"]["public_count"] == 11
+    assert all_list["summary"]["total_count"] == 16
+    assert all_list["summary"]["public_count"] == 15
     assert all_list["summary"]["workspace_private_count"] == 1
 
     private_only = client.get(f"/api/v1/signals?workspace_id={ws_id}&scope=workspace").json()["data"]

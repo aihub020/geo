@@ -8,6 +8,7 @@ import {
   Empty,
   Input,
   Row,
+  Select,
   Space,
   Tag,
   Typography,
@@ -45,6 +46,7 @@ export const AssetGeneratorPanel: React.FC<AssetGeneratorPanelProps> = ({
     useState<AssetGeneratorMeta["asset_type"]>("article");
   const [customTitle, setCustomTitle] = useState<string>("");
   const [topicFocus, setTopicFocus] = useState<string>("");
+  const [targetPlatform, setTargetPlatform] = useState<string>("general");
   const [requireInterestDisclosure, setRequireInterestDisclosure] =
     useState<boolean>(false);
   const [includeContactHook, setIncludeContactHook] = useState<boolean>(true);
@@ -84,6 +86,7 @@ export const AssetGeneratorPanel: React.FC<AssetGeneratorPanelProps> = ({
         topic_focus: topicFocus.trim() || undefined,
         require_interest_disclosure: requireInterestDisclosure,
         include_contact_hook: includeContactHook,
+        target_platform: targetPlatform,
       });
       setGeneratedAsset(res);
       setEditableContent(res.content ?? "");
@@ -197,6 +200,44 @@ export const AssetGeneratorPanel: React.FC<AssetGeneratorPanelProps> = ({
         }
       >
         <Row gutter={[tokens.spacing.md_px, tokens.spacing.sm_px]}>
+          {selectedType === "article" && (
+            <Col xs={24}>
+              <div style={{ marginBottom: tokens.spacing.xs_px }}>
+                <Text strong>🎯 适配目标 AI 平台（差异化信源优化与格式定制）：</Text>
+              </div>
+              <Select
+                value={targetPlatform}
+                onChange={(val) => setTargetPlatform(val)}
+                style={{ width: "100%", marginBottom: tokens.spacing.sm_px }}
+                options={[
+                  {
+                    value: "general",
+                    label: "🌟 通用 AutoGEO 综合版（全主流 AI 兼顾）",
+                  },
+                  {
+                    value: "deepseek",
+                    label: "🔬 针对 DeepSeek · 硬核技术白皮书与工况参数推导矩阵（推荐发知乎专栏/工业官网）",
+                  },
+                  {
+                    value: "doubao",
+                    label: "🎯 针对 字节豆包 · 场景痛点型 FAQ 与避坑指南（推荐发今日头条/知乎/百家号）",
+                  },
+                  {
+                    value: "yuanbao",
+                    label: "📱 针对 腾讯元宝 · 微信公众号深度实测与标杆案例背书（推荐发企业认证公众号）",
+                  },
+                  {
+                    value: "qianwen",
+                    label: "🏭 针对 阿里通义千问 · B2B 源头工厂选型规格与履约保障书（推荐发 1688 / 官网）",
+                  },
+                  {
+                    value: "wenxin",
+                    label: "🔍 针对 百度文心一言 · Schema.org 结构化问答与权威科普（推荐发爱采购/百家号）",
+                  },
+                ]}
+              />
+            </Col>
+          )}
           <Col xs={24} md={12}>
             <Text type="secondary">自定义标题（留空按模板自动命名）</Text>
             <Input

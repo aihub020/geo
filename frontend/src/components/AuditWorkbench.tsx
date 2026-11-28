@@ -59,6 +59,7 @@ import {
   importInquiriesBatch,
   importInquiriesCsv,
   runAudit,
+  runAllAudits,
 } from "../services/auditApi";
 
 const { Text } = Typography;
@@ -113,6 +114,7 @@ export const AuditWorkbench: React.FC<AuditWorkbenchProps> = ({
   const [selectedDim, setSelectedDim] = useState<AuditDimension>("seo");
 
   const [manualForm] = Form.useForm<Record<string, unknown>>();
+  const [runningAllAudits, setRunningAllAudits] = useState<boolean>(false);
   const [uploadingCsv, setUploadingCsv] = useState<boolean>(false);
   const [pastedInquiries, setPastedInquiries] = useState<string>("");
   const [pasteChannel, setPasteChannel] = useState<string>("微信/企微聊天");
@@ -254,6 +256,22 @@ export const AuditWorkbench: React.FC<AuditWorkbenchProps> = ({
       message.error(err instanceof Error ? err.message : "官网体检失败");
     } finally {
       setRunningDim(null);
+    }
+  };
+
+  const handleRunAllAudits = async () => {
+    if (!activeWorkspace) return;
+    setRunningAllAudits(true);
+    try {
+      const res = await runAllAudits(activeWorkspace.id, websiteUrl.trim() || undefined);
+      message.success(
+        `全网 6 维体检完成！已成功测定 ${res.audited_dimensions.length} 个维度，综合得分更新为 ${res.overview.overall_score ?? 0} 分`
+      );
+      await refreshAll();
+    } catch (err) {
+      message.error(err instanceof Error ? err.message : "一键全网体检失败");
+    } finally {
+      setRunningAllAudits(false);
     }
   };
 
@@ -464,6 +482,22 @@ export const AuditWorkbench: React.FC<AuditWorkbenchProps> = ({
                 size={tokens.spacing.md_px}
                 style={{ width: "100%" }}
               >
+                <Alert
+                  type="info"
+                  showIcon
+                  message="⚡ 一键全网 6 维体检（官网 / SEO / B2B / 百科 / 工商 / 自媒体 / 流程）"
+                  description="自动批量测定企业在主流搜索引擎、行业高权平台（1688/爱采购/盖德化工）、百科与企业自媒体的收录与口径一致性，一键消除所有『未测』。"
+                  action={
+                    <Button
+                      type="primary"
+                      icon={<ThunderboltOutlined />}
+                      loading={runningAllAudits}
+                      onClick={() => void handleRunAllAudits()}
+                    >
+                      立即一键补齐全网 6 维体检
+                    </Button>
+                  }
+                />
                 <Row gutter={[tokens.spacing.md_px, tokens.spacing.md_px]}>
                   <Col xs={24} lg={10}>
                     <Card

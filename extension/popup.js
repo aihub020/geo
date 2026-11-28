@@ -40,6 +40,104 @@ async function saveSettings() {
   return payload;
 }
 
+async function fetchJson(url) {
+  const resp = await fetch(url);
+  const json = await resp.json();
+  if (!resp.ok || json.code !== 0) {
+    throw new Error(json.message || `HTTP ${resp.status}`);
+  }
+  return json.data;
+}
+
+async function loadWorkspacesAndQueue() {
+  const cfg = await saveSettings();
+  const base = (cfg.apiBase || "http://localhost:8000").replace(/\/+$/, "");
+  const wsSelect = document.getElementById("workspaceSelect");
+  const runSelect = document.getElementById("runSelect");
+  const qSelect = document.getElementById("questionSelect");
+  try {
+    setStatus("正在从工作台拉取工作区与校准队列...");
+    const workspaces = await fetchJson(`${base}/api/v1/workspaces`);
+    wsSelect.innerHTML = `<option value="">-- 请选择工作区 --</option>`;
+    (workspaces || []).forEach((ws) => {
+      const opt = document.createElement("option");
+      opt.value = ws.id;
+      opt.textContent = `${ws.name} (${ws.industry_pack})`;
+      wsSelect.appendChild(opt);
+    });
+    const targetWs = cfg.workspaceId || workspaces?.[0]?.id || "";
+    if (targetWs) {
+      wsSelect.value = targetWs;
+      document.getElementById("workspaceId").value = targetWs;
+      await loadCalibrationRuns(base, targetWs, cfg.runId, cfg.questionId);
+    } else {
+      runSelect.innerHTML = `<option value="">暂无工作区</option>`;
+      qSelect.innerHTML = `<option value="">暂无题目</option>`;
+      setStatus("工作台暂无客户工作区", true);
+    }
+  } catch (err) {
+    setStatus(`拉取队列失败（请确认后端已启动）：${err.message || err}`, true);
+  }
+}
+
+async function loadCalibrationRuns(base, workspaceId, preferredRunId = "", preferredQid = "") {
+  const runSelect = document.getElementById("runSelect");
+  const qSelect = document.getElementById("questionSelect");
+  if (!workspaceId) return;
+  const runs = await fetchJson(`${base}/api/v1/workspaces/${workspaceId}/calibration/runs`);
+  runSelect.innerHTML = `<option value="">-- 请选择校准批次 --</option>`;
+  (runs || []).forEach((r) => {
+    const opt = document.createElement("option");
+    opt.value = r.id;
+    opt.textContent = `${r.platform || r.channel_name || "校准"} (${r.captured_count}/${r.target_count})`;
+    runSelect.appendChild(opt);
+  });
+  const targetRun =
+    preferredRunId && runs.some((r) => r.id === preferredRunId)
+      ? preferredRunId
+      : runs?.[0]?.id || "";
+  if (targetRun) {
+    runSelect.value = targetRun;
+    document.getElementById("runId").value = targetRun;
+    await loadCalibrationBoard(base, workspaceId, targetRun, preferredQid);
+  } else {
+    qSelect.innerHTML = `<option value="">暂无校准批次，请先在工作台生成 10 题校准表</option>`;
+    setStatus("已加载工作区，当前无进行中的 C 端校准批次");
+  }
+}
+
+async function loadCalibrationBoard(base, workspaceId, runId, preferredQid = "") {
+  const qSelect = document.getElementById("questionSelect");
+  if (!workspaceId || !runId) return;
+  const board = await fetchJson(`${base}/api/v1/workspaces/${workspaceId}/calibration/runs/${runId}/board`);
+  const items = board?.items || [];
+  qSelect.innerHTML = `<option value="">-- 请选择题目 --</option>`;
+  let firstUncaptured = "";
+  items.forEach((it, idx) => {
+    const opt = document.createElement("option");
+    opt.value = it.question_id;
+    const mark = it.captured ? "✅" : "⬜";
+    opt.textContent = `${mark} [${idx + 1}] ${(it.question_text || "").slice(0, 26)}`;
+    qSelect.appendChild(opt);
+    if (!it.captured && !firstUncaptured) {
+      firstUncaptured = it.question_id;
+    }
+  });
+  if (board?.platform) {
+    document.getElementById("platform").value = board.platform;
+  }
+  const targetQ =
+    preferredQid && items.some((it) => it.question_id === preferredQid)
+      ? preferredQid
+      : firstUncaptured || items?.[0]?.question_id || "";
+  if (targetQ) {
+    qSelect.value = targetQ;
+    document.getElementById("questionId").value = targetQ;
+  }
+  await saveSettings();
+  setStatus(`队列已同步：已完成 ${board.captured_count || 0}/${board.target_count || items.length} 题`);
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   void restoreSettings();
 
@@ -48,6 +146,35 @@ document.addEventListener("DOMContentLoaded", () => {
     if (el) {
       el.addEventListener("change", () => void saveSettings());
     }
+  });
+
+  document.getElementById("btnSyncQueue").addEventListener("click", () => {
+    void loadWorkspacesAndQueue();
+  });
+
+  document.getElementById("workspaceSelect").addEventListener("change", async (e) => {
+    const wsId = e.target.value;
+    document.getElementById("workspaceId").value = wsId;
+    const cfg = await saveSettings();
+    const base = (cfg.apiBase || "http://localhost:8000").replace(/\/+$/, "");
+    if (wsId) {
+      await loadCalibrationRuns(base, wsId);
+    }
+  });
+
+  document.getElementById("runSelect").addEventListener("change", async (e) => {
+    const rId = e.target.value;
+    document.getElementById("runId").value = rId;
+    const cfg = await saveSettings();
+    const base = (cfg.apiBase || "http://localhost:8000").replace(/\/+$/, "");
+    if (cfg.workspaceId && rId) {
+      await loadCalibrationBoard(base, cfg.workspaceId, rId);
+    }
+  });
+
+  document.getElementById("questionSelect").addEventListener("change", async (e) => {
+    document.getElementById("questionId").value = e.target.value;
+    await saveSettings();
   });
 
   document.getElementById("btnExtract").addEventListener("click", async () => {

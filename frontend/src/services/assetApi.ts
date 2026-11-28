@@ -125,6 +125,12 @@ export function transitionAssetStatus(
   );
 }
 
+export interface AssetArchetypeMeta {
+  code: string;
+  name: string;
+  target_ai: string;
+}
+
 export interface AssetGeneratorMeta {
   asset_type: "article" | "site_fix_pack" | "marketing_plan" | "process_sop";
   display_name: string;
@@ -132,6 +138,7 @@ export interface AssetGeneratorMeta {
   content_format: string;
   supports_interest_disclosure: boolean;
   description: string;
+  supported_archetypes?: AssetArchetypeMeta[];
 }
 
 export interface GenerateAssetPayload {
@@ -140,6 +147,7 @@ export interface GenerateAssetPayload {
   topic_focus?: string;
   require_interest_disclosure?: boolean;
   include_contact_hook?: boolean;
+  target_platform?: string;
 }
 
 export function fetchAssetGenerators(): Promise<AssetGeneratorMeta[]> {
