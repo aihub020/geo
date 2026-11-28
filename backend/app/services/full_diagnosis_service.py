@@ -52,8 +52,9 @@ from app.providers.crawl.website_auditor import (
     normalize_website_url,
     run_geo_whitebox_audit,
 )
-from app.providers.search.searxng_client import SearchHit, SearchResponse, SearchTransport, SearxngClient
-from app.services import workspace_service
+from app.providers.search.direct_web_searcher import SmartSearchClient
+from app.providers.search.searxng_client import SearchHit, SearchResponse, SearchTransport
+from app.services import fact_service, workspace_service
 
 # ==============================================================================
 # 0. 全网 25+ 平台字典加载与后台读写（零硬编码）
@@ -175,10 +176,102 @@ _SECTION_RULES: list[tuple[str, int, tuple[str, ...]]] = [
 ]
 
 _CERT_PATTERN = re.compile(
-    r"(ISO\s*\d{4,5}|IATF\s*16949|CE认证|CE|RoHS|UL认证|SC食品生产许可|SC证|FDA|高新技术企业|专精特新|发明专利|实用新型专利|CNAS|CMA|质量管理体系认证)",
-    re.IGNORECASE,
+    r"(?<![A-Za-z])(?:ISO\s*\d{4,5}|IATF\s*16949|CE\s*认证|RoHS\s*认证?|UL\s*认证|SC\s*食品生产许可|SC证|FDA\s*认证?|CNAS|CMA)(?![A-Za-z])"
+    r"|高新技术企业|专精特新|发明专利|实用新型专利|质量管理体系认证|食品生产许可证|欧盟CE"
 )
 _PHONE_PATTERN = re.compile(r"(?:400[-\s]?\d{3}[-\s]?\d{4}|1[3-9]\d{9}|0\d{2,3}[-\s]?\d{7,8})")
+
+_SPEC_DATE_RE = re.compile(r"(?:20\d{2}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{4}年\d{1,2}月)")
+_SPEC_NOISE_WORDS = (
+    "更多",
+    "more",
+    "首页",
+    "当前位置",
+    "您现在的位置",
+    "阅读次数",
+    "点击量",
+    "浏览次数",
+    "上一篇",
+    "下一篇",
+    "上一页",
+    "下一页",
+    "版权所有",
+    "备案号",
+    "新闻动态",
+    "公司新闻",
+    "行业资讯",
+    "行业应用",
+    "产品分类",
+    "快捷导航",
+    ">>",
+    "->",
+)
+_SPEC_SIGNAL_RE = re.compile(
+    r"(?:型号|牌号|规格|参数|目数|粒径|微米|渗透率|铁|硅|二氧化硅|纯度|含量|白度|水分|灼烧|堆密度|PH|流量|扬程|功率|电压|尺寸|重量|材质|耐温|温度|压力|耐压|标准|产能|速度|精度|包装|"
+    r"\d+(?:\.\d+)?\s*(?:mm|cm|m|μm|um|℃|MPa|kPa|kW|W|V|Hz|kg|g|t|%|目|m3/h|包/分|rpm|L/min|g/cm))",
+    re.IGNORECASE,
+)
+
+
+def is_valid_spec_row(subject: str, attribute: str, value: str) -> bool:
+    """严格规格表真伪分类器：拦截老式表格布局、新闻日期、导航词与面包屑，仅保留真工业参数行。"""
+    s = _clean_text(subject)
+    a = _clean_text(attribute)
+    v = _clean_text(value)
+    if len(s) < 2 or len(a) < 2 or len(v) < 1:
+        return False
+    if len(s) > 48 or len(a) > 36:
+        return False
+    joined = f"{s} {a} {v}".lower()
+    if any(w in joined for w in _SPEC_NOISE_WORDS):
+        return False
+    if _SPEC_DATE_RE.search(f"{s} {a} {v}"):
+        return False
+    if not _SPEC_SIGNAL_RE.search(f"{s} {a} {v}"):
+        return False
+    return True
+
+
+def _is_seo_stuffed_intro(text: str) -> bool:
+    """识别老站 SEO 关键词堆砌或广告口号型 meta description。"""
+    t = _clean_text(text)
+    if not t or len(t) < 20:
+        return True
+    if any(spam in t for spam in ("咨询热线", "联系电话", "官网]", "【官网】", "批发价格")):
+        return True
+    if len(re.findall(r"[,，、]", t[:80])) >= 3 and any(k in t[:80] for k in ("价格", "厂家", "批发", "供应")):
+        return True
+    return False
+
+
+def _extract_clean_page_text(raw_html: str) -> str:
+    """优先使用 Trafilatura 提取网页纯净正文，未安装或失败时优雅降级至 lxml。"""
+    try:
+        import trafilatura  # type: ignore[import-not-found]
+
+        extracted = trafilatura.extract(
+            raw_html,
+            include_tables=True,
+            include_comments=False,
+            include_links=False,
+            deduplicate=True,
+        )
+        if extracted and len(extracted.strip()) >= 25:
+            return re.sub(r"\n{3,}", "\n\n", extracted.strip())
+    except ImportError:
+        pass
+    except Exception:
+        pass
+
+    try:
+        tree = lxml_html.fromstring(raw_html)
+        for bad in tree.xpath("//script|//style|//noscript|//nav|//footer|//header"):
+            parent = bad.getparent()
+            if parent is not None:
+                parent.remove(bad)
+        return _clean_text(" ".join(tree.xpath("//body//text()")))
+    except Exception:
+        return ""
 
 
 def _classify_link_section(url: str, anchor_text: str) -> tuple[str, int]:
@@ -307,7 +400,8 @@ def crawl_official_site_deep(
             continue
         title = _clean_text("".join(tree.xpath("//title/text()")))
         meta_desc = _clean_text("".join(tree.xpath("//meta[@name='description']/@content")))
-        # 剔除 script/style
+        clean_excerpt = _extract_clean_page_text(p_html)
+        # 剔除 script/style 后用于辅助结构抽取
         for bad in tree.xpath("//script|//style|//noscript"):
             parent = bad.getparent()
             if parent is not None:
@@ -319,34 +413,53 @@ def crawl_official_site_deep(
                 "url": p_url,
                 "label": p_label,
                 "title": title,
-                "text_chars": len(body_text),
+                "text_chars": len(clean_excerpt or body_text),
+                "clean_excerpt": (clean_excerpt or body_text)[:1500],
             }
         )
 
-        # 企业简介优先取 about 页或首页 meta description / 首段
+        # 企业简介：严禁使用 SEO 关键词堆砌广告 meta，优先从 about 页干净正文提取
+        if sec == "about" and clean_excerpt:
+            about_paras = [
+                _clean_text(line)
+                for line in clean_excerpt.splitlines()
+                if 35 <= len(_clean_text(line)) <= 450 and not _is_seo_stuffed_intro(line)
+            ]
+            if about_paras:
+                company_intro = about_paras[0]
         if not company_intro and sec in ("about", "home"):
             paras = [_clean_text(p.text_content()) for p in tree.xpath("//p")]
-            long_paras = [p for p in paras if 35 <= len(p) <= 400]
-            if sec == "about" and long_paras:
+            long_paras = [p for p in paras if 35 <= len(p) <= 400 and not _is_seo_stuffed_intro(p)]
+            if long_paras:
                 company_intro = long_paras[0]
-            elif meta_desc and len(meta_desc) >= 20:
+            elif meta_desc and not _is_seo_stuffed_intro(meta_desc):
                 company_intro = meta_desc
-            elif long_paras:
-                company_intro = long_paras[0]
 
-        # 产品名称提取（产品页标题/h2/h3/产品卡片）
+        # 产品名称提取（过滤导航/日期/面包屑干扰词）
         if sec in ("products", "home"):
             for el in tree.xpath("//h1|//h2|//h3|//h4|//*[contains(@class,'product')]//a"):
                 txt = _clean_text(el.text_content())
-                if 2 <= len(txt) <= 36 and not any(
-                    sw in txt for sw in ("产品中心", "产品展示", "关于我们", "联系我们", "新闻中心", "首页", "查看更多", "更多产品")
+                if (
+                    2 <= len(txt) <= 32
+                    and not _SPEC_DATE_RE.search(txt)
+                    and not any(sw in txt.lower() for sw in _SPEC_NOISE_WORDS)
+                    and not any(
+                        sw in txt
+                        for sw in (
+                            "产品中心", "产品展示", "关于我们", "联系我们", "新闻中心",
+                            "查看更多", "更多产品", "荣誉资质", "技术支持", "在线留言", "企业简介",
+                        )
+                    )
                 ):
                     if txt not in seen_products:
                         seen_products.add(txt)
                         products.append(txt)
 
-        # HTML <table> 规格参数行抽取
+        # HTML <table> 规格参数行抽取（严格经 is_valid_spec_row 过滤布局表/新闻表）
         for tbl in tree.xpath("//table"):
+            # 若表格内包含大量链接（典型新闻列表/导航布局表），直接跳过
+            if len(tbl.xpath(".//a")) >= 6:
+                continue
             rows = tbl.xpath(".//tr")
             if len(rows) < 2:
                 continue
@@ -354,28 +467,29 @@ def crawl_official_site_deep(
             for tr in rows[1:15]:
                 cells = [_clean_text(c.text_content()) for c in tr.xpath("./th|./td")]
                 if len(cells) >= 2 and cells[0] and cells[1]:
-                    if len(headers) >= 2 and len(cells) >= 2 and headers[0] != cells[0]:
-                        spec_rows.append(
-                            {
-                                "subject": cells[0][:64],
-                                "attribute": headers[1][:64] if len(headers) > 1 and headers[1] else "核心规格",
-                                "value": " | ".join(cells[1:4])[:200],
-                                "source_url": p_url,
-                            }
-                        )
+                    if len(headers) >= 2 and headers[0] != cells[0]:
+                        cand_subj = cells[0][:48]
+                        cand_attr = (headers[1][:36] if len(headers) > 1 and headers[1] else "核心规格")
+                        cand_val = " | ".join(cells[1:4])[:200]
                     else:
+                        cand_subj = (p_label or title or "主营产品")[:48]
+                        cand_attr = cells[0][:36]
+                        cand_val = cells[1][:200]
+                    if is_valid_spec_row(cand_subj, cand_attr, cand_val):
                         spec_rows.append(
                             {
-                                "subject": (title or p_label or "主营产品")[:64],
-                                "attribute": cells[0][:64],
-                                "value": cells[1][:200],
+                                "subject": cand_subj,
+                                "attribute": cand_attr,
+                                "value": cand_val,
                                 "source_url": p_url,
                             }
                         )
 
-        # 资质证书抽取
-        for cm in _CERT_PATTERN.finditer(body_text):
-            cval = cm.group(1).strip().upper() if cm.group(1).isascii() else cm.group(1).strip()
+        # 资质证书抽取（仅在干净正文上运行严格词边界正则，杜绝把英文词里的 ce 判成 CE认证）
+        for cm in _CERT_PATTERN.finditer(clean_excerpt or body_text):
+            cval = cm.group(0).strip()
+            if cval.isascii():
+                cval = cval.upper()
             if cval not in seen_certs:
                 seen_certs.add(cval)
                 certifications.append(cval)
@@ -436,7 +550,7 @@ def probe_all_platforms_real(
     else:
         target_platforms = [p for p in all_platforms if p.get("default_enabled", True)]
 
-    searcher = search_client or SearxngClient()
+    searcher = search_client or SmartSearchClient()
     brand_terms = [t.strip() for t in [company_name, *(aliases or [])] if t and len(t.strip()) >= 2]
     prod_str = " ".join((core_products or [])[:2]).strip()
 
@@ -670,7 +784,7 @@ def discover_real_competitors_generic(
     max_competitors: int = 5,
 ) -> list[dict[str, Any]]:
     """第 3 步：100% 跨行业通用同行发现算法（搜索前排 + B2B 同品类 + AI 回答行首编号）。"""
-    searcher = search_client or SearxngClient()
+    searcher = search_client or SmartSearchClient()
     comp_stats: dict[str, dict[str, Any]] = {}
 
     def _record_comp(name: str, url: str = "", domain: str = "", rank: int | None = None) -> None:
@@ -921,7 +1035,7 @@ def discover_dynamic_blue_ocean_opportunities(
     search_client: SearchTransport | None = None,
 ) -> list[dict[str, Any]]:
     """第 5 步：基于真实行业新应用信号 + 同行空白度 + 本厂已提取参数动态算出蓝海机会卡。"""
-    searcher = search_client or SearxngClient()
+    searcher = search_client or SmartSearchClient()
     primary_prod = core_products[0] if core_products else company_name
     certs = list(website_crawl.get("certifications") or [])
     comp_count = len(competitors)
@@ -997,6 +1111,88 @@ def _ensure_crawl_source_doc(db: Session, workspace_id: str, website_url: str, p
     return doc
 
 
+def build_citation_map(
+    raw_hits: list[SearchHit],
+    *,
+    official_url: str = "",
+    competitors: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """构建「AI 与搜索引用信源逆向图谱（Citation Map）」：统计各域名占比与前排热帖链接。"""
+    official_host = urlparse(official_url).netloc.lower().removeprefix("www.") if official_url else ""
+    comp_hosts = {
+        urlparse(str(c.get("sample_url") or "")).netloc.lower().removeprefix("www.")
+        for c in (competitors or [])
+        if c.get("sample_url")
+    }
+
+    def _classify_domain(dom: str) -> str:
+        d = dom.lower()
+        if official_host and (d == official_host or d.endswith(f".{official_host}")):
+            return "我方官网"
+        if d in comp_hosts:
+            return "同行官网"
+        if any(k in d for k in ("zhihu.com", "mp.weixin.qq.com", "sohu.com", "baijiahao", "toutiao.com", "xiaohongshu", "douyin", "bilibili")):
+            return "高权自媒体/问答"
+        if any(k in d for k in ("1688.com", "b2b.baidu.com", "hc360.com", "china.cn", "11467.com", "made-in-china")):
+            return "B2B采购/黄页平台"
+        if any(k in d for k in ("baike.baidu.com", "baike.sogou.com", "qcc.com", "tianyancha.com", "aiqicha")):
+            return "百科/工商信用"
+        return "行业垂直/第三方网站"
+
+    dom_counter: Counter[str] = Counter()
+    dom_samples: dict[str, list[dict[str, str]]] = {}
+    top_urls: list[dict[str, str]] = []
+    seen_u: set[str] = set()
+
+    for h in raw_hits:
+        dom = (h.domain or urlparse(h.url).netloc.lower().removeprefix("www.")).strip()
+        if not dom:
+            continue
+        dom_counter[dom] += 1
+        dom_samples.setdefault(dom, [])
+        if len(dom_samples[dom]) < 3:
+            dom_samples[dom].append({"title": h.title[:60], "url": h.url})
+        if h.url not in seen_u and len(top_urls) < 15:
+            seen_u.add(h.url)
+            top_urls.append(
+                {
+                    "title": h.title[:70],
+                    "url": h.url,
+                    "domain": dom,
+                    "category": _classify_domain(dom),
+                    "engine": h.engine,
+                }
+            )
+
+    total_hits = sum(dom_counter.values()) or 1
+    cat_counter: Counter[str] = Counter()
+    top_domains: list[dict[str, Any]] = []
+    for dom, cnt in dom_counter.most_common(12):
+        cat = _classify_domain(dom)
+        cat_counter[cat] += cnt
+        top_domains.append(
+            {
+                "domain": dom,
+                "category": cat,
+                "hit_count": cnt,
+                "share_pct": round(cnt / total_hits * 100.0, 1),
+                "sample_urls": dom_samples.get(dom, []),
+            }
+        )
+
+    category_breakdown = [
+        {"category": cat, "count": cnt, "share_pct": round(cnt / total_hits * 100.0, 1)}
+        for cat, cnt in cat_counter.most_common()
+    ]
+    return {
+        "total_cited_urls": len(raw_hits),
+        "unique_domains": len(dom_counter),
+        "category_breakdown": category_breakdown,
+        "top_domains": top_domains,
+        "top_urls": top_urls,
+    }
+
+
 def run_full_diagnosis(
     db: Session,
     *,
@@ -1041,7 +1237,11 @@ def run_full_diagnosis(
             },
         )
 
+    # 每次重采先自动清理该工作区历史误抓的脏 FactCard（新闻日期/更多>>/面包屑/假CE）
+    fact_service.purge_dirty_fact_cards(db, ws.id)
+
     # 第 1 步：官网全站多内页深爬
+    active_searcher = search_client or SmartSearchClient()
     site_crawl = crawl_official_site_deep(
         resolved_website,
         max_pages=max_site_pages,
@@ -1120,7 +1320,7 @@ def run_full_diagnosis(
         if phones:
             _add_fact("company_profile", clean_name, "官方联系电话", " / ".join(phones), site_crawl["target_url"])
 
-    # 第 2 步：全网 5 大类 25+ 平台真实探测
+    # 第 2 步：全网 5 大类 25+ 平台真实探测（无 Docker 自动切免容器原生搜索）
     platform_probe = probe_all_platforms_real(
         company_name=clean_name,
         aliases=list(self_ent.aliases or []),
@@ -1128,7 +1328,7 @@ def run_full_diagnosis(
         official_url=resolved_website,
         website_crawl=site_crawl,
         enabled_platform_keys=enabled_platform_keys,
-        search_client=search_client,
+        search_client=active_searcher,
     )
 
     # 写入真实 PresenceAudit（官网 + 全网汇总）
@@ -1163,7 +1363,7 @@ def run_full_diagnosis(
         core_products=merged_products or [clean_name],
         self_terms=self_terms,
         existing_answers=existing_answers,
-        search_client=search_client,
+        search_client=active_searcher,
         fetcher=fetcher,
     )
     existing_comp_names = {
@@ -1223,13 +1423,18 @@ def run_full_diagnosis(
         )
         keywords_created += 1
 
-    # 第 5 步：数据驱动跨行业蓝海机会卡
+    # 第 5 步：数据驱动跨行业蓝海机会卡 + 引用信源逆向图谱（Citation Map）
     blue_ocean_cards = discover_dynamic_blue_ocean_opportunities(
         company_name=clean_name,
         core_products=merged_products or [clean_name],
         website_crawl=site_crawl,
         competitors=competitors,
-        search_client=search_client,
+        search_client=active_searcher,
+    )
+    citation_map = build_citation_map(
+        platform_probe.get("raw_hits") or [],
+        official_url=resolved_website,
+        competitors=competitors,
     )
 
     # 持久化最新诊断摘要到 whitelabel_config（不新增表）
@@ -1245,6 +1450,7 @@ def run_full_diagnosis(
         "competitors": competitors,
         "keywords": mined_keywords,
         "blue_ocean_cards": blue_ocean_cards,
+        "citation_map": citation_map,
         "stats": {
             "crawled_pages": site_crawl.get("crawled_page_count", 0),
             "facts_created": facts_created,
@@ -1253,6 +1459,7 @@ def run_full_diagnosis(
             "competitors_created": competitors_created,
             "keywords_created": keywords_created,
             "blue_ocean_count": len(blue_ocean_cards),
+            "cited_domains": citation_map["unique_domains"],
         },
     }
     cfg = dict(ws.whitelabel_config or {})

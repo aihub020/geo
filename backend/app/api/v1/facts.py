@@ -58,10 +58,11 @@ class FactCardCreate(BaseModel):
     attribute: str = Field(min_length=1, max_length=128)
     raw_value: str = Field(min_length=1)
     unit: str | None = Field(default=None, max_length=32)
-    source_doc_id: str = Field(min_length=1)
+    source_doc_id: str | None = Field(default=None)
     source_page: int | None = Field(default=None, ge=1)
     source_excerpt: str | None = None
     expires_at: date | None = None
+    status: FactCardStatus | None = None
 
 
 class FactCardUpdate(BaseModel):
@@ -303,6 +304,32 @@ def update_fact_card_endpoint(
         db, workspace_id, fact_id, body.model_dump(exclude_unset=True)
     )
     return ApiResponse(data=_to_fact_out(updated))
+
+
+@router.delete(
+    "/workspaces/{workspace_id}/facts/{fact_id}",
+    response_model=ApiResponse[dict[str, str]],
+)
+def delete_fact_card_endpoint(
+    workspace_id: str,
+    fact_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, str]]:
+    """物理删除指定工作区内的单条事实卡（根治 HTTP 405）。"""
+    deleted_id = fact_service.delete_fact_card(db, workspace_id, fact_id)
+    return ApiResponse(data={"deleted_id": deleted_id})
+
+
+@router.post(
+    "/workspaces/{workspace_id}/facts/purge-dirty",
+    response_model=ApiResponse[dict],
+)
+def purge_dirty_facts_endpoint(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict]:
+    """一键清理该企业历史误抓的新闻日期、更多>>、面包屑与假资质等脏参数。"""
+    return ApiResponse(data=fact_service.purge_dirty_fact_cards(db, workspace_id))
 
 
 @router.get(

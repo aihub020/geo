@@ -452,7 +452,28 @@ def create_fact_card(
 ) -> dict[str, Any]:
     """人工补充一条带来源文档溯源的草稿事实卡并自动归一数值。"""
     ws = get_workspace(db, workspace_id)
-    doc = _get_doc_in_workspace(db, workspace_id, payload["source_doc_id"])
+    source_doc_id = str(payload.get("source_doc_id") or "").strip()
+    if source_doc_id:
+        doc = _get_doc_in_workspace(db, workspace_id, source_doc_id)
+    else:
+        manual_sha = hashlib.sha256(f"manual-fact:{workspace_id}".encode("utf-8")).hexdigest()
+        doc = db.scalar(
+            select(SourceDocument).where(
+                SourceDocument.workspace_id == workspace_id,
+                SourceDocument.sha256 == manual_sha,
+            )
+        )
+        if doc is None:
+            doc = SourceDocument(
+                workspace_id=workspace_id,
+                filename="人工补录企业资料.md",
+                storage_path=f"manual/{workspace_id}/manual_facts.md",
+                sha256=manual_sha,
+                parser_used="manual",
+                page_count=1,
+            )
+            db.add(doc)
+            db.flush()
     pack = _get_pack_for_workspace(ws)
     category = _validate_category(payload["category"])
 
@@ -461,6 +482,9 @@ def create_fact_card(
     unit = payload.get("unit").strip() if payload.get("unit") else None
 
     norm = normalize_fact_value(attribute, raw_value, unit, pack)
+    target_status = payload.get("status") or FactCardStatus.DRAFT
+    if isinstance(target_status, str):
+        target_status = FactCardStatus(target_status)
     fact = FactCard(
         workspace_id=workspace_id,
         category=category,
@@ -473,7 +497,7 @@ def create_fact_card(
         source_doc_id=doc.id,
         source_page=payload.get("source_page"),
         source_excerpt=payload.get("source_excerpt"),
-        status=FactCardStatus.DRAFT,
+        status=target_status,
         expires_at=payload.get("expires_at"),
         version=1,
     )
@@ -805,4 +829,85 @@ def quick_onboard_facts(
         "created_count": len(created_cards),
         "status": target_status.value,
         "items": created_cards,
+    }
+
+
+_DIRTY_DATE_RE = re.compile(r"(?:20\d{2}[-/.]\d{1,2}(?:[-/.]\d{1,2})?|\d{4}年\d{1,2}月)")
+_DIRTY_NOISE_WORDS = (
+    "更多>>",
+    "更多",
+    "more",
+    "您现在的位置",
+    "当前位置",
+    "阅读次数",
+    "点击量",
+    "浏览次数",
+    "上一篇",
+    "下一篇",
+    "上一页",
+    "下一页",
+    "首页 >>",
+    "版权所有",
+    "备案号",
+)
+
+
+def is_dirty_fact_card(category: str, subject: str, attribute: str, raw_value: str) -> bool:
+    """严格判定一条事实卡是否为老官网误抓的脏数据（新闻日期/更多>>/面包屑/假CE/SEO堆砌）。"""
+    subj = (subject or "").strip()
+    attr = (attribute or "").strip()
+    val = (raw_value or "").strip()
+    joined = f"{subj} {attr} {val}".lower()
+
+    if not subj or not attr or not val:
+        return True
+    if val.lower() in ("more", "更多", "详情", "查看", "点击查看", "-", "--"):
+        return True
+    if any(w in joined for w in _DIRTY_NOISE_WORDS):
+        return True
+    if "->" in subj or ">>" in subj or ">>" in val:
+        return True
+    if category == "product_spec" and _DIRTY_DATE_RE.search(f"{attr} {val}"):
+        return True
+    # 剔除老站误判的孤立假 CE 认证（无真实证书说明或编号）
+    if category == "certification" and val.upper() == "CE" and "CE认证" not in attr:
+        return True
+    # 剔除 SEO 关键词堆砌广告型简介
+    if category == "company_profile" and ("咨询热线" in val or len(re.findall(r"[,，]", val)) >= 4 and "价格" in val and "厂家" in val):
+        return True
+    return False
+
+
+def delete_fact_card(db: Session, workspace_id: str, fact_id: str) -> str:
+    """校验租户归属后物理删除单条事实卡（根治 HTTP 405）。"""
+    fact = _get_fact_in_workspace(db, workspace_id, fact_id)
+    db.delete(fact)
+    db.commit()
+    return fact_id
+
+
+def purge_dirty_fact_cards(db: Session, workspace_id: str) -> dict[str, Any]:
+    """一键扫描并物理清理指定工作区中历史误抓的脏参数/脏简介/假资质。"""
+    get_workspace(db, workspace_id)
+    rows = list(db.scalars(select(FactCard).where(FactCard.workspace_id == workspace_id)).all())
+    deleted_items: list[dict[str, str]] = []
+    for fc in rows:
+        if is_dirty_fact_card(fc.category, fc.subject, fc.attribute, fc.raw_value):
+            deleted_items.append(
+                {
+                    "id": fc.id,
+                    "category": fc.category,
+                    "subject": fc.subject,
+                    "attribute": fc.attribute,
+                    "raw_value": fc.raw_value[:80],
+                }
+            )
+            db.delete(fc)
+    if deleted_items:
+        db.commit()
+    return {
+        "workspace_id": workspace_id,
+        "deleted_count": len(deleted_items),
+        "remaining_count": len(rows) - len(deleted_items),
+        "deleted_items": deleted_items,
     }

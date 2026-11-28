@@ -56,6 +56,7 @@ def probe_crawler_engines() -> dict[str, Any]:
     bundle = get_config_bundle()
     crawl4ai_installed = importlib.util.find_spec("crawl4ai") is not None
     chromium_ready = _probe_playwright_chromium() if crawl4ai_installed else False
+    trafilatura_ok = importlib.util.find_spec("trafilatura") is not None
     pdfplumber_ok = importlib.util.find_spec("pdfplumber") is not None
     rapidocr_ok = importlib.util.find_spec("rapidocr_onnxruntime") is not None
 
@@ -64,6 +65,16 @@ def probe_crawler_engines() -> dict[str, Any]:
     rsshub_probe = _probe_http_service(f"{bundle.settings.signals.rsshub.base_url.rstrip('/')}/")
 
     return {
+        "direct_web_searcher": {
+            "status": "online",
+            "mode": "内置免 Docker 原生多引擎公开搜索（必应/360/搜狗网页/微信/知乎）",
+            "license": "内置开源组件",
+        },
+        "trafilatura": {
+            "status": "online" if trafilatura_ok else "offline",
+            "installed": trafilatura_ok,
+            "license": "Apache-2.0",
+        },
         "crawl4ai": {
             "status": "online" if (crawl4ai_installed and chromium_ready) else "offline",
             "installed": crawl4ai_installed,

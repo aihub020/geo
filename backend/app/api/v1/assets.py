@@ -80,8 +80,11 @@ def get_platform_recipes() -> ApiResponse[list[dict[str, Any]]]:
 
 
 class PlatformCompileRequest(BaseModel):
-    platform_key: Literal["deepseek", "yuanbao", "doubao", "qianwen", "wenxin"]
+    platform_key: str = Field(min_length=1, max_length=64)
+    topic: str | None = None
     topic_focus: str | None = None
+    competitor_weakness: str | None = None
+    custom_notes: str | None = None
     fact_card_ids: list[str] | None = None
     include_contact_hook: bool = True
 
@@ -95,12 +98,27 @@ def compile_platform_asset_endpoint(
     payload: PlatformCompileRequest,
     db: Session = Depends(get_db),
 ) -> ApiResponse[dict[str, Any]]:
-    """v4.1 分平台真格式编译（DeepSeek HTML表 / 元宝公众号富文本 / 豆包Q&A切片 / 千问1688纯文本 / 文心FAQ微数据）。"""
+    """V6 全 9 大平台深度专业内容生产接口（兼容旧版 5 平台 key + 新增 9 平台 1200+ 字专业成品引擎）。"""
+    from app.generators.nine_platform_compiler import NINE_PLATFORM_META, compile_nine_platform_asset
+
+    if payload.platform_key in NINE_PLATFORM_META:
+        data = compile_nine_platform_asset(
+            db=db,
+            workspace_id=workspace_id,
+            platform_key=payload.platform_key,
+            topic=payload.topic or payload.topic_focus,
+            competitor_weakness=payload.competitor_weakness,
+            custom_notes=payload.custom_notes,
+            fact_card_ids=payload.fact_card_ids,
+            include_contact_hook=payload.include_contact_hook,
+        )
+        return ApiResponse(data=data)
+
     data = asset_generator.compile_platform_asset(
         db=db,
         workspace_id=workspace_id,
         platform_key=payload.platform_key,
-        topic_focus=payload.topic_focus,
+        topic_focus=payload.topic_focus or payload.topic,
         fact_card_ids=payload.fact_card_ids,
         include_contact_hook=payload.include_contact_hook,
     )
