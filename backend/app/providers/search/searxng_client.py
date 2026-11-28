@@ -91,7 +91,7 @@ class SearxngClient:
             params["engines"] = ",".join(use_engines)
 
         try:
-            with httpx.Client(timeout=self.timeout_s, follow_redirects=True) as client:
+            with httpx.Client(timeout=httpx.Timeout(self.timeout_s, connect=2.5), follow_redirects=True) as client:
                 resp = client.get(f"{self.base_url}/search", params=params)
                 resp.raise_for_status()
                 payload = resp.json()

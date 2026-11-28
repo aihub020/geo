@@ -8,8 +8,20 @@ export const API_ENDPOINTS = {
   HEALTH: `${API_PREFIX}/health`,
   SYSTEM_ADMIN_OVERVIEW: `${API_PREFIX}/system/admin-overview`,
   SYSTEM_BANNED_WORDS: `${API_PREFIX}/system/banned-words`,
+  SYSTEM_PLATFORMS: `${API_PREFIX}/system/platforms`,
   INDUSTRY_PACKS: `${API_PREFIX}/industry-packs`,
   WORKSPACES: `${API_PREFIX}/workspaces`,
+  FULL_DIAGNOSIS: `${API_PREFIX}/workspaces/full-diagnosis`,
+  workspaceDeepCrawl: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/deep-crawl`,
+  workspaceCompetitorCrawlPage: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/competitors/crawl-page`,
+  workspaceCompetitorMatrix: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/competitor-matrix`,
+  workspaceCompetitorDimensions: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/competitor-dimensions`,
+  workspaceEntityMatrixValues: (workspaceId: string, entityId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/entities/${entityId}/matrix-values`,
   workspaceDetail: (workspaceId: string) => `${API_PREFIX}/workspaces/${workspaceId}`,
   workspaceChannels: (workspaceId: string) => `${API_PREFIX}/workspaces/${workspaceId}/channels`,
   workspaceConflictCheck: (workspaceId: string) =>

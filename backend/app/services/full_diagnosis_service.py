@@ -459,8 +459,10 @@ def probe_all_platforms_real(
                 if h.url and h.url not in seen_urls:
                     seen_urls.add(h.url)
                     all_hits.append(h)
-        elif resp.error and not search_error:
-            search_error = resp.error
+        else:
+            if resp.error and not search_error:
+                search_error = resp.error
+            break
 
     platform_results: list[dict[str, Any]] = []
     for p in target_platforms:
@@ -692,11 +694,15 @@ def discover_real_competitors_generic(
             st["sample_url"] = url
 
     # 1. 用提取出的核心产品词跑真实搜索前 2 页 + B2B 同品类厂家
+    search_offline = False
     for prod in [p for p in core_products if p][:2]:
+        if search_offline:
+            break
         for q in (f"{prod} 源头厂家 生产厂家", f"{prod} 厂家 1688 爱采购"):
             resp = searcher.search(q, max_results=15)
             if not resp.available:
-                continue
+                search_offline = True
+                break
             for idx, hit in enumerate(resp.hits, start=1):
                 blob = f"{hit.title} {hit.content}"
                 for cname in extract_generic_company_entities(blob, self_terms=self_terms):
@@ -927,8 +933,14 @@ def discover_dynamic_blue_ocean_opportunities(
     ]
 
     cards: list[dict[str, Any]] = []
+    search_offline = False
     for theme_label, q in niche_queries:
-        resp = searcher.search(q, max_results=6)
+        if search_offline:
+            resp = SearchResponse(query=q, available=False, hits=[])
+        else:
+            resp = searcher.search(q, max_results=6)
+            if not resp.available:
+                search_offline = True
         evidence_urls = [
             {"title": h.title[:60], "url": h.url, "domain": h.domain}
             for h in (resp.hits[:3] if resp.available else [])
