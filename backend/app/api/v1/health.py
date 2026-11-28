@@ -227,3 +227,23 @@ def update_banned_words(body: BannedWordsUpdate) -> ApiResponse[dict[str, Any]]:
             "count": len(refreshed.banned_words),
         }
     )
+
+
+@router.get("/system/platforms", response_model=ApiResponse[dict[str, Any]])
+def get_platforms_catalog() -> ApiResponse[dict[str, Any]]:
+    """获取全网 5 大类 25+ 平台矩阵字典（支持系统后台增删改）。"""
+    from app.services import full_diagnosis_service
+
+    return ApiResponse(data=full_diagnosis_service.load_platforms_catalog())
+
+
+@router.put("/system/platforms", response_model=ApiResponse[dict[str, Any]])
+def update_platforms_catalog(body: dict[str, Any]) -> ApiResponse[dict[str, Any]]:
+    """在线新增、编辑或删除自定义自媒体与行业垂直平台。"""
+    from app.services import full_diagnosis_service
+
+    updated = full_diagnosis_service.save_platforms_catalog(
+        categories=list(body.get("categories") or []),
+        platforms=list(body.get("platforms") or []),
+    )
+    return ApiResponse(data=updated)

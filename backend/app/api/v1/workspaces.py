@@ -515,6 +515,124 @@ def sync_competitor_watches_endpoint(
 
 
 @router.post(
+    "/workspaces/full-diagnosis",
+    response_model=ApiResponse[dict[str, Any]],
+    status_code=status.HTTP_201_CREATED,
+)
+def run_full_diagnosis_endpoint(
+    body: dict[str, Any],
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """一键全网深度诊断（5 步真采集流水线：官网多内页深爬 -> 25+ 平台探测 -> 通用同行发现 -> 真词联想 -> 蓝海机会）。"""
+    from app.services import full_diagnosis_service
+
+    return ApiResponse(
+        data=full_diagnosis_service.run_full_diagnosis(
+            db,
+            company_name=str(body.get("company_name") or ""),
+            website_url=str(body.get("website_url") or ""),
+            main_products=body.get("main_products"),
+            industry_label=str(body.get("industry_label") or ""),
+            industry_pack=str(body.get("industry_pack") or "general_b2b"),
+            workspace_id=body.get("workspace_id"),
+            enabled_platform_keys=body.get("enabled_platform_keys"),
+            max_site_pages=int(body.get("max_site_pages") or 20),
+        )
+    )
+
+
+@router.post(
+    "/workspaces/{workspace_id}/deep-crawl",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def deep_crawl_workspace_endpoint(
+    workspace_id: str,
+    body: dict[str, Any] | None = None,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """已有企业一键重新深度采集更新（官网多内页 + 全网 25+ 平台 + 同行 + 真采购词）。"""
+    from app.services import full_diagnosis_service
+
+    payload = body or {}
+    return ApiResponse(
+        data=full_diagnosis_service.run_full_diagnosis(
+            db,
+            workspace_id=workspace_id,
+            website_url=str(payload.get("website_url") or ""),
+            main_products=payload.get("main_products"),
+            enabled_platform_keys=payload.get("enabled_platform_keys"),
+            max_site_pages=int(payload.get("max_site_pages") or 20),
+        )
+    )
+
+
+@router.post(
+    "/workspaces/{workspace_id}/competitors/crawl-page",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def dissect_competitor_page_endpoint(
+    workspace_id: str,
+    body: dict[str, Any],
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """同行高排名网页一键扒皮（剥离标题套路、字数、表格数、问答点与对手盲区）。"""
+    from app.services import full_diagnosis_service
+
+    workspace_service.get_workspace(db, workspace_id)
+    url = str(body.get("url") or "").strip()
+    return ApiResponse(data=full_diagnosis_service.dissect_competitor_page(url))
+
+
+@router.get(
+    "/workspaces/{workspace_id}/competitor-matrix",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def get_competitor_matrix_endpoint(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """获取当前企业千企千面可编辑《同行综合实力对比表》。"""
+    return ApiResponse(data=workspace_service.get_competitor_matrix(db, workspace_id))
+
+
+@router.put(
+    "/workspaces/{workspace_id}/competitor-dimensions",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def update_competitor_dimensions_endpoint(
+    workspace_id: str,
+    body: dict[str, Any],
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """自由增、删、改、排序该企业的同行对比维度列。"""
+    dims = list(body.get("dimensions") or [])
+    return ApiResponse(data=workspace_service.update_competitor_dimensions(db, workspace_id, dims))
+
+
+@router.patch(
+    "/workspaces/{workspace_id}/entities/{entity_id}/matrix-values",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def update_entity_matrix_values_endpoint(
+    workspace_id: str,
+    entity_id: str,
+    body: dict[str, Any],
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """在线修订同行对比列数值，或自动爬取同行网页抽取填充。"""
+    return ApiResponse(
+        data=workspace_service.update_entity_matrix_values(
+            db,
+            workspace_id,
+            entity_id,
+            dimension_values=body.get("dimension_values"),
+            auto_extract=bool(body.get("auto_extract", False)),
+            target_url=body.get("target_url"),
+        )
+    )
+
+
+@router.post(
     "/workspaces/presales-diagnosis",
     response_model=ApiResponse[dict[str, Any]],
     status_code=status.HTTP_201_CREATED,
@@ -523,7 +641,7 @@ def create_presales_diagnosis_endpoint(
     body: PresalesDiagnosisCreate,
     db: Session = Depends(get_db),
 ) -> ApiResponse[dict[str, Any]]:
-    """后台「⚡ 新建售前企业诊断」：极简建档 + 绿灯白盒体检 + 生成 6 模块高密度《企业诊断书》。"""
+    """兼容旧路径：统一调用 5 步真实全网深度诊断流水线。"""
     from app.services import presales_service
 
     return ApiResponse(
@@ -537,7 +655,6 @@ def create_presales_diagnosis_endpoint(
             main_products=body.main_products,
             selling_points=body.selling_points,
             competitors=body.competitors,
-            offline_mock=body.offline_mock,
         )
     )
 

@@ -1,4 +1,21 @@
-const STORAGE_KEYS = ["apiBase", "workspaceId", "platform"];
+const STORAGE_KEYS = ["apiBase", "workspaceId", "platform", "captureMode", "capturePurpose"];
+
+function isSocialOrB2bUrl(url) {
+  const lower = (url || "").toLowerCase();
+  return (
+    lower.includes("xiaohongshu.com") ||
+    lower.includes("douyin.com") ||
+    lower.includes("mp.weixin.qq.com") ||
+    lower.includes("zhihu.com") ||
+    lower.includes("1688.com")
+  );
+}
+
+function syncModeUi() {
+  const mode = document.getElementById("captureMode")?.value || "ai_answer";
+  const wrap = document.getElementById("socialPurposeWrap");
+  if (wrap) wrap.style.display = mode === "social_b2b" ? "block" : "none";
+}
 
 function setStatus(msg, isError = false) {
   const el = document.getElementById("status");
@@ -88,20 +105,38 @@ document.addEventListener("DOMContentLoaded", async () => {
   const stored = await chrome.storage.local.get(STORAGE_KEYS);
   if (stored.apiBase) document.getElementById("apiBase").value = stored.apiBase;
 
-  // 自动识别当前激活标签页所属 AI 平台
+  // 自动识别当前激活标签页所属平台与采集模式
   try {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const guessed = guessPlatformFromUrl(tab?.url || "");
-    if (guessed) {
-      document.getElementById("platform").value = guessed;
-    } else if (stored.platform) {
-      document.getElementById("platform").value = stored.platform;
+    const tabUrl = tab?.url || "";
+    if (isSocialOrB2bUrl(tabUrl)) {
+      document.getElementById("captureMode").value = "social_b2b";
+    } else {
+      document.getElementById("captureMode").value = "ai_answer";
+      const guessed = guessPlatformFromUrl(tabUrl);
+      if (guessed) {
+        document.getElementById("platform").value = guessed;
+      } else if (stored.platform) {
+        document.getElementById("platform").value = stored.platform;
+      }
     }
+    if (stored.capturePurpose) {
+      document.getElementById("capturePurpose").value = stored.capturePurpose;
+    }
+    syncModeUi();
   } catch {
     // ignore
   }
 
   await loadWorkspaces();
+
+  document.getElementById("captureMode").addEventListener("change", (e) => {
+    syncModeUi();
+    void saveConfig({ captureMode: e.target.value });
+  });
+  document.getElementById("capturePurpose").addEventListener("change", (e) => {
+    void saveConfig({ capturePurpose: e.target.value });
+  });
 
   document.getElementById("btnRefreshWs").addEventListener("click", () => void loadWorkspaces());
   document.getElementById("workspaceSelect").addEventListener("change", (e) => {
@@ -123,6 +158,32 @@ document.addEventListener("DOMContentLoaded", async () => {
         setStatus("未找到当前激活标签页", true);
         return;
       }
+      const mode = document.getElementById("captureMode")?.value || "ai_answer";
+      if (mode === "social_b2b") {
+        await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          files: ["adapters/social_b2b.js"],
+        });
+        const [{ result }] = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: () => (typeof window.__GEO_SOCIAL_ADAPTER__ === "function" ? window.__GEO_SOCIAL_ADAPTER__() : null),
+        });
+        if (!result || !result.body_text) {
+          setStatus("未提取到页面正文，请先划选正文后再点提取", true);
+          return;
+        }
+        document.getElementById("questionText").value = result.title || "";
+        document.getElementById("answerText").value = result.body_text || "";
+        document.getElementById("citationsText").value = result.page_url || tab.url || "";
+        document.getElementById("followupsText").value = (result.pain_points || []).join("\n");
+        window.__LAST_SOCIAL_META__ = { platform: result.platform, author: result.author || "" };
+        updateCounts();
+        setStatus(
+          `✅ 自媒体/B2B 吸取成功（${result.platform}）：正文 ${result.body_text.length} 字，评论痛点 ${(result.pain_points || []).length} 条！`
+        );
+        return;
+      }
+
       const adapterFile = pickAdapterFile(tab.url || "");
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
@@ -167,6 +228,40 @@ document.addEventListener("DOMContentLoaded", async () => {
       }
       if (!answerText) {
         setStatus("回答正文为空，请先点「1. 提取当前页完整回答」", true);
+        return;
+      }
+
+      const mode = document.getElementById("captureMode")?.value || "ai_answer";
+      if (mode === "social_b2b") {
+        setStatus("正在将自媒体/B2B 页面吸取内容同步至工作台...");
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        const purpose = document.getElementById("capturePurpose")?.value || "self_evidence";
+        const meta = window.__LAST_SOCIAL_META__ || {};
+        const painPoints = document
+          .getElementById("followupsText")
+          .value.split(/\r?\n/)
+          .map((line) => line.trim())
+          .filter(Boolean);
+        const resp = await fetch(`${cfg.apiBase}/api/v1/calibration/page-capture`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            workspace_id: cfg.workspaceId,
+            platform: meta.platform || "web_page",
+            purpose,
+            page_url: tab?.url || "",
+            title: questionText || tab?.title || "",
+            author: meta.author || "",
+            body_text: answerText,
+            pain_points: painPoints,
+          }),
+        });
+        const json = await resp.json();
+        if (!resp.ok || json.code !== 0) {
+          setStatus(`吸取入库失败：${json.message || resp.status}`, true);
+          return;
+        }
+        setStatus(`🎉 已成功同步到工作台！用途：${purpose}，新增痛点词 ${json.data?.pain_points_created || 0} 条。`);
         return;
       }
 

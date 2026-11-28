@@ -650,3 +650,135 @@ def quick_capture_calibration_answer(db: Session, payload: dict[str, Any]) -> di
     capture_res["question_text"] = q_obj.text
     capture_res["citation_count"] = len(citations_in)
     return capture_res
+
+
+def capture_social_b2b_page(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
+    """处理浏览器助手吸取的自媒体/B2B 页面（我方阵地证据 / 同行爆款靶子 / 评论痛点词）。"""
+    import re
+    from app.db.models import (
+        AuditDimension,
+        BuyerRole,
+        Entity,
+        EntityRole,
+        PresenceAudit,
+        Question,
+        QuestionIntent,
+        QuestionQuadrant,
+        QuestionSourceType,
+    )
+    from app.metrics.quadrant import score_purchase_intent_funnel
+
+    ws = workspace_service.get_workspace(db, str(payload["workspace_id"]))
+    purpose = str(payload.get("purpose") or "self_evidence")
+    platform = str(payload.get("platform") or "web_page")
+    page_url = str(payload.get("page_url") or "").strip()
+    title = str(payload.get("title") or "").strip()
+    author = str(payload.get("author") or "").strip()
+    body_text = str(payload.get("body_text") or "").strip()
+    pain_points = [str(p).strip() for p in (payload.get("pain_points") or []) if str(p).strip()]
+
+    audit_id: str | None = None
+    entity_id: str | None = None
+    pain_points_created = 0
+
+    if purpose == "self_evidence":
+        dim = AuditDimension.B2B if platform == "alibaba_1688" else AuditDimension.SOCIAL
+        audit = PresenceAudit(
+            workspace_id=ws.id,
+            dimension=dim,
+            target_url=page_url,
+            issues_json=[],
+            consistency_json={
+                "source": "browser_extension",
+                "platform": platform,
+                "title": title,
+                "author": author,
+                "word_count": len(body_text),
+                "excerpt": body_text[:600],
+            },
+            score=85.0,
+        )
+        db.add(audit)
+        db.flush()
+        audit_id = audit.id
+
+    elif purpose == "competitor_target":
+        comp_name = author or (title[:24] if title else "插件吸取同行")
+        ent = db.scalar(
+            select(Entity).where(
+                Entity.workspace_id == ws.id,
+                Entity.role == EntityRole.COMPETITOR,
+                Entity.name == comp_name,
+            )
+        )
+        word_count = len(body_text)
+        faq_count = len(re.findall(r"[？?]", body_text))
+        blind_spots: list[str] = []
+        if not re.search(r"\d+(?:\.\d+)?\s*(?:mm|μm|℃|MPa|kg|t|%|kW|rpm)", body_text, re.I):
+            blind_spots.append("正文缺少纯文字量化参数（我方可用参数对照表反超）")
+        if not re.search(r"(?:寄样|样品|小试|打样)", body_text):
+            blind_spots.append("缺少免费寄样/小试验证钩子")
+        dissection = {
+            "url": page_url,
+            "platform": platform,
+            "title": title,
+            "word_count": word_count,
+            "faq_count": faq_count,
+            "blind_spots": blind_spots,
+            "markdown_excerpt": body_text[:1200],
+        }
+        if ent is None:
+            ent = Entity(
+                workspace_id=ws.id,
+                name=comp_name,
+                role=EntityRole.COMPETITOR,
+                aliases=[comp_name],
+                negative_aliases=[],
+                domains=[page_url] if page_url else [],
+                anchors={"page_dissection": dissection},
+            )
+            db.add(ent)
+            db.flush()
+        else:
+            anchors = dict(ent.anchors or {})
+            anchors["page_dissection"] = dissection
+            ent.anchors = anchors
+            if page_url and page_url not in (ent.domains or []):
+                ent.domains = [page_url, *(ent.domains or [])]
+        entity_id = ent.id
+
+    # 无论哪种模式，只要传了评论痛点词（或 purpose == buyer_pain_points），都反哺采购词库
+    if purpose == "buyer_pain_points" or pain_points:
+        existing_texts = {
+            q.text for q in db.scalars(select(Question).where(Question.workspace_id == ws.id)).all()
+        }
+        for line in pain_points[:20]:
+            if len(line) < 5 or line in existing_texts:
+                continue
+            funnel = score_purchase_intent_funnel(line)
+            if funnel.get("tier") == "tier3_waste":
+                continue
+            existing_texts.add(line)
+            db.add(
+                Question(
+                    workspace_id=ws.id,
+                    text=line[:200],
+                    intent=QuestionIntent.TROUBLESHOOTING if "故障" in line else QuestionIntent.SELECTION,
+                    buyer_role=BuyerRole.PROCUREMENT,
+                    condition=platform,
+                    is_branded=False,
+                    quadrant=QuestionQuadrant.BLUE_OCEAN,
+                    source_type=QuestionSourceType.QA,
+                )
+            )
+            pain_points_created += 1
+
+    db.commit()
+    return {
+        "workspace_id": ws.id,
+        "purpose": purpose,
+        "platform": platform,
+        "audit_id": audit_id,
+        "entity_id": entity_id,
+        "pain_points_created": pain_points_created,
+    }

@@ -102,3 +102,10 @@ signal_sources:
     - "工业源头厂家"
   changedetection_tags:
     - "policy"
+
+default_competitor_dimensions:
+  - { key: "biz_type", label: "厂家性质(源头/贸易)" }
+  - { key: "core_spec", label: "核心技术参数公开度" }
+  - { key: "certs", label: "权威认证与检测报告" }
+  - { key: "delivery", label: "现货仓储与交期承诺" }
+  - { key: "sample_policy", label: "免费寄样/小试服务" }

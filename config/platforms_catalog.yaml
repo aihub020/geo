@@ -1,0 +1,326 @@
+# 全网 5 大类 25+ 平台矩阵字典（支持系统后台配置中心在线增删改）
+# 严禁在业务代码中硬编码平台清单；所有全网探测与企业渠道开关均从此文件读取。
+
+categories:
+  - key: website
+    label: 企业官网
+  - key: search
+    label: 搜索引擎
+  - key: ai
+    label: 主流 AI 大模型
+  - key: media
+    label: 自媒体与内容社区
+  - key: b2b
+    label: B2B 采购与黄页平台
+  - key: wiki_registry
+    label: 权威百科与工商信用
+
+platforms:
+  # 1. 企业官网
+  - key: official_website
+    name: 企业官方网站
+    category: website
+    domain: ""
+    cost_tag: "🟢 自有阵地（核心底座）"
+    ai_affinity: "全平台 AI 权威溯源锚点"
+    login_wall: false
+    default_enabled: true
+    advice: "确保官网产品型号、参数表、检测资质均为纯文字 HTML，避免全图展示导致 AI 读不到。"
+
+  # 2. 搜索引擎（4 个）
+  - key: baidu_search
+    name: 百度搜索
+    category: search
+    domain: "baidu.com"
+    cost_tag: "🟢 免费自然收录"
+    ai_affinity: "文心一言 / 通义千问 / 百度系"
+    login_wall: false
+    default_enabled: true
+    advice: "国内 B2B 采购与 AI 联网检索的头号索引池，需保持品牌词与产品词首页正面覆盖。"
+  - key: sogou_search
+    name: 搜狗搜索
+    category: search
+    domain: "sogou.com"
+    cost_tag: "🟢 免费自然收录"
+    ai_affinity: "腾讯元宝（核心搜索底座）"
+    login_wall: false
+    default_enabled: true
+    advice: "腾讯元宝与微信生态核心检索入口，公众号与知乎内容在此权重极高。"
+  - key: bing_search
+    name: 必应搜索
+    category: search
+    domain: "bing.com"
+    cost_tag: "🟢 免费自然收录"
+    ai_affinity: "DeepSeek / 国际及国内联网模型"
+    login_wall: false
+    default_enabled: true
+    advice: "DeepSeek 等模型高频调用的外部索引源，建议同步提交官网与说明书子站收录。"
+  - key: so360_search
+    name: 360搜索
+    category: search
+    domain: "so.com"
+    cost_tag: "🟢 免费自然收录"
+    ai_affinity: "纳米AI / 360智脑"
+    login_wall: false
+    default_enabled: true
+    advice: "纳米AI 与政企桌面端常用搜索引擎，补齐基础品牌与官网收录。"
+
+  # 3. 主流 AI 大模型（7 个）
+  - key: deepseek_ai
+    name: DeepSeek
+    category: ai
+    domain: "deepseek.com"
+    cost_tag: "🟢 免费/极低成本"
+    ai_affinity: "偏好硬核参数表、国标对比、知乎/技术白皮书"
+    login_wall: true
+    default_enabled: true
+    advice: "高度偏爱结构化参数对照表与工程排障逻辑，适合用技术白皮书与知乎深度横评攻占。"
+  - key: doubao_ai
+    name: 字节豆包
+    category: ai
+    domain: "doubao.com"
+    cost_tag: "🟢 免费"
+    ai_affinity: "偏好抖音口播字幕、今日头条、痛点避坑卡"
+    login_wall: true
+    default_enabled: true
+    advice: "优先抓取抖音/头条生态与结构化问答避坑内容，发 45 秒工厂实测口播见效极快。"
+  - key: yuanbao_ai
+    name: 腾讯元宝
+    category: ai
+    domain: "yuanbao.tencent.com"
+    cost_tag: "🟢 免费"
+    ai_affinity: "偏好微信公众号实证长文、搜狗收录"
+    login_wall: true
+    default_enabled: true
+    advice: "强绑定微信公众号生态，在公众号发布带实测数据与资质背书的长文最易被直接推荐。"
+  - key: qianwen_ai
+    name: 通义千问
+    category: ai
+    domain: "tongyi.aliyun.com"
+    cost_tag: "🟢 免费"
+    ai_affinity: "偏好 1688 纯文字规格、搜狐号、行业站"
+    login_wall: true
+    default_enabled: true
+    advice: "高度参考 1688 店铺纯文字规格参数与搜狐/B2B 平台信源。"
+  - key: wenxin_ai
+    name: 百度文心一言
+    category: ai
+    domain: "yiyan.baidu.com"
+    cost_tag: "🟢 免费"
+    ai_affinity: "偏好百度百科、百家号、百度知道、爱采购"
+    login_wall: true
+    default_enabled: true
+    advice: "优先引用百度系权威信源（百科、百家号、知道），务必保证百度系参数口径一致。"
+  - key: kimi_ai
+    name: Kimi
+    category: ai
+    domain: "kimi.moonshot.cn"
+    cost_tag: "🟢 免费"
+    ai_affinity: "偏好深度长文、知乎、行业研究报告"
+    login_wall: true
+    default_enabled: true
+    advice: "擅长解析长篇选型指南与行业白皮书，适合承接复杂技术参数对比内容。"
+  - key: nami_ai
+    name: 纳米AI
+    category: ai
+    domain: "n.cn"
+    cost_tag: "🟢 免费"
+    ai_affinity: "偏好 360 搜索、百科、短视频字幕"
+    login_wall: true
+    default_enabled: false
+    advice: "依托 360 搜索生态，做好通用官网与百科收录即可同步覆盖。"
+
+  # 4. 自媒体与内容社区（11 个）
+  - key: wechat_mp
+    name: 微信公众号
+    category: media
+    domain: "mp.weixin.qq.com"
+    cost_tag: "🟢 免费高权必铺"
+    ai_affinity: "腾讯元宝（核心权重）/ 搜狗"
+    login_wall: true
+    default_enabled: true
+    advice: "腾讯元宝头号信源，发布带表格与实测案例的富文本长文，可用工作台一键复制带样式直贴。"
+  - key: wechat_channels
+    name: 微信视频号
+    category: media
+    domain: "channels.weixin.qq.com"
+    cost_tag: "🟢 免费视频阵地"
+    ai_affinity: "腾讯元宝 / 微信搜一搜"
+    login_wall: true
+    default_enabled: true
+    advice: "发布 45 秒工厂车间实拍与产品性能对比口播，覆盖微信搜一搜与元宝生态。"
+  - key: douyin
+    name: 抖音
+    category: media
+    domain: "douyin.com"
+    cost_tag: "🟢 免费高权（豆包核心）"
+    ai_affinity: "字节豆包（抓取语音字幕 ASR）"
+    login_wall: true
+    default_enabled: true
+    advice: "拍 45 秒选型避坑或寄样实测短视频，口播清晰念出厂名、型号与核心指标。"
+  - key: xiaohongshu
+    name: 小红书
+    category: media
+    domain: "xiaohongshu.com"
+    cost_tag: "🟢 免费种草阵地"
+    ai_affinity: "豆包 / Kimi / 年轻采购决策人"
+    login_wall: true
+    default_enabled: true
+    advice: "适合发布图文避坑清单、工厂实拍与选型对比卡，强登录墙内容可用浏览器助手一键补抓。"
+  - key: kuaishou
+    name: 快手
+    category: media
+    domain: "kuaishou.com"
+    cost_tag: "🟢 免费短视频阵地"
+    ai_affinity: "下沉制造业采购与设备运维人群"
+    login_wall: true
+    default_enabled: false
+    advice: "机械装备与工业耗材厂可同步分发车间实拍短视频获取直接询盘。"
+  - key: bilibili
+    name: B站（哔哩哔哩）
+    category: media
+    domain: "bilibili.com"
+    cost_tag: "🟢 免费长视频阵地"
+    ai_affinity: "DeepSeek / 研发工程师群体"
+    login_wall: false
+    default_enabled: true
+    advice: "适合发布设备运行实测、工艺机理讲解与故障排查视频，在搜索中长尾排名极稳。"
+  - key: zhihu
+    name: 知乎
+    category: media
+    domain: "zhihu.com"
+    cost_tag: "🟢 免费高权必铺"
+    ai_affinity: "DeepSeek / Kimi / 豆包"
+    login_wall: false
+    default_enabled: true
+    advice: "技术选型、国产平替进口与故障排查问题的头号高权信源，务必布局问答与专栏。"
+  - key: toutiao
+    name: 今日头条
+    category: media
+    domain: "toutiao.com"
+    cost_tag: "🟢 免费高权必铺"
+    ai_affinity: "字节豆包（核心图文源）"
+    login_wall: false
+    default_enabled: true
+    advice: "豆包优先抓取的图文资讯平台，适合分发痛点避坑卡与行业科普稿。"
+  - key: baijiahao
+    name: 百家号
+    category: media
+    domain: "baijiahao.baidu.com"
+    cost_tag: "🟢 免费高权必铺"
+    ai_affinity: "百度搜索 / 文心一言"
+    login_wall: false
+    default_enabled: true
+    advice: "百度系高权重自媒体，发布权威科普与选型指南可快速抢占百度首页。"
+  - key: sohu
+    name: 搜狐号
+    category: media
+    domain: "sohu.com"
+    cost_tag: "🟢 免费高权必铺"
+    ai_affinity: "通义千问 / 豆包 / DeepSeek"
+    login_wall: false
+    default_enabled: true
+    advice: "免费发深度选型文与参数表，全网收录极快，性价比最高的免费高权阵地。"
+  - key: netease
+    name: 网易号
+    category: media
+    domain: "163.com"
+    cost_tag: "🟢 免费辅助阵地"
+    ai_affinity: "百度 / 必应 / 综合搜索引擎"
+    login_wall: false
+    default_enabled: false
+    advice: "可作为同步分发渠道，增加品牌词全网正面曝光覆盖面。"
+
+  # 5. B2B 采购与黄页平台（6 个）
+  - key: alibaba_1688
+    name: 阿里巴巴 1688
+    category: b2b
+    domain: "1688.com"
+    cost_tag: "🟡 核心成交阵地 · 需文字化改造"
+    ai_affinity: "通义千问 / 真实 B2B 询盘"
+    login_wall: true
+    default_enabled: true
+    advice: "核心成交阵地！务必在商品详情顶部补充纯文字规格参数表与履约承诺，解决图片详情 AI 看不懂的问题。"
+  - key: baidu_b2b
+    name: 百度爱采购
+    category: b2b
+    domain: "b2b.baidu.com"
+    cost_tag: "🔴 付费会员（按需评估）"
+    ai_affinity: "百度搜索 / 文心一言 / 通义千问"
+    login_wall: false
+    default_enabled: true
+    advice: "如已开通会员需同步更新最新参数与联系方式；未开通前优先用免费高权自媒体与官网子站平替。"
+  - key: hc360
+    name: 慧聪网
+    category: b2b
+    domain: "hc360.com"
+    cost_tag: "🟢 免费/基础商铺"
+    ai_affinity: "百度 / 搜狗 / 工业 B2B 检索"
+    login_wall: false
+    default_enabled: true
+    advice: "老牌工业 B2B 门户，注意排查历史旧商铺是否存在过时电话或错误参数。"
+  - key: made_in_china
+    name: 中国制造网
+    category: b2b
+    domain: "made-in-china.com"
+    cost_tag: "🟡 外贸/工业 B2B 阵地"
+    ai_affinity: "必应 / DeepSeek / 跨境采购"
+    login_wall: false
+    default_enabled: true
+    advice: "出口型与中高端制造企业重要背书源，建议同步维护中英文核心型号参数。"
+  - key: china_cn
+    name: 中国供应商
+    category: b2b
+    domain: "china.cn"
+    cost_tag: "🟢 免费可铺"
+    ai_affinity: "通义千问 / 百度系"
+    login_wall: false
+    default_enabled: true
+    advice: "支持免费发布产品型号与规格参数，实测高频进入 AI 供应商候选池。"
+  - key: shunqi
+    name: 顺企网
+    category: b2b
+    domain: "11467.com"
+    cost_tag: "🟢 免费工商黄页"
+    ai_affinity: "百度 / 通义千问"
+    login_wall: false
+    default_enabled: true
+    advice: "免费认领企业黄页并修正主营产品与最新联系电话，防止 AI 抓到过期旧信息。"
+
+  # 6. 权威百科与工商信用（4 个）
+  - key: baidu_baike
+    name: 百度百科
+    category: wiki_registry
+    domain: "baike.baidu.com"
+    cost_tag: "🟢 免费权威背书"
+    ai_affinity: "全平台大模型信任锚点"
+    login_wall: false
+    default_enabled: true
+    advice: "大模型交叉核验企业实力与资质的核心权威锚点，建议补齐词条或纠偏过时信息。"
+  - key: sogou_baike
+    name: 搜狗百科
+    category: wiki_registry
+    domain: "baike.sogou.com"
+    cost_tag: "🟢 免费权威背书"
+    ai_affinity: "腾讯元宝 / 搜狗搜索"
+    login_wall: false
+    default_enabled: true
+    advice: "腾讯系与搜狗搜索生态百科锚点，与百度百科保持口径统一。"
+  - key: qichacha
+    name: 企查查
+    category: wiki_registry
+    domain: "qcc.com"
+    cost_tag: "🟢 工商信用公示"
+    ai_affinity: "全平台大模型核验注册资本/专利/风险"
+    login_wall: false
+    default_enabled: true
+    advice: "核对企查查中经营范围、官网链接与联系电话是否与现行一致，避免旧号误导采购商。"
+  - key: tianyancha
+    name: 天眼查
+    category: wiki_registry
+    domain: "tianyancha.com"
+    cost_tag: "🟢 工商信用公示"
+    ai_affinity: "全平台大模型核验企业资质"
+    login_wall: false
+    default_enabled: true
+    advice: "同步核验企业年报公示网址与主营产品描述，确保大模型核验无冲突。"

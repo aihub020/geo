@@ -76,10 +76,25 @@
     </style>
   </head>
   <body>
-    <h3>🧩 GEO 真机采集助手（免填 ID · 极简版）</h3>
-    <div class="hint">只需选企业 → 点「1. 提取」→ 点「2. 上报」，无需填任何批次或题目 ID。</div>
+    <h3>🧩 GEO 真机采集助手（AI 实测 + 自媒体/B2B 吸取）</h3>
+    <div class="hint">自动识别当前网页：AI 平台抓回答，小红书/抖音/公众号/知乎/1688 一键吸取证据、同行靶子与痛点词。</div>
 
-    <label for="workspaceSelect">① 选择要入库的客户企业</label>
+    <label for="captureMode">① 采集模式（自动切换）</label>
+    <select id="captureMode">
+      <option value="ai_answer">🤖 AI 问答实测采集（DeepSeek / 豆包 / 元宝 / 千问）</option>
+      <option value="social_b2b">🧲 自媒体 / B2B 页面一键吸取（小红书 / 抖音 / 公众号 / 知乎 / 1688）</option>
+    </select>
+
+    <div id="socialPurposeWrap" style="display: none">
+      <label for="capturePurpose">吸取用途（入库后自动归档到对应实操台）</label>
+      <select id="capturePurpose">
+        <option value="self_evidence">✅ 我方已有阵地证据（更新全网阵地体检）</option>
+        <option value="competitor_target">🎯 同行爆款拆解靶子（扒皮盲区准备反超）</option>
+        <option value="buyer_pain_points">💬 评论区客户痛点词（反哺采购词库）</option>
+      </select>
+    </div>
+
+    <label for="workspaceSelect">② 选择要入库的客户企业</label>
     <div class="btn-row" style="margin-top: 4px">
       <select id="workspaceSelect" style="flex: 3; margin-top: 0">
         <option value="">正在连接本地工作台...</option>

@@ -526,6 +526,11 @@ class BenchmarkEnterpriseConfig(StrictSchema):
     sample_competitors: list[str] = Field(default_factory=list)
 
 
+class CompetitorDimensionConfig(StrictSchema):
+    key: str = Field(min_length=1, max_length=64)
+    label: str = Field(min_length=1, max_length=64)
+
+
 class IndustryPackConfig(StrictSchema):
     pack_id: str = Field(pattern=r"^[a-z0-9_]+$")
     name: str = Field(min_length=1)
@@ -538,6 +543,7 @@ class IndustryPackConfig(StrictSchema):
     platforms: IndustryPlatformsConfig
     question_templates: QuestionTemplatesConfig
     signal_sources: SignalSourcesConfig
+    default_competitor_dimensions: list[CompetitorDimensionConfig] = Field(default_factory=list)
 
 
 # ==============================================================================

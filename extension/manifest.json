@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "GEO 工作台 · C 端校准采集助手",
-  "version": "0.1.0",
-  "description": "白帽合规辅助插件：仅在用户主动点击时读取当前激活标签页可见 AI 回答、引用链接与推荐追问并截屏上报至本地 GEO 工作台。",
+  "name": "GEO 工作台 · 全网真机采集助手",
+  "version": "0.2.0",
+  "description": "白帽合规辅助插件：仅在用户主动点击时读取当前激活标签页的 AI 回答，或一键吸取小红书/抖音/公众号/知乎/1688页面证据、同行靶子与评论痛点词。",
   "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": [
     "http://localhost:8000/*",

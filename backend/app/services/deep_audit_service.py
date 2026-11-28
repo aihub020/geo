@@ -107,9 +107,7 @@ _PLATFORM_STRATEGY_MAP: dict[str, dict[str, str]] = {
     },
 }
 
-_COMPANY_ENTITY_RE = re.compile(
-    r"([\u4e00-\u9fa5]{2,14}(?:硅藻土|助滤剂|矿业|新材料|非金属矿|过滤材料|滤材|环保科技|实业|化工)(?:有限(?:责任)?公司|厂|集团|股份)?)"
-)
+from app.services.full_diagnosis_service import extract_generic_company_entities
 
 
 def _extract_real_competitors_from_answers(
@@ -118,7 +116,7 @@ def _extract_real_competitors_from_answers(
     self_terms: set[str],
     tracked_entities: list[dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """从真实 AI 回答中自动扒出所有抢单同行（含未入库的东北矿企/贸易商），并关联其被引用的网页。"""
+    """从真实 AI 回答中自动扒出所有抢单同行（100% 跨行业通用），并关联其被引用的网页。"""
     comp_stats: dict[str, dict[str, Any]] = {}
 
     for rec in records:
@@ -137,14 +135,8 @@ def _extract_real_competitors_from_answers(
                 continue
             found_in_rec[name] = item["rank_position"]
 
-        # 2. 补充从正文提取带工业企业后缀的真实厂名（过滤“这是一家/医用级/工业级”等非厂名描述）
-        _BAD_PREFIXES = ("这是", "一家", "医用级", "工业级", "食品级", "环保级", "优质", "高纯", "普通", "常规", "国产", "进口", "白色", "煅烧", "助熔", "下设", "硅藻土")
-        for m in _COMPANY_ENTITY_RE.finditer(text):
-            cname = m.group(1).strip()
-            if len(cname) < 4 or cname.startswith(_BAD_PREFIXES) or "以及" in cname:
-                continue
-            if any(st in cname.lower() or cname.lower() in st for st in self_terms):
-                continue
+        # 2. 补充从正文提取跨行业通用工业企业名（彻底废除单行业写死正则）
+        for cname in extract_generic_company_entities(text, self_terms=self_terms):
             if cname not in found_in_rec:
                 found_in_rec[cname] = None
 
@@ -212,41 +204,24 @@ def _audit_enterprise_blind_spots(
 
 
 def _build_high_margin_niches(industry_pack: str, enterprise_profile: dict[str, Any]) -> list[dict[str, str]]:
-    """结合企业真实优势（如自有矿山+SC证+华南仓+免费寄样），输出可落地的非红海高利润切入方向。"""
-    if industry_pack == "diatomite":
-        return [
-            {
-                "niche": "国产平替进口 Celite（赛力特）/ EP 牌号高端助滤剂",
-                "margin_level": "⭐⭐⭐⭐⭐ 极高毛利（替代进口溢价 30%–50%）",
-                "why_fit": "贵司具备「自有矿山 + SC食品证 + 免费寄样」，天然契合精酿啤酒厂、高端葡萄酒与医药发酵企业降本替代进口的刚需。",
-                "first_step": "立刻用工作台生成《森大牌号 vs 进口 Celite 545 物理参数对照表》，发到知乎、搜狐与 1688 顶部文字栏。",
-            },
-            {
-                "niche": "锂电池隔膜涂覆 / 固态电池复合电解质用高纯超细硅藻土",
-                "margin_level": "⭐⭐⭐⭐⭐ 高门槛蓝海（新能源大单）",
-                "why_fit": "OpenAlex 全球论文与产业信号持续升温，传统卖普通过滤土的贸易商根本不懂电芯级孔径与铁含量控制，抢先发声就能锁住研发总工。",
-                "first_step": "发布《锂电隔膜涂覆用高纯硅藻土孔径与除铁指标要求》技术干货，挂上“支持实验室梯度小试寄样”钩子。",
-            },
-            {
-                "niche": "硫酸钒催化剂载体专用高强度耐酸硅藻土",
-                "margin_level": "⭐⭐⭐⭐ 稳定工业复购大单",
-                "why_fit": "实测发现宽泛过滤词极卷，但化工催化剂载体这类细分工况竞争者极少，且采购周期长、粘性极强。",
-                "first_step": "针对化工工况撰写耐酸性、抗压强度与煅烧工艺选型文，精准收割化工院与催化剂厂采购询盘。",
-            },
-            {
-                "niche": "华南区食品饮料/食用油厂「当日达现货 + 免费小试」急单市场",
-                "margin_level": "⭐⭐⭐⭐ 差异化服务溢价（打痛东北远途慢物流）",
-                "why_fit": "东北矿企发货到华南周期长、断货风险高；贵司「华南仓现货 + SC证」是绝杀武器，却在 AI 搜索里几乎零曝光！",
-                "first_step": "在地域采购词（广东/华南/珠三角啤酒与食用油厂）集中铺设“华南仓现货直发 + 免费寄样”结构化内容。",
-            },
-        ]
+    """跨行业通用动态蓝海方向生成（严禁写死任何单一行业分支，完全基于企业自身产品与优势底牌动态拼装）。"""
+    products = [str(p).strip() for p in (enterprise_profile.get("main_products") or []) if str(p).strip()]
+    advantages = [str(a).strip() for a in (enterprise_profile.get("core_advantages") or []) if str(a).strip()]
+    primary_prod = products[0] if products else "核心工业产品"
+    adv_text = "、".join(advantages[:3]) if advantages else "源头工厂产能与检测背书"
     return [
         {
-            "niche": "国产平替进口高端牌号细分工况",
+            "niche": f"{primary_prod} · 国产平替进口标杆牌号细分工况",
             "margin_level": "⭐⭐⭐⭐⭐ 高毛利蓝海",
-            "why_fit": "结合企业核心资质与免费寄样能力，避开通用红海价格战。",
-            "first_step": "制作横向指标对比表并铺设至知乎、搜狐与 1688 文字参数栏。",
-        }
+            "why_fit": f"结合贵司「{adv_text}」，直接承接中高端客户降本替代进口品牌的刚需，避开通用低价内卷。",
+            "first_step": f"制作《{primary_prod}核心参数与进口标杆牌号对照表》，同步铺设至知乎、搜狐号、公众号与 1688 顶部文字栏。",
+        },
+        {
+            "niche": f"{primary_prod} · 高要求定制工况与故障排障选型场景",
+            "margin_level": "⭐⭐⭐⭐ 稳定工业复购大单",
+            "why_fit": "宽泛品类词竞争激烈，但具体工况选型、异常排障与验收标准类长尾问题同行内容极度稀缺，最易锁定工程师与采购决策人。",
+            "first_step": f"围绕「{primary_prod}」常见工况故障与验收标准发布工程干货，并挂载“支持按工况实验室小试与定向寄样”钩子。",
+        },
     ]
 
 
@@ -529,7 +504,7 @@ def run_one_click_deep_audit(
     *,
     company_name: str,
     website_url: str,
-    industry_pack: str = "diatomite",
+    industry_pack: str = "general_b2b",
     competitors: list[str] | None = None,
     enterprise_profile: dict[str, Any] | None = None,
     ai_mode: Literal["mock", "live"] = "mock",

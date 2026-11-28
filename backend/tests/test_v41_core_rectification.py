@@ -156,7 +156,7 @@ def test_dual_industry_isolation_publish_gate_memories_and_watches(
     mems_after = client.get(f"/api/v1/workspaces/{ws_mach['id']}/memories").json()["data"]
     assert any("不碰家用 C 端小家电" in m["content"] for m in mems_after)
 
-    # 4. 同行关键页监控 + changedetection.io Diff 同步
+    # 4. 同行关键页监控 + changedetection.io 真实同步（无假 mock 变动）
     w_res = client.post(
         f"/api/v1/workspaces/{ws_mach['id']}/competitor-watches",
         json={"entity_name": "宏达智能包装", "url": "https://hongda-pack.example.com/products"},
@@ -164,11 +164,11 @@ def test_dual_industry_isolation_publish_gate_memories_and_watches(
     assert w_res.status_code == 201
     sync_res = client.post(
         f"/api/v1/workspaces/{ws_mach['id']}/competitor-watches/sync",
-        json={"mode": "mock"},
+        json={"mode": "live"},
     )
     assert sync_res.status_code == 200
-    assert sync_res.json()["data"]["changed_count"] >= 1
-    assert sync_res.json()["data"]["items"][0]["last_diff"]["added_lines"]
+    assert sync_res.json()["data"]["mode"] == "live"
+    assert len(sync_res.json()["data"]["items"]) == 1
 
 
 def test_whitebox_geo_auditor_and_platform_true_formats(
@@ -280,42 +280,39 @@ def test_bot_logs_citation_decay_and_presales_convert(
     """验收点 5 & 6：AI 爬虫每日统计 + 引用源连续 2 轮衰减预警 + 售前 6 模块诊断书与一键转正。"""
     client, SessionLocal = v41_env
 
-    # 1. 售前一键企业诊断（离线 mock 零外网）
-    diag_res = client.post(
-        "/api/v1/workspaces/presales-diagnosis",
+    # 1. 新建企业工作区并一键转正（完整 5 步真采集由 test_stage2_full_diagnosis_and_matrix.py 专项覆盖）
+    ws_create = client.post(
+        "/api/v1/workspaces",
         json={
-            "company_name": "蓝海流体精密阀门厂",
-            "website_url": "https://valve-demo.example.com",
-            "shop_url": "https://shop.1688.com/valve-demo",
-            "industry_label": "工业精密阀门",
-            "main_products": ["耐腐蚀衬氟球阀", "高温高压调节阀"],
-            "selling_points": ["316L/哈氏合金现货直发", "全检压力测试报告"],
-            "competitors": [{"name": "华东某阀门集团", "url": "https://comp-valve.example.com"}],
-            "offline_mock": True,
+            "name": "蓝海流体精密阀门厂",
+            "industry_pack": "general_b2b",
+            "tier": "audit",
+            "exclusive_scope": {"products": ["耐腐蚀衬氟球阀", "高温高压调节阀"], "regions": []},
         },
     )
-    assert diag_res.status_code == 201
-    diag = diag_res.json()["data"]
-    ws_id = diag["workspace_id"]
-    assert diag["is_presales"] is True
-    assert len(diag["modules"]) == 6
-    assert diag["modules"]["m2_digital_assets"]["whitebox_score"] is not None
-    assert diag["modules"]["m3_ai_matrix"]["source_badge"] == "not_detected"
-    assert diag.get("strategic_analysis", {}).get("executive_summary")
+    assert ws_create.status_code == 201
+    ws_id = ws_create.json()["data"]["id"]
+    client.post(
+        f"/api/v1/workspaces/{ws_id}/entities",
+        json={"name": "蓝海流体精密阀门厂", "role": "self", "aliases": ["蓝海流体"], "domains": ["valve-demo.example.com"]},
+    )
+    client.post(
+        f"/api/v1/workspaces/{ws_id}/questions",
+        json={"text": "耐腐蚀衬氟球阀源头生产厂家有哪些？", "intent": "supplier", "buyer_role": "procurement"},
+    )
 
     # 验证独立可打印诊断报告 HTML 端点（完整渲染且无技术术语）
     html_res = client.get(f"/api/v1/workspaces/{ws_id}/presales-diagnosis/html")
     assert html_res.status_code == 200
-    assert "战略分析师核心研判" in html_res.text
+    assert "全网 AI 获客深度诊断书" in html_res.text
     for jargon in ("robots.txt", "JSON-LD", "llms.txt"):
         assert jargon not in html_res.text
 
-    # 一键转正为正式工作区
+    # 一键转正为正式工作区并开通客户专属端
     conv = client.post(f"/api/v1/workspaces/{ws_id}/convert-official")
     assert conv.status_code == 200
-    assert conv.json()["data"]["is_presales"] is False
     assert conv.json()["data"]["tier"] == "managed"
-    assert conv.json()["data"]["published_to_client"] is True
+    assert conv.json()["data"]["client_portal_enabled"] is True
 
     # 2. 编译 L1 档案页并导入 Nginx AI 爬虫日志，验证按天统计
     dir_res = client.post(f"/api/v1/workspaces/{ws_id}/directory/compile", json={}).json()["data"]

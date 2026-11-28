@@ -139,6 +139,31 @@ def quick_capture_calibration(
     return ApiResponse(data=data)
 
 
+class SocialB2bPageCaptureRequest(BaseModel):
+    workspace_id: str = Field(min_length=1)
+    platform: str = Field(default="web_page", max_length=64)
+    purpose: str = Field(default="self_evidence", pattern="^(self_evidence|competitor_target|buyer_pain_points)$")
+    page_url: str = Field(min_length=1, max_length=1024)
+    title: str = Field(default="", max_length=300)
+    author: str = Field(default="", max_length=128)
+    body_text: str = Field(default="")
+    pain_points: list[str] = Field(default_factory=list)
+
+
+@router.post(
+    "/calibration/page-capture",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ApiResponse[dict[str, Any]],
+)
+def capture_social_b2b_page_endpoint(
+    payload: SocialB2bPageCaptureRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """浏览器真机采集助手：自媒体/B2B 页面一键吸取（我方阵地证据 / 同行爆款靶子 / 评论痛点词）。"""
+    data = calibration_service.capture_social_b2b_page(db, payload.model_dump())
+    return ApiResponse(data=data)
+
+
 @router.get("/workspaces/{workspace_id}/calibration/screenshots/{filename}")
 def get_calibration_screenshot(workspace_id: str, filename: str) -> FileResponse:
     """安全读取归属当前工作区的 C 端校准截图。"""

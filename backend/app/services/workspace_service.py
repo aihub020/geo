@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_config_bundle
 from app.core.errors import AppError, ErrorCode
-from app.db.models import Entity, EntityRole, Workspace
+from app.db.models import Entity, EntityRole, Workspace, WorkspaceTier
 from app.metrics.oa_dashboard import normalize_enabled_channels
 
 
@@ -94,7 +94,7 @@ def create_workspace(db: Session, payload: dict[str, Any]) -> Workspace:
     ws = Workspace(
         name=payload["name"].strip(),
         industry_pack=payload["industry_pack"],
-        tier=payload["tier"],
+        tier=payload.get("tier", WorkspaceTier.AUDIT),
         is_exclusive=bool(payload.get("is_exclusive", False)),
         exclusive_scope=normalize_exclusive_scope(payload.get("exclusive_scope")),
         monthly_budget_cny=resolved_budget,
@@ -619,9 +619,9 @@ def sync_competitor_watches(
     db: Session,
     workspace_id: str,
     *,
-    mode: str = "mock",
+    mode: str = "live",
 ) -> dict[str, Any]:
-    """同步 changedetection.io 同行页面每周变动 Diff（支持离线 mock 与真实容器 live 双模式）。"""
+    """同步 changedetection.io 同行页面变动 Diff（严禁编造假网址或默认 mock 假变动）。"""
     from datetime import datetime, timezone
     import httpx
 
@@ -630,22 +630,20 @@ def sync_competitor_watches(
     cfg = dict(ws.whitelabel_config or {})
     watches = list(cfg.get("competitor_watches") or [])
 
-    # 若尚未配置监控 URL，自动从当前工作区竞品实体的 domains 生成初始监控项
+    # 若尚未配置监控 URL，仅从有真实域名的竞品实体自动生成监控项（绝不编造假网址）
     if not watches:
         comp_entities = list_entities(db, workspace_id, role=EntityRole.COMPETITOR)
-        for ce in comp_entities[:3]:
-            domain = (ce.domains or [""])[0]
-            target_url = (
-                domain
-                if domain.startswith(("http://", "https://"))
-                else (f"https://{domain}" if domain else f"https://example-competitor.local/{ce.id[:8]}")
-            )
+        for ce in comp_entities[:5]:
+            domain = str((ce.domains or [""])[0] or "").strip()
+            if not domain or "example-competitor.local" in domain:
+                continue
+            target_url = domain if domain.startswith(("http://", "https://")) else f"https://{domain}"
             watches.append(
                 {
                     "id": ce.id,
                     "entity_name": ce.name,
                     "url": target_url,
-                    "note": "自动关联同行实体",
+                    "note": "自动关联同行真实官网",
                     "watch_uuid": None,
                     "status": "pending",
                     "last_checked_at": None,
@@ -655,81 +653,63 @@ def sync_competitor_watches(
                 }
             )
 
+    # 清理历史遗留的任何离线假监控网址
+    watches = [w for w in watches if "example-competitor.local" not in str(w.get("url") or "")]
+
     now_iso = datetime.now(timezone.utc).isoformat()
     synced_count = 0
     changed_count = 0
     live_error: str | None = None
     live_watches_map: dict[str, Any] = {}
 
-    if mode == "live":
-        base_url = (
-            bundle.env.changedetection_base_url or bundle.settings.signals.changedetection.base_url
-        ).rstrip("/")
-        headers: dict[str, str] = {}
-        if bundle.env.changedetection_api_key:
-            headers["x-api-key"] = bundle.env.changedetection_api_key
-        try:
-            with httpx.Client(timeout=float(bundle.settings.signals.http_timeout_s)) as client:
-                resp = client.get(f"{base_url}/api/v1/watch", headers=headers)
-                resp.raise_for_status()
-                raw_map = resp.json()
-                if isinstance(raw_map, dict):
-                    live_watches_map = raw_map
-        except Exception as exc:
-            live_error = f"changedetection.io ({base_url}) 暂不可达，已保持本地状态：{exc}"
+    base_url = (
+        bundle.env.changedetection_base_url or bundle.settings.signals.changedetection.base_url
+    ).rstrip("/")
+    headers: dict[str, str] = {}
+    if bundle.env.changedetection_api_key:
+        headers["x-api-key"] = bundle.env.changedetection_api_key
+    try:
+        with httpx.Client(timeout=float(bundle.settings.signals.http_timeout_s)) as client:
+            resp = client.get(f"{base_url}/api/v1/watch", headers=headers)
+            resp.raise_for_status()
+            raw_map = resp.json()
+            if isinstance(raw_map, dict):
+                live_watches_map = raw_map
+    except Exception as exc:
+        live_error = f"changedetection.io ({base_url}) 暂不可达：{exc}"
 
     for w in watches:
         w_url = str(w.get("url") or "").strip().lower()
-        entity_name = str(w.get("entity_name") or "同行")
-        if mode == "mock":
-            w["status"] = "changed"
-            w["last_checked_at"] = now_iso
-            w["diff_summary"] = f"{entity_name} 产品参数页更新了 2 处规格说明与交付周期承诺"
+        matched_uid = None
+        matched_info: dict[str, Any] | None = None
+        for uid, info in live_watches_map.items():
+            if isinstance(info, dict) and str(info.get("url") or "").strip().lower().rstrip("/") == w_url.rstrip("/"):
+                matched_uid = str(uid)
+                matched_info = info
+                break
+        w["last_checked_at"] = now_iso
+        if matched_info is not None:
+            w["watch_uuid"] = matched_uid
+            last_changed = int(matched_info.get("last_changed") or 0)
+            w["status"] = "changed" if last_changed > 0 else "unchanged"
+            w["diff_summary"] = (
+                f"changedetection.io 监测到页面最近变更时间戳 {last_changed}"
+                if last_changed > 0
+                else "近周期页面无内容变动"
+            )
             w["last_diff"] = {
-                "before": f"{entity_name} 标准型产品：常规交期 7-10 天，支持常规工况咨询。",
-                "after": f"{entity_name} 标准型/定制型产品：新增 2026 批次质检参数表，常规现货 48 小时发货，新增在线寄样入口。",
-                "added_lines": [
-                    "+ 新增 2026 批次质检参数表（纯文本 HTML 表格）",
-                    "+ 常规现货 48 小时发货，新增在线寄样入口",
-                ],
-                "removed_lines": [
-                    "- 常规交期 7-10 天",
-                ],
-                "source": "changedetection.io (离线演练样本)",
+                "before": "上一快照版本",
+                "after": f"最新快照（监控 ID: {matched_uid}）",
+                "added_lines": [f"+ 页面于时间戳 {last_changed} 发生内容变更"] if last_changed > 0 else [],
+                "removed_lines": [],
+                "source": "changedetection.io (真实容器)",
             }
             synced_count += 1
-            changed_count += 1
+            if last_changed > 0:
+                changed_count += 1
         else:
-            matched_uid = None
-            matched_info: dict[str, Any] | None = None
-            for uid, info in live_watches_map.items():
-                if isinstance(info, dict) and str(info.get("url") or "").strip().lower().rstrip("/") == w_url.rstrip("/"):
-                    matched_uid = str(uid)
-                    matched_info = info
-                    break
-            w["last_checked_at"] = now_iso
-            if matched_info is not None:
-                w["watch_uuid"] = matched_uid
-                last_changed = int(matched_info.get("last_changed") or 0)
-                w["status"] = "changed" if last_changed > 0 else "unchanged"
-                w["diff_summary"] = (
-                    f"changedetection.io 监测到页面最近变更时间戳 {last_changed}"
-                    if last_changed > 0
-                    else "近周期页面无内容变动"
-                )
-                w["last_diff"] = {
-                    "before": "上一快照版本",
-                    "after": f"最新快照（监控 ID: {matched_uid}）",
-                    "added_lines": [f"+ 页面于时间戳 {last_changed} 发生内容变更"] if last_changed > 0 else [],
-                    "removed_lines": [],
-                    "source": "changedetection.io (真实容器)",
-                }
-                synced_count += 1
-                if last_changed > 0:
-                    changed_count += 1
-            else:
-                w["status"] = "untracked_in_service"
-                w["diff_summary"] = live_error or "changedetection.io 容器中尚未添加该 URL 监控任务"
+            w["status"] = "offline" if live_error else "untracked_in_service"
+            w["diff_summary"] = live_error or "changedetection.io 容器中尚未添加该 URL 监控任务"
 
     cfg["competitor_watches"] = watches
     ws.whitelabel_config = cfg
@@ -737,9 +717,209 @@ def sync_competitor_watches(
     db.refresh(ws)
     return {
         "workspace_id": ws.id,
-        "mode": mode,
+        "mode": "live",
         "synced_count": synced_count,
         "changed_count": changed_count,
         "live_error": live_error,
         "items": watches,
+    }
+
+
+def _get_default_competitor_dimensions(industry_pack: str) -> list[dict[str, str]]:
+    """从配置包读取默认同行对比维度列表（严禁硬编码）。"""
+    bundle = get_config_bundle()
+    pack = bundle.industry_packs.get(industry_pack) or bundle.industry_packs.get("general_b2b")
+    if pack and pack.default_competitor_dimensions:
+        return [{"key": d.key, "label": d.label} for d in pack.default_competitor_dimensions]
+    general = bundle.industry_packs.get("general_b2b")
+    if general and general.default_competitor_dimensions:
+        return [{"key": d.key, "label": d.label} for d in general.default_competitor_dimensions]
+    return [
+        {"key": "biz_type", "label": "厂家性质(源头/贸易)"},
+        {"key": "core_spec", "label": "核心技术参数公开度"},
+        {"key": "certs", "label": "权威认证与检测报告"},
+        {"key": "delivery", "label": "现货仓储与交期承诺"},
+        {"key": "sample_policy", "label": "免费寄样/小试服务"},
+    ]
+
+
+def get_competitor_matrix(db: Session, workspace_id: str) -> dict[str, Any]:
+    """获取当前企业千企千面可编辑《同行综合实力对比表》（严守 21 表上限，零新增表）。"""
+    from app.db.models import AnswerMention, PresenceAudit
+
+    ws = get_workspace(db, workspace_id)
+    cfg = dict(ws.whitelabel_config or {})
+    dimensions = cfg.get("competitor_dimensions")
+    if not isinstance(dimensions, list) or not dimensions:
+        dimensions = _get_default_competitor_dimensions(ws.industry_pack)
+
+    entities = list_entities(db, workspace_id)
+    # 统计每个实体在 AI 回答中的真实推荐次数
+    mention_rows = list(
+        db.scalars(
+            select(AnswerMention).where(AnswerMention.workspace_id == workspace_id)
+        ).all()
+    )
+    ai_rec_counts: dict[str, int] = {}
+    for m in mention_rows:
+        if m.recommended:
+            ai_rec_counts[m.entity_id] = ai_rec_counts.get(m.entity_id, 0) + 1
+
+    # 统计全网平台覆盖数
+    audits = list(
+        db.scalars(
+            select(PresenceAudit).where(PresenceAudit.workspace_id == workspace_id)
+        ).all()
+    )
+    self_platform_covered = sum(1 for a in audits if (a.score or 0) >= 50)
+
+    rows: list[dict[str, Any]] = []
+    for ent in entities:
+        anchors = dict(ent.anchors or {})
+        dim_vals = dict(anchors.get("dimension_values") or {})
+        crawl_summary = dict(anchors.get("crawl_summary") or {})
+        rows.append(
+            {
+                "entity_id": ent.id,
+                "name": ent.name,
+                "role": ent.role.value,
+                "domains": list(ent.domains or []),
+                "objective_metrics": {
+                    "covered_platforms": self_platform_covered if ent.role == EntityRole.SELF else int(anchors.get("covered_platforms") or 0),
+                    "search_top_hits": int(anchors.get("search_top_hits") or 0),
+                    "ai_recommended_count": ai_rec_counts.get(ent.id, 0),
+                },
+                "dimension_values": {d["key"]: str(dim_vals.get(d["key"]) or "") for d in dimensions},
+                "crawl_summary": crawl_summary,
+            }
+        )
+
+    # 我方排第一，其余同行按 AI 推荐次数与搜索命中降序
+    rows.sort(
+        key=lambda r: (
+            0 if r["role"] == EntityRole.SELF.value else 1,
+            -r["objective_metrics"]["ai_recommended_count"],
+            -r["objective_metrics"]["search_top_hits"],
+        )
+    )
+    return {
+        "workspace_id": ws.id,
+        "workspace_name": ws.name,
+        "dimensions": dimensions,
+        "rows": rows,
+    }
+
+
+def update_competitor_dimensions(
+    db: Session,
+    workspace_id: str,
+    dimensions: list[dict[str, str]],
+) -> dict[str, Any]:
+    """自由增、删、改、排序指定企业的同行对比维度列（持久化至 whitelabel_config）。"""
+    ws = get_workspace(db, workspace_id)
+    cleaned: list[dict[str, str]] = []
+    seen_keys: set[str] = set()
+    for idx, d in enumerate(dimensions):
+        label = str(d.get("label") or "").strip()
+        if not label:
+            continue
+        key = str(d.get("key") or f"dim_{idx + 1}").strip()
+        if not key or key in seen_keys:
+            key = f"dim_{idx + 1}"
+        seen_keys.add(key)
+        cleaned.append({"key": key, "label": label})
+
+    if not cleaned:
+        raise AppError(ErrorCode.BAD_REQUEST, "至少保留 1 个同行对比指标列")
+
+    cfg = dict(ws.whitelabel_config or {})
+    cfg["competitor_dimensions"] = cleaned
+    ws.whitelabel_config = cfg
+    db.commit()
+    db.refresh(ws)
+    return get_competitor_matrix(db, workspace_id)
+
+
+def update_entity_matrix_values(
+    db: Session,
+    workspace_id: str,
+    entity_id: str,
+    *,
+    dimension_values: dict[str, str] | None = None,
+    auto_extract: bool = False,
+    target_url: str | None = None,
+    fetcher: Any = None,
+) -> dict[str, Any]:
+    """在线修订任意同行/我方在对比指标上的内容，或自动爬取同行网页按当前列定义抽取填充。"""
+    import re
+    from app.providers.crawl.website_auditor import extract_competitor_page_markdown
+
+    ws = get_workspace(db, workspace_id)
+    ent = db.scalar(
+        select(Entity).where(Entity.workspace_id == workspace_id, Entity.id == entity_id)
+    )
+    if ent is None:
+        raise AppError(ErrorCode.NOT_FOUND, f"未找到实体：{entity_id}")
+
+    anchors = dict(ent.anchors or {})
+    dim_vals = dict(anchors.get("dimension_values") or {})
+
+    if dimension_values:
+        for k, v in dimension_values.items():
+            dim_vals[str(k).strip()] = str(v).strip()
+
+    extracted_meta: dict[str, Any] | None = None
+    if auto_extract:
+        url = (target_url or (ent.domains[0] if ent.domains else "")).strip()
+        if not url:
+            raise AppError(ErrorCode.BAD_REQUEST, "该实体尚未配置官网/参考网址，请先填写网址后再自动提取")
+        crawled = extract_competitor_page_markdown(url, fetcher=fetcher)
+        md_text = str(crawled.get("markdown") or "")
+        extracted_meta = {
+            "url": crawled.get("url"),
+            "title": crawled.get("title"),
+            "word_count": crawled.get("word_count", 0),
+            "engine": crawled.get("engine"),
+        }
+        # 基于抓取到的纯文本按常见维度关键词启发式抽取
+        cfg = dict(ws.whitelabel_config or {})
+        dims = cfg.get("competitor_dimensions") or _get_default_competitor_dimensions(ws.industry_pack)
+        for d in dims:
+            k = d["key"]
+            if dimension_values and k in dimension_values:
+                continue
+            label = d["label"]
+            if any(w in label for w in ("性质", "源头", "工厂", "贸易")):
+                if any(w in md_text for w in ("源头工厂", "生产厂家", "自有工厂", "制造基地", "生产基地")):
+                    dim_vals[k] = "宣称源头生产厂家"
+                elif any(w in md_text for w in ("贸易", "代理", "经销")):
+                    dim_vals[k] = "贸易/经销型"
+                else:
+                    dim_vals[k] = "网页未明确注明厂家性质"
+            elif any(w in label for w in ("参数", "规格", "指标")):
+                nums = re.findall(r"\d+(?:\.\d+)?\s*(?:mm|μm|um|℃|MPa|kg|t|目|%|rpm|kW|V|Hz)", md_text, re.I)
+                dim_vals[k] = f"公开 {len(nums)} 处具体数值指标" if nums else "未见纯文字规格参数表"
+            elif any(w in label for w in ("认证", "资质", "检测", "专利")):
+                certs = re.findall(r"(?:ISO\s*\d+|CE|RoHS|UL|SC|高新技术企业|专精特新|专利)", md_text, re.I)
+                uniq = list(dict.fromkeys(certs))[:4]
+                dim_vals[k] = "、".join(uniq) if uniq else "未检出明确认证标识"
+            elif any(w in label for w in ("现货", "交期", "仓储", "发货")):
+                m = re.search(r"([^。；;\n]{0,16}(?:现货|发货|交期|仓库)[^。；;\n]{0,18})", md_text)
+                dim_vals[k] = m.group(1).strip() if m else "未写明现货/交期承诺"
+            elif any(w in label for w in ("寄样", "小试", "样品", "售后", "质保")):
+                m = re.search(r"([^。；;\n]{0,16}(?:寄样|样品|小试|质保|售后)[^。；;\n]{0,18})", md_text)
+                dim_vals[k] = m.group(1).strip() if m else "未写明寄样/质保政策"
+            else:
+                dim_vals.setdefault(k, f"已抓取 {crawled.get('word_count', 0)} 字待人工核对")
+        anchors["crawl_summary"] = extracted_meta
+
+    anchors["dimension_values"] = dim_vals
+    ent.anchors = anchors
+    db.commit()
+    db.refresh(ent)
+    return {
+        "entity_id": ent.id,
+        "name": ent.name,
+        "dimension_values": dim_vals,
+        "extracted_meta": extracted_meta,
     }
