@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_config_bundle
 from app.core.errors import AppError, ErrorCode
 from app.db.models import Entity, EntityRole, Workspace
+from app.metrics.oa_dashboard import normalize_enabled_channels
 
 
 def _normalize_string_list(values: list[str] | None) -> list[str]:
@@ -376,3 +377,25 @@ def bootstrap_benchmark_entities(db: Session, workspace_id: str) -> dict[str, An
         "skipped_count": skipped_count,
         "entities": list_entities(db, ws.id),
     }
+
+
+def get_workspace_enabled_channels(ws: Workspace) -> list[str]:
+    """读取工作区在 whitelabel_config 中配置的弹性启用渠道列表。"""
+    cfg = ws.whitelabel_config or {}
+    return normalize_enabled_channels(cfg.get("enabled_channels"))
+
+
+def update_workspace_channels(
+    db: Session,
+    workspace_id: str,
+    enabled_channels: list[str],
+) -> Workspace:
+    """更新工作区弹性渠道开关（存储于 whitelabel_config，严守 21 表封顶）。"""
+    ws = get_workspace(db, workspace_id)
+    normalized = normalize_enabled_channels(enabled_channels)
+    cfg = dict(ws.whitelabel_config or {})
+    cfg["enabled_channels"] = normalized
+    ws.whitelabel_config = cfg
+    db.commit()
+    db.refresh(ws)
+    return ws

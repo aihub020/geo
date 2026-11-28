@@ -6,9 +6,12 @@ export const API_PREFIX = import.meta.env.VITE_API_PREFIX || "/api/v1";
 
 export const API_ENDPOINTS = {
   HEALTH: `${API_PREFIX}/health`,
+  SYSTEM_ADMIN_OVERVIEW: `${API_PREFIX}/system/admin-overview`,
+  SYSTEM_BANNED_WORDS: `${API_PREFIX}/system/banned-words`,
   INDUSTRY_PACKS: `${API_PREFIX}/industry-packs`,
   WORKSPACES: `${API_PREFIX}/workspaces`,
   workspaceDetail: (workspaceId: string) => `${API_PREFIX}/workspaces/${workspaceId}`,
+  workspaceChannels: (workspaceId: string) => `${API_PREFIX}/workspaces/${workspaceId}/channels`,
   workspaceConflictCheck: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/conflict-check`,
   workspaceEntities: (workspaceId: string) =>
@@ -85,6 +88,8 @@ export const API_ENDPOINTS = {
     `${API_PREFIX}/workspaces/${workspaceId}/hallucinations`,
   workspaceMetricsOverview: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/metrics/overview`,
+  workspaceOaHome: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/oa-home`,
   workspaceMetricsDiff: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/metrics/diff`,
   workspaceMetricsTimeline: (workspaceId: string) =>
@@ -93,6 +98,8 @@ export const API_ENDPOINTS = {
     `${API_PREFIX}/workspaces/${workspaceId}/reports/visibility-audit`,
   workspaceMonthlyAssessmentReport: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/reports/monthly-assessment`,
+  workspaceWechatIcebreaker: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/reports/wechat-icebreaker`,
   SIGNAL_PROVIDERS: `${API_PREFIX}/signals/providers`,
   SIGNALS_FETCH: `${API_PREFIX}/signals/fetch`,
   SIGNALS_LIST: `${API_PREFIX}/signals`,

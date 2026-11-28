@@ -462,13 +462,13 @@ output_schema: "EntityMentionJudgment"  # 对应 Pydantic Schema 类名
 
 | 模块 | 核心接口 |
 |---|---|
-| 系统与工作区 | `GET /health`、`POST/GET /workspaces`、`GET /workspaces/{id}/conflict-check`、`POST/GET /workspaces/{id}/entities` |
+| 系统与工作区 | `GET /health`、`GET /system/admin-overview`、`PUT /system/banned-words`、`POST/GET /workspaces`、`PATCH /workspaces/{id}/channels`、`GET /workspaces/{id}/conflict-check`、`POST/GET /workspaces/{id}/entities` |
 | 资料与事实 | `POST /workspaces/{id}/documents/upload`、`POST /documents/{doc_id}/parse`、`GET/PATCH /workspaces/{id}/facts`、`POST /workspaces/{id}/facts/export-signoff` |
 | 体检与流程 | `POST /workspaces/{id}/audits/run`、`GET /workspaces/{id}/audits`、`POST /workspaces/{id}/inquiries/import`、`GET /workspaces/{id}/process-diagnosis` |
 | 蓝海情报 | `GET /signals/providers`、`POST /signals/fetch`、`GET /signals`、`POST /signals/topics/analyze`、`GET /signals/topics`、`POST /workspaces/{id}/blue-ocean/analyze`、`GET /workspaces/{id}/opportunities`、`PATCH /workspaces/{id}/opportunities/{card_id}`、`POST /workspaces/{id}/opportunities/{card_id}/promote-questions`、`POST /blue-ocean/industry-report` |
 | 问题库 | `POST /workspaces/{id}/questions/mine`、`POST /workspaces/{id}/questions/cluster`、`POST /workspaces/{id}/question-sets/freeze` |
 | 实测与校准 | `POST /workspaces/{id}/runs/estimate`、`POST /workspaces/{id}/runs`、`GET /runs/{run_id}`、`POST /calibration/capture` |
-| 判定与指标 | `POST /runs/{run_id}/judge`、`GET /workspaces/{id}/metrics/overview`、`GET /workspaces/{id}/metrics/diff`、`GET /workspaces/{id}/metrics/timeline`、`POST /workspaces/{id}/reports/visibility-audit`、`POST /workspaces/{id}/reports/monthly-assessment` |
+| 判定与指标 | `POST /runs/{run_id}/judge`、`GET /workspaces/{id}/oa-home`、`GET /workspaces/{id}/metrics/overview`、`GET /workspaces/{id}/metrics/diff`、`GET /workspaces/{id}/metrics/timeline`、`POST /workspaces/{id}/reports/visibility-audit`、`POST /workspaces/{id}/reports/monthly-assessment`、`POST /workspaces/{id}/reports/wechat-icebreaker` |
 | 资产与台账 | `GET /assets/generators`、`POST/GET /workspaces/{id}/assets`、`POST /workspaces/{id}/assets/generate`、`POST /assets/{asset_id}/compliance-check`、`PATCH /workspaces/{id}/assets/{asset_id}/status`、`GET /workspaces/{id}/directory`、`POST /workspaces/{id}/directory/compile`、`PATCH /workspaces/{id}/directory/index-submissions`、`GET /workspaces/{id}/action-logs/meta`、`POST/GET /workspaces/{id}/action-logs`、`PATCH/DELETE /workspaces/{id}/action-logs/{log_id}`、`POST /workspaces/{id}/action-logs/sync-citations` |
 
 ### 5.5 C 端校准插件 (`extension/`) 与 L1 档案库静态编译规格

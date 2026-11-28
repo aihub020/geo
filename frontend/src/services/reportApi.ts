@@ -323,3 +323,93 @@ export function exportMonthlyAssessmentReport(
     }
   );
 }
+
+export interface OaWeeklyTodoItem {
+  id: string;
+  priority: "紧急" | "本周必做" | "增单推荐";
+  title: string;
+  description: string;
+  target_page: string;
+  done: boolean;
+}
+
+export interface OaChannelHealthCard {
+  channel_id: string;
+  channel_name: string;
+  score: number | null;
+  status_label: string;
+  issue_count: number;
+  fix_page: string;
+}
+
+export interface OaCompetitorBar {
+  entity_id: string;
+  entity_name: string;
+  role: "self" | "competitor";
+  recommendation_pct: number;
+  mention_pct: number;
+}
+
+export interface OaBayesianWeightItem {
+  channel: string;
+  inquiries: number;
+  converted: number;
+  ai_inquiries: number;
+  posterior_conversion_rate: number;
+  weight_multiplier: number;
+  suggestion: string;
+}
+
+export interface OaHomeData {
+  workspace_id: string;
+  workspace_name: string;
+  industry_pack: string;
+  enabled_channels: string[];
+  directory_status: string;
+  weekly_todos: OaWeeklyTodoItem[];
+  channel_health: OaChannelHealthCard[];
+  competitor_bars: OaCompetitorBar[];
+  expiry_alerts: {
+    expiring_soon_count?: number;
+    expired_count?: number;
+    expiring_soon?: Array<{
+      id: string;
+      subject: string;
+      attribute: string;
+      expires_at: string;
+      days_left: number;
+    }>;
+  };
+  recent_opportunities: Array<{
+    id: string;
+    title: string;
+    summary: string;
+    total_score: number;
+    time_window: string;
+    status: string;
+  }>;
+  bayesian_weights: OaBayesianWeightItem[];
+  hallucination_count: number;
+  verified_fact_count: number;
+  question_count: number;
+}
+
+export function fetchOaHome(workspaceId: string): Promise<OaHomeData> {
+  return requestApiJson<OaHomeData>(API_ENDPOINTS.workspaceOaHome(workspaceId));
+}
+
+export interface WechatIcebreakerResult {
+  workspace_id: string;
+  title: string;
+  html_content: string;
+  markdown_summary?: string;
+}
+
+export function exportWechatIcebreaker(
+  workspaceId: string,
+  runId?: string
+): Promise<WechatIcebreakerResult> {
+  const base = API_ENDPOINTS.workspaceWechatIcebreaker(workspaceId);
+  const url = runId ? `${base}?run_id=${encodeURIComponent(runId)}` : base;
+  return requestApiJson<WechatIcebreakerResult>(url, { method: "POST" });
+}

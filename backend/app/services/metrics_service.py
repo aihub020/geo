@@ -20,14 +20,26 @@ from app.db.models import (
     AnswerRecord,
     Channel,
     Citation,
+    DirectoryPage,
+    DirectoryPageStatus,
     Entity,
     EntityRole,
+    FactCard,
+    FactCardStatus,
+    Inquiry,
     MentionStance,
     MonitoringRun,
     MonitoringRunStatus,
     MonitoringRunType,
+    OpportunityCard,
+    PresenceAudit,
     Question,
     QuestionSet,
+)
+from app.metrics.oa_dashboard import (
+    build_channel_health_cards,
+    build_oa_weekly_todos,
+    compute_bayesian_feedback_weights,
 )
 from app.metrics.visibility import (
     aggregate_source_battlemap,
@@ -36,7 +48,7 @@ from app.metrics.visibility import (
     compute_did_with_bootstrap,
     compute_visibility_metrics,
 )
-from app.services import action_service, judge_service, workspace_service
+from app.services import action_service, fact_service, judge_service, workspace_service
 
 
 def _pick_target_run(
@@ -1049,4 +1061,160 @@ def get_workspace_metrics_timeline(
             "action_url_hit_rate": hit_summary["action_url_hit_rate"],
             "total_post_publish_citation_hits": hit_summary["total_post_publish_citation_hits"],
         },
+    }
+
+
+def get_workspace_oa_home(db: Session, workspace_id: str) -> dict[str, Any]:
+    """聚合 OA 工作台首页所需的弹性渠道健康、智能待办、同行抢单对比与贝叶斯进化权重。"""
+    ws = workspace_service.get_workspace(db, workspace_id)
+    enabled_channels = workspace_service.get_workspace_enabled_channels(ws)
+
+    # 1. 核验事实卡数量与到期预警
+    verified_fact_count = len(
+        db.scalars(
+            select(FactCard.id).where(
+                FactCard.workspace_id == ws.id,
+                FactCard.status.in_([FactCardStatus.VERIFIED, FactCardStatus.CLIENT_SIGNED]),
+            )
+        ).all()
+    )
+    expiry_alerts = fact_service.scan_expiry_alerts(db, ws.id)
+    expiring_cert_count = int(expiry_alerts.get("expiring_soon_count") or 0) + int(
+        expiry_alerts.get("expired_count") or 0
+    )
+
+    # 2. 全渠道体检最新分（按维度去重取最新一条）
+    audits = list(
+        db.scalars(
+            select(PresenceAudit)
+            .where(PresenceAudit.workspace_id == ws.id)
+            .order_by(PresenceAudit.created_at.desc())
+        ).all()
+    )
+    audit_scores: dict[str, dict[str, Any]] = {}
+    for item in audits:
+        dim = item.dimension.value
+        if dim not in audit_scores:
+            audit_scores[dim] = {
+                "score": item.score,
+                "issue_count": len(item.issues_json or []),
+            }
+
+    # 3. 实测总览、错参风险与同行对比
+    completed_runs = list(
+        db.scalars(
+            select(MonitoringRun).where(
+                MonitoringRun.workspace_id == ws.id,
+                MonitoringRun.status == MonitoringRunStatus.COMPLETED,
+            )
+        ).all()
+    )
+    overview = get_workspace_metrics_overview(db=db, workspace_id=ws.id)
+    sm = overview.get("self_metrics") or {}
+    has_samples = int(sm.get("sample_count") or 0) > 0
+    ai_rec_rate = float(sm.get("recommendation_rate") or 0.0) if has_samples else None
+    hallucinations = judge_service.list_workspace_hallucinations(db, ws.id)
+
+    competitor_bars = [
+        {
+            "entity_id": row["entity_id"],
+            "entity_name": row["entity_name"],
+            "role": row["role"],
+            "recommendation_pct": round(float(row["recommendation_rate"]) * 100, 1),
+            "mention_pct": round(float(row["mention_rate"]) * 100, 1),
+        }
+        for row in (overview.get("entity_comparison") or [])
+    ]
+
+    # 4. 子站状态
+    dir_page = db.scalar(
+        select(DirectoryPage).where(DirectoryPage.workspace_id == ws.id).limit(1)
+    )
+    dir_status = dir_page.status.value if dir_page else None
+
+    # 5. 商机词数量、台账数量、蓝海机会卡、询盘超时与贝叶斯权重
+    question_count = len(
+        db.scalars(select(Question.id).where(Question.workspace_id == ws.id)).all()
+    )
+    action_log_count = len(
+        db.scalars(select(ActionLog.id).where(ActionLog.workspace_id == ws.id)).all()
+    )
+    opps = list(
+        db.scalars(
+            select(OpportunityCard)
+            .where(OpportunityCard.workspace_id == ws.id)
+            .order_by(OpportunityCard.total_score.desc())
+            .limit(3)
+        ).all()
+    )
+    recent_opportunities = [
+        {
+            "id": o.id,
+            "title": o.title,
+            "summary": o.summary,
+            "total_score": round(float(o.total_score or 0.0) * 100),
+            "time_window": o.time_window,
+            "status": o.status.value,
+        }
+        for o in opps
+    ]
+
+    inquiries = list(
+        db.scalars(select(Inquiry).where(Inquiry.workspace_id == ws.id)).all()
+    )
+    sla_target = get_config_bundle().audit_rules.thresholds.first_response_sla_mins
+    sla_breach_count = sum(
+        1
+        for inq in inquiries
+        if inq.first_response_mins is not None and inq.first_response_mins > sla_target
+    )
+    channel_agg: dict[str, dict[str, int]] = {}
+    for inq in inquiries:
+        ch_name = inq.channel or "其他渠道"
+        bucket = channel_agg.setdefault(
+            ch_name, {"inquiries": 0, "converted": 0, "ai_inquiries": 0}
+        )
+        bucket["inquiries"] += 1
+        if inq.is_converted:
+            bucket["converted"] += 1
+        if inq.source_ai:
+            bucket["ai_inquiries"] += 1
+
+    bayesian_weights = compute_bayesian_feedback_weights(
+        [{"channel": k, **v} for k, v in channel_agg.items()]
+    )
+
+    channel_health = build_channel_health_cards(
+        enabled_channels=enabled_channels,
+        audit_scores=audit_scores,
+        ai_recommend_pct=ai_rec_rate,
+        directory_status=dir_status,
+    )
+    weekly_todos = build_oa_weekly_todos(
+        verified_fact_count=verified_fact_count,
+        audit_count=len(audit_scores),
+        completed_run_count=len(completed_runs),
+        hallucination_count=len(hallucinations),
+        expiring_cert_count=expiring_cert_count,
+        directory_online=(dir_status == DirectoryPageStatus.ONLINE.value),
+        action_log_count=action_log_count,
+        sla_breach_count=sla_breach_count,
+        question_count=question_count,
+    )
+
+    return {
+        "workspace_id": ws.id,
+        "workspace_name": ws.name,
+        "industry_pack": ws.industry_pack,
+        "enabled_channels": enabled_channels,
+        "directory_status": dir_status or "draft",
+        "weekly_todos": weekly_todos,
+        "channel_health": channel_health,
+        "competitor_bars": competitor_bars,
+        "expiry_alerts": expiry_alerts,
+        "recent_opportunities": recent_opportunities,
+        "bayesian_weights": bayesian_weights,
+        "hallucination_count": len(hallucinations),
+        "verified_fact_count": verified_fact_count,
+        "question_count": question_count,
     }

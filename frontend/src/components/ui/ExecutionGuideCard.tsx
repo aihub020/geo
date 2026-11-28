@@ -20,7 +20,7 @@ interface ExecutionGuideCardProps {
 export const ExecutionGuideCard: React.FC<ExecutionGuideCardProps> = ({
   progress,
   onNavigate,
-  onOpenAdmin,
+  onOpenAdmin: _onOpenAdmin,
   onOpenCostConfirm,
 }) => {
   const steps: Array<{
@@ -39,7 +39,7 @@ export const ExecutionGuideCard: React.FC<ExecutionGuideCardProps> = ({
         ? "已有真实 AI 采样数据，可看诊断与幻觉排雷"
         : "先对冻结题库跑一次基线采样，摸清 AI 现状",
       actionLabel: progress.hasRuns ? "看诊断" : "发起采样",
-      onAction: () => (progress.hasRuns ? onNavigate("diagnosis") : onOpenCostConfirm()),
+      onAction: () => (progress.hasRuns ? onNavigate("audit") : onOpenCostConfirm()),
     },
     {
       no: "2",
@@ -47,17 +47,17 @@ export const ExecutionGuideCard: React.FC<ExecutionGuideCardProps> = ({
       done: progress.hasFacts,
       hint: progress.hasFacts
         ? "已核验企业事实卡，可支撑合规内容生产"
-        : "当前事实卡为 0：去后台 3 分钟填表或传画册建档",
+        : "当前事实卡为 0：去企业大脑 3 分钟填表或传画册建档",
       actionLabel: "去建事实卡",
-      onAction: () => onOpenAdmin("facts_assets"),
+      onAction: () => onNavigate("brain"),
     },
     {
       no: "3",
       title: "生成合规稿 & 编译 AI 档案子站",
       done: progress.hasAssets || progress.hasDirectoryOnline,
-      hint: "把干货稿过广告法闸门，并编译 L1 企业 AI 档案子站",
+      hint: "把干货稿过广告法闸门，并编译企业 AI 专属子站",
       actionLabel: "看 AI 子站",
-      onAction: () => onNavigate("directory"),
+      onAction: () => onNavigate("subsite"),
     },
     {
       no: "4",
@@ -65,15 +65,15 @@ export const ExecutionGuideCard: React.FC<ExecutionGuideCardProps> = ({
       done: progress.hasActions,
       hint: "发到官网/子站/知乎/行业媒体/百科，回台账填 URL 并提交收录",
       actionLabel: "登记 URL",
-      onAction: () => onOpenAdmin("action_ledger"),
+      onAction: () => onNavigate("sales"),
     },
     {
       no: "5",
       title: "7–14 天后同口径复测 + C 端交叉验证",
       done: progress.hasRetest,
-      hint: "同冻结题库复测看 DiD 净提升，并用 C 端 10 题校准核对真实 App 效果",
+      hint: "同冻结题库复测看净提升，并用 C 端校准核对真实 App 效果",
       actionLabel: "看效果归因",
-      onAction: () => onNavigate("performance"),
+      onAction: () => onNavigate("results"),
     },
   ];
 

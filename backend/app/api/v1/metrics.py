@@ -28,6 +28,19 @@ class MonthlyAssessmentReportRequest(BaseModel):
 
 
 @router.get(
+    "/workspaces/{workspace_id}/oa-home",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def get_oa_home_summary(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """获取 OA 工作台首页所需的智能待办、弹性渠道健康度、同行抢单对比与进化权重。"""
+    data = metrics_service.get_workspace_oa_home(db=db, workspace_id=workspace_id)
+    return ApiResponse(data=data)
+
+
+@router.get(
     "/workspaces/{workspace_id}/metrics/overview",
     response_model=ApiResponse[dict[str, Any]],
 )

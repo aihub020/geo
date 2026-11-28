@@ -40,6 +40,7 @@ export interface WorkspaceCreatePayload {
   exclusive_scope: ExclusiveScope;
   monthly_budget_cny?: number;
   contact_hook: ContactHook;
+  whitelabel_config?: Record<string, unknown>;
 }
 
 export type WorkspaceUpdatePayload = Partial<WorkspaceCreatePayload>;
@@ -217,6 +218,53 @@ export function bootstrapBenchmarkEntities(
     API_ENDPOINTS.workspaceBootstrapBenchmark(workspaceId),
     {
       method: "POST",
+    }
+  );
+}
+
+export function updateWorkspaceChannels(
+  workspaceId: string,
+  enabledChannels: string[]
+): Promise<WorkspaceItem> {
+  return requestJson<WorkspaceItem>(API_ENDPOINTS.workspaceChannels(workspaceId), {
+    method: "PATCH",
+    body: JSON.stringify({ enabled_channels: enabledChannels }),
+  });
+}
+
+export interface AdminOverviewData {
+  banned_words: string[];
+  compliance_rules: Record<string, unknown>;
+  platform_preferences: Record<string, unknown>;
+  channels: Array<{
+    id: string;
+    name: string;
+    kind: string;
+    provider: string;
+    model_id: string;
+    is_active: boolean;
+  }>;
+  crawler_nodes: Array<{
+    name: string;
+    role: string;
+    status: string;
+    license: string;
+  }>;
+  monthly_budget_default_cny: number;
+}
+
+export function fetchAdminOverview(): Promise<AdminOverviewData> {
+  return requestJson<AdminOverviewData>(API_ENDPOINTS.SYSTEM_ADMIN_OVERVIEW);
+}
+
+export function updateBannedWords(
+  words: string[]
+): Promise<{ banned_words: string[]; count: number }> {
+  return requestJson<{ banned_words: string[]; count: number }>(
+    API_ENDPOINTS.SYSTEM_BANNED_WORDS,
+    {
+      method: "PUT",
+      body: JSON.stringify({ words }),
     }
   );
 }

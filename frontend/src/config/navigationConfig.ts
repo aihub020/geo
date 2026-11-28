@@ -1,29 +1,23 @@
 /**
- * 前台 6 组 20 入口导航配置（含「关键词库」与「AI 档案子站」，AI 助手与能力门禁标注二期接入）
- * 以及独立「管理员后台」8 大配置模块导航。
+ * OA 协同前台 5 组 13 页导航定义、9 大弹性渠道目录与 5 大超管模块配置。
  */
 
+export type ViewMode = "oa" | "boss" | "admin";
+
 export type NavKey =
-  | "workspace"
-  | "industry"
-  | "projects"
-  | "opportunity"
+  | "home"
+  | "brain"
+  | "radar"
   | "keywords"
-  | "questions"
+  | "audit"
   | "monitor"
-  | "diagnosis"
   | "competitors"
-  | "review"
-  | "strategy"
+  | "inquiries"
   | "content"
-  | "directory"
-  | "execute"
-  | "performance"
-  | "report"
-  | "sources"
-  | "indicators"
-  | "assistant"
-  | "agents";
+  | "subsite"
+  | "sales"
+  | "results"
+  | "reports";
 
 export type DateRangeKey = "7d" | "30d" | "90d" | "all";
 
@@ -38,12 +32,12 @@ export interface NavItemConfig {
   key: NavKey;
   label: string;
   eyebrow: string;
-  phase2?: boolean;
 }
 
 export interface NavGroupConfig {
   id: string;
   label: string;
+  subLabel?: string;
   code: string;
   items: NavItemConfig[];
 }
@@ -51,75 +45,76 @@ export interface NavGroupConfig {
 export const NAV_GROUPS: readonly NavGroupConfig[] = [
   {
     id: "overview",
-    label: "总览",
+    label: "战略总览",
     code: "00",
-    items: [{ key: "workspace", label: "工作台首页", eyebrow: "Workspace · 可见性总览" }],
+    items: [{ key: "home", label: "工作台首页", eyebrow: "00 战略总览 · 每日 OA 协同作战桌" }],
   },
   {
     id: "discover",
     label: "发现",
-    code: "01—02",
+    subLabel: "养大脑 · 找增量",
+    code: "01",
     items: [
-      { key: "industry", label: "行业研究", eyebrow: "Research · 01 发现" },
-      { key: "projects", label: "企业与项目", eyebrow: "Research · 01 发现" },
-      { key: "opportunity", label: "商业机会", eyebrow: "Opportunity · 02 发现" },
-      { key: "keywords", label: "关键词库", eyebrow: "Keywords · 02 发现" },
-      { key: "questions", label: "问题库管理", eyebrow: "Research · 02 发现" },
+      { key: "brain", label: "企业知识大脑", eyebrow: "01 发现 · 企业动态知识大脑" },
+      { key: "radar", label: "行情与增量雷达", eyebrow: "01 发现 · 行业行情与增量机会" },
+      { key: "keywords", label: "AI 商机词库", eyebrow: "01 发现 · AI 智能算词与微调" },
     ],
   },
   {
     id: "diagnose",
     label: "诊断",
-    code: "03—04",
+    subLabel: "查全网 · 扒同行",
+    code: "02",
     items: [
-      { key: "monitor", label: "GEO 监测", eyebrow: "Monitor · 03 诊断" },
-      { key: "diagnosis", label: "GEO 诊断", eyebrow: "Diagnosis · 04 诊断" },
-      { key: "competitors", label: "竞品对比", eyebrow: "Monitor · 03 诊断" },
-      { key: "review", label: "人工复核", eyebrow: "Diagnosis · 04 诊断" },
+      { key: "audit", label: "全渠道体检", eyebrow: "02 诊断 · 弹性全渠道体检" },
+      { key: "monitor", label: "AI 监测与错参排雷", eyebrow: "02 诊断 · AI 实测与错参排雷" },
+      { key: "competitors", label: "同行底牌对标", eyebrow: "02 诊断 · 同行表现与信源拆解" },
+      { key: "inquiries", label: "询盘与销售诊断", eyebrow: "02 诊断 · 询盘脱敏与响应诊断" },
     ],
   },
   {
     id: "execute",
     label: "执行",
-    code: "05—07",
+    subLabel: "多态智造 · 助销售",
+    code: "03",
     items: [
-      { key: "strategy", label: "内容策略", eyebrow: "Content · 05 执行" },
-      { key: "content", label: "内容生产", eyebrow: "Content · 06 执行" },
-      { key: "directory", label: "AI 档案子站", eyebrow: "Directory · 06 执行" },
-      { key: "execute", label: "优化执行", eyebrow: "Execute · 07 执行" },
+      { key: "content", label: "分平台内容智造", eyebrow: "03 执行 · 分平台同源多态智造" },
+      { key: "subsite", label: "企业 AI 专属子站", eyebrow: "03 执行 · 企业 AI 专属子站" },
+      { key: "sales", label: "销售赋能与协同工单", eyebrow: "03 执行 · 销售武器与发布追踪" },
     ],
   },
   {
     id: "verify",
     label: "验证",
-    code: "08—09",
+    subLabel: "看实效 · 促进化",
+    code: "04",
     items: [
-      { key: "performance", label: "效果分析", eyebrow: "Performance · 08—09 验证" },
-      { key: "report", label: "项目报告", eyebrow: "Performance · 08 验证" },
-    ],
-  },
-  {
-    id: "system",
-    label: "基础与系统",
-    code: "SYS",
-    items: [
-      { key: "sources", label: "数据源登记", eyebrow: "System · 数据源" },
-      { key: "indicators", label: "指标注册表", eyebrow: "System · 口径" },
-      { key: "assistant", label: "AI 助手", eyebrow: "System · 二期规划", phase2: true },
-      { key: "agents", label: "能力门禁", eyebrow: "System · 二期规划", phase2: true },
+      { key: "results", label: "效果与转化复盘", eyebrow: "04 验证 · 前后实效与大脑进化" },
+      { key: "reports", label: "全景报告中心", eyebrow: "04 验证 · 商业报告交付中心" },
     ],
   },
 ] as const;
 
-export type AdminTabKey =
-  | "workspaces"
-  | "blue_ocean"
-  | "questions"
-  | "audit_run"
-  | "facts_assets"
-  | "directory_site"
-  | "calibration"
-  | "action_ledger";
+export interface ChannelCatalogItem {
+  id: string;
+  name: string;
+  desc: string;
+  auditDimension?: string;
+}
+
+export const CHANNEL_CATALOG: readonly ChannelCatalogItem[] = [
+  { id: "website", name: "企业官网", desc: "抓取可读性、结构化名片标记与移动端适配", auditDimension: "website" },
+  { id: "ai_platforms", name: "国内主流 AI", desc: "DeepSeek、豆包、元宝、通义千问、文心一言推荐表现" },
+  { id: "search_engine", name: "百度 / 搜狗搜索", desc: "核心品类词与品牌词首页占位及快照收录检测", auditDimension: "seo" },
+  { id: "b2b", name: "1688 / 爱采购", desc: "源头工厂店铺认证、型号参数文字化与报价完整度", auditDimension: "b2b" },
+  { id: "wiki_registry", name: "百科 / 工商信息", desc: "企业百科词条与企查查/爱企查历史沿革口径一致性", auditDimension: "wiki" },
+  { id: "wechat", name: "公众号 / 视频号", desc: "微信生态深度实证长文更新与元宝引用命中", auditDimension: "social" },
+  { id: "zhihu", name: "知乎专栏", desc: "专业选型对比回答与豆包/DeepSeek 高权引用源沉淀", auditDimension: "social" },
+  { id: "douyin", name: "抖音短视频", desc: "车间实测与排障口播短视频及字节系生态联动", auditDimension: "social" },
+  { id: "subsite", name: "企业 AI 专属子站", desc: "零障碍机器可读企业说明书与分工况领样暗号转化页" },
+] as const;
+
+export type AdminTabKey = "tenants" | "packs" | "drift" | "nodes" | "compliance";
 
 export interface AdminNavItem {
   key: AdminTabKey;
@@ -128,14 +123,11 @@ export interface AdminNavItem {
 }
 
 export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
-  { key: "workspaces", label: "1. 工作区与实体管理", desc: "客户工作区、品牌/竞品实体、排他冲突" },
-  { key: "blue_ocean", label: "2. 蓝海信号与机会研判", desc: "公开信号拉取、主题聚类、机会卡转问题" },
-  { key: "questions", label: "3. 询盘脱敏与题库冻结", desc: "询盘导入脱敏、五维裂变、四象限、题库冻结" },
-  { key: "audit_run", label: "4. 体检、采样与幻觉排雷", desc: "6维体检、批量实测、自动判定与幻觉排雷" },
-  { key: "facts_assets", label: "5. 画册核验与合规资产", desc: "PDF OCR、事实签收、广告法合规闸门与稿件生成" },
-  { key: "directory_site", label: "6. AI 档案子站编译与降级", desc: "L1 自有企业档案子站静态编译、JSON-LD/llms.txt 与停费一键降级" },
-  { key: "calibration", label: "7. C 端 10 题校准台", desc: "人工留痕真实 C 端 AI 界面表现，交叉验证 API 一致性" },
-  { key: "action_ledger", label: "8. 发布台账与索引提交", desc: "上线 URL 登记、搜索引擎索引提交与 AI 引用命中同步" },
+  { key: "tenants", label: "1. 企业开户与弹性渠道授权", desc: "管理服务企业、排他检测、按企业开关渠道模块及子站停费降级" },
+  { key: "packs", label: "2. 行业知识包中心", desc: "管理跨行业外置种子词库、特殊单位换算与主流平台清单" },
+  { key: "drift", label: "3. AI 平台配方与漂移监控", desc: "查看各大 AI 近 30 天引用信源生态偏好及多态编译配方" },
+  { key: "nodes", label: "4. 抓取节点与算力预算账本", desc: "监控 SearXNG / Crawl4AI / MinerU 节点、大模型通道及月度预算" },
+  { key: "compliance", label: "5. 全局涉法词库与金标进化池", desc: "在线维护广告法绝对化禁用词库，复核边界纠偏样本" },
 ] as const;
 
 export function findNavItem(key: NavKey): NavItemConfig {

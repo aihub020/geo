@@ -1329,3 +1329,131 @@ table.geo-tbl tr:last-child td {
     grid-template-columns: 1fr;
   }
 }
+
+/* ================= OA V4 视图切换器 & 老板手机预览框 ================= */
+.mode-switcher {
+  display: inline-flex;
+  background: #eff3f8;
+  padding: 4px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  gap: 3px;
+}
+
+.mode-btn {
+  padding: 6px 13px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--t2);
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: all var(--dur) var(--ease);
+  white-space: nowrap;
+}
+
+.mode-btn:hover {
+  color: var(--t1);
+}
+
+.mode-btn.active {
+  background: var(--brand);
+  color: #fff;
+  box-shadow: 0 2px 8px rgba(27, 77, 143, 0.25);
+}
+
+.oa-todo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: #ffffff;
+  margin-bottom: 10px;
+}
+
+.oa-todo-item.done {
+  background: #f8fbf9;
+  border-color: #cbe7da;
+  opacity: 0.85;
+}
+
+.diag-4step {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.step-box {
+  background: var(--card-sub);
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  padding: 12px;
+}
+
+.phone-frame {
+  width: 396px;
+  max-width: 100%;
+  margin: 0 auto;
+  border: 10px solid #1e293b;
+  border-radius: 34px;
+  background: #f5f7fa;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+}
+
+.phone-notch {
+  background: #1e293b;
+  color: #ffffff;
+  font-size: 11px;
+  padding: 6px 14px;
+  display: flex;
+  justify-content: space-between;
+}
+
+.wx-head {
+  background: #ededed;
+  padding: 10px 14px;
+  font-weight: 700;
+  font-size: 14px;
+  color: #111;
+  border-bottom: 1px solid #dcdcdc;
+  display: flex;
+  justify-content: space-between;
+}
+
+.phone-body {
+  padding: 14px;
+  max-height: 680px;
+  overflow-y: auto;
+}
+
+.fold-drawer {
+  margin-top: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: #ffffff;
+  padding: 14px 18px;
+}
+
+.fold-drawer summary {
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--brand);
+}
+
+@media (max-width: 1100px) {
+  .diag-4step {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .diag-4step {
+    grid-template-columns: 1fr;
+  }
+}

@@ -135,6 +135,10 @@ class BootstrapBenchmarkOut(BaseModel):
     entities: list[EntityOut]
 
 
+class WorkspaceChannelsUpdate(BaseModel):
+    enabled_channels: list[str] = Field(min_length=1)
+
+
 # ==============================================================================
 # 1. 行业包只读查询接口
 # ==============================================================================
@@ -303,3 +307,21 @@ def bootstrap_benchmark_endpoint(
             entities=[EntityOut.model_validate(e) for e in result["entities"]],
         )
     )
+
+
+@router.patch(
+    "/workspaces/{workspace_id}/channels",
+    response_model=ApiResponse[WorkspaceOut],
+)
+def update_workspace_channels_endpoint(
+    workspace_id: str,
+    body: WorkspaceChannelsUpdate,
+    db: Session = Depends(get_db),
+) -> ApiResponse[WorkspaceOut]:
+    """按企业动态更新启用的弹性全渠道模块开关。"""
+    updated = workspace_service.update_workspace_channels(
+        db=db,
+        workspace_id=workspace_id,
+        enabled_channels=body.enabled_channels,
+    )
+    return ApiResponse(data=WorkspaceOut.model_validate(updated))

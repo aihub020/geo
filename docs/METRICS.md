@@ -95,3 +95,8 @@
 2. **AI 平台信源偏好漂移指数（`citation_preference_drift`）**：
    - 按目标 AI 通道统计本周期与基准周期有效回答 `citations` 的平台生态分布向量 $\mathbf{p}_{\text{curr}}, \mathbf{p}_{\text{base}}$（如 B2B 平台、微信公众号、知乎问答、新闻门户、企业独立站/子站占比）；
    - 计算 Jensen-Shannon 散度 $D_{\text{JS}}(\mathbf{p}_{\text{curr}} \parallel \mathbf{p}_{\text{base}}) \in [0, 1]$；当散度超过配置阈值 `channel.preference_drift_threshold`（默认 `0.20`）时触发「平台引用偏好漂移提示」，指导超管后台热更新该平台的自适应内容编译配方。
+
+## 七、OA 工作台首页聚合与贝叶斯转化权重计算（`backend/app/metrics/oa_dashboard.py`）
+- **弹性渠道过滤**：`build_channel_health_cards` 严格依据工作区 `whitelabel_config.enabled_channels` 过滤输出全渠道健康度总盘，未开启渠道不返回。
+- **本周智能待办推导**：`build_oa_weekly_todos` 纯函数根据工作区事实核验数、全网体检维度数、AI 错参警报数、证书到期预警数、询盘超时率、子站在线状态及发布台账数生成可执行待办清单。
+- **渠道转化信心权重**：`compute_bayesian_feedback_weights` 采用先验 $\text{Beta}(2, 8)$ 与各渠道真实询盘成单数进行后验更新，输出相对先验基准 $0.20$ 的权重倍数（区间 $[0.60, 2.20]$）。
