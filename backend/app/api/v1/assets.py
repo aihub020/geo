@@ -58,6 +58,7 @@ class AssetGenerateRequest(BaseModel):
     question_ids: list[str] | None = None
     require_interest_disclosure: bool = False
     include_contact_hook: bool = True
+    target_platform: str | None = None
 
 
 @router.get(
@@ -67,6 +68,43 @@ class AssetGenerateRequest(BaseModel):
 def get_asset_generators() -> ApiResponse[list[dict[str, Any]]]:
     """获取全部已注册交付物编译插件元信息。"""
     return ApiResponse(data=asset_generator.list_supported_generators())
+
+
+@router.get(
+    "/assets/platform-recipes",
+    response_model=ApiResponse[list[dict[str, Any]]],
+)
+def get_platform_recipes() -> ApiResponse[list[dict[str, Any]]]:
+    """获取分平台真格式编译配方与后台专属三段式使用说明书（来自 config/platform_preferences.yaml）。"""
+    return ApiResponse(data=asset_generator.load_platform_recipes())
+
+
+class PlatformCompileRequest(BaseModel):
+    platform_key: Literal["deepseek", "yuanbao", "doubao", "qianwen", "wenxin"]
+    topic_focus: str | None = None
+    fact_card_ids: list[str] | None = None
+    include_contact_hook: bool = True
+
+
+@router.post(
+    "/workspaces/{workspace_id}/assets/compile-platform",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def compile_platform_asset_endpoint(
+    workspace_id: str,
+    payload: PlatformCompileRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """v4.1 分平台真格式编译（DeepSeek HTML表 / 元宝公众号富文本 / 豆包Q&A切片 / 千问1688纯文本 / 文心FAQ微数据）。"""
+    data = asset_generator.compile_platform_asset(
+        db=db,
+        workspace_id=workspace_id,
+        platform_key=payload.platform_key,
+        topic_focus=payload.topic_focus,
+        fact_card_ids=payload.fact_card_ids,
+        include_contact_hook=payload.include_contact_hook,
+    )
+    return ApiResponse(data=data)
 
 
 @router.post(
@@ -89,6 +127,63 @@ def generate_workspace_asset(
         question_ids=payload.question_ids,
         require_interest_disclosure=payload.require_interest_disclosure,
         include_contact_hook=payload.include_contact_hook,
+        target_platform=payload.target_platform,
+    )
+    return ApiResponse(data=data)
+
+
+class OmniPackGenerateRequest(BaseModel):
+    topic_focus: str | None = None
+    fact_card_ids: list[str] | None = None
+    include_contact_hook: bool = True
+
+
+class ComparisonMatrixGenerateRequest(BaseModel):
+    domestic_model: str = Field(min_length=1, max_length=128)
+    import_benchmark: str = Field(min_length=1, max_length=128)
+    application: str = Field(min_length=1, max_length=128)
+    comparison_rows: list[dict[str, str]] | None = None
+    fact_card_ids: list[str] | None = None
+
+
+@router.post(
+    "/workspaces/{workspace_id}/assets/generate-omni-pack",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def generate_omni_channel_pack_endpoint(
+    workspace_id: str,
+    payload: OmniPackGenerateRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """三层弹性「一源四态」同源编译：一次生成爱采购/公众号/知乎/抖音 4 套异构发布稿。"""
+    data = asset_generator.generate_omni_channel_pack(
+        db=db,
+        workspace_id=workspace_id,
+        topic_focus=payload.topic_focus,
+        fact_card_ids=payload.fact_card_ids,
+        include_contact_hook=payload.include_contact_hook,
+    )
+    return ApiResponse(data=data)
+
+
+@router.post(
+    "/workspaces/{workspace_id}/assets/generate-comparison-matrix",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def generate_comparison_matrix_endpoint(
+    workspace_id: str,
+    payload: ComparisonMatrixGenerateRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """生成《国产平替进口牌号对标矩阵》结构化对比稿并过合规闸门。"""
+    data = asset_generator.generate_import_replacement_matrix(
+        db=db,
+        workspace_id=workspace_id,
+        domestic_model=payload.domestic_model,
+        import_benchmark=payload.import_benchmark,
+        application=payload.application,
+        comparison_rows=payload.comparison_rows,
+        fact_card_ids=payload.fact_card_ids,
     )
     return ApiResponse(data=data)
 
@@ -275,6 +370,8 @@ def preview_directory_artifact(
     alias_map = {
         "html": "html",
         "markdown": "markdown",
+        "schema_jsonld": "schema_jsonld",
+        "nlweb_mcp": "nlweb_mcp",
         "catalog": "catalog_json",
         "catalog_json": "catalog_json",
         "robots": "robots_txt",
@@ -296,3 +393,78 @@ def preview_directory_artifact(
     status_data = directory_compiler.get_workspace_directory_status(db=db, workspace_id=workspace_id)
     previews = status_data.get("previews") or {}
     return ApiResponse(data={"file_kind": resolved_key, "content": str(previews.get(resolved_key, ""))})
+
+
+class CounterAttackRequest(BaseModel):
+    competitor_url: str = Field(min_length=4, max_length=1024)
+    question_text: str = Field(min_length=2, max_length=500)
+
+
+class DirectoryPushRequest(BaseModel):
+    platform_key: str = Field(default="bing_indexnow", min_length=1)
+    api_token: str = Field(default="")
+    dry_run: bool = False
+
+
+class NginxLogIngestRequest(BaseModel):
+    log_lines: list[str] = Field(min_length=1)
+
+
+@router.post(
+    "/workspaces/{workspace_id}/assets/generate-counter-attack",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def generate_counter_attack_endpoint(
+    workspace_id: str,
+    payload: CounterAttackRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """同行偷家区一键拆解榜首网页并生成超纲反超稿。"""
+    return ApiResponse(
+        data=asset_generator.generate_counter_attack_article(
+            db=db,
+            workspace_id=workspace_id,
+            competitor_url=payload.competitor_url,
+            question_text=payload.question_text,
+        )
+    )
+
+
+@router.post(
+    "/workspaces/{workspace_id}/directory/push-index",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def push_directory_index_endpoint(
+    workspace_id: str,
+    payload: DirectoryPushRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """L1 档案页站长主动推送（支持必应 IndexNow 与百度站长 API）。"""
+    return ApiResponse(
+        data=directory_compiler.push_directory_index_urls(
+            db=db,
+            workspace_id=workspace_id,
+            platform_key=payload.platform_key,
+            api_token=payload.api_token,
+            dry_run=payload.dry_run,
+        )
+    )
+
+
+@router.post(
+    "/workspaces/{workspace_id}/directory/ingest-bot-logs",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def ingest_directory_bot_logs_endpoint(
+    workspace_id: str,
+    payload: NginxLogIngestRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """解析 Nginx 访问日志点亮 L1 站点真实 AI 爬虫来访雷达（bot_hits_30d）。"""
+    return ApiResponse(
+        data=directory_compiler.ingest_nginx_bot_hits(
+            db=db,
+            workspace_id=workspace_id,
+            log_lines=payload.log_lines,
+        )
+    )

@@ -1,0 +1,1407 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GEO 工作台 · 前后台整合效果图（森大硅藻土 DEMO）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ==========================================================
+   GEO 工作台 · 整合效果图 Design Tokens（严格沿用原型视觉规范）
+   浅色企业商务 / 左侧固定6组导航 + 右侧独立主区 / 大字号 / 大留白
+   整合原则：平时保持原型极简看板，重操作按需在主区内联展开，无侧滑浮层
+   ========================================================== */
+:root{
+  --brand:#1B4D8F; --brand-bright:#3B72D9; --brand-deep:#143A6C;
+  --brand-tint:#EEF3FC; --brand-soft:#DCE8F9;
+  --bg:#F6F8FB; --card:#FFFFFF; --card-sub:#FAFBFD;
+  --line:#E6EBF2; --line-strong:#CBD5E3;
+  --t1:#14202F; --t2:#4A5768; --t3:#5F6B7E;
+  --ok:#0B7A57; --ok-soft:#E8F5EF; --warn:#9A6316; --warn-soft:#FDF4E6;
+  --danger:#B43427; --danger-soft:#FBECEA;
+  --c1:#1B4D8F; --c2:#5B8DEF; --c3:#9FBFEF; --c4:#C9DCF6; --c-comp:#94A3B8;
+  --f-xs:13px; --f-xs-lh:20px; --f-sm:15px; --f-sm-lh:23px;
+  --f-base:15px; --f-base-lh:24px; --f-md:18px; --f-md-lh:26px;
+  --f-lg:20px; --f-lg-lh:28px; --f-xl:30px; --f-xl-lh:38px;
+  --f-num:42px; --f-num-lh:50px;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s8:32px; --s10:40px;
+  --r-sm:8px; --r-md:12px; --r-lg:16px;
+  --shadow:0 1px 2px rgba(20,42,80,.04), 0 6px 20px rgba(20,42,80,.045);
+  --shadow-hover:0 3px 8px rgba(20,42,80,.06), 0 16px 36px rgba(20,42,80,.10);
+  --shadow-side:6px 0 28px rgba(20,42,80,.075), 1px 0 0 rgba(230,235,242,.9);
+  --ease:cubic-bezier(.25,1,.5,1); --dur:180ms; --dur-pop:240ms;
+  --z-side:30; --z-top:20; --z-toast:500;
+  --font:'Plus Jakarta Sans','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--t1);font-family:var(--font);
+  font-size:var(--f-base);line-height:var(--f-base-lh);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:left}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--brand-bright);outline-offset:2px;border-radius:var(--r-sm)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+[hidden]{display:none !important}
+.num{font-variant-numeric:tabular-nums lining-nums}
+.skip{position:absolute;left:-9999px;top:0;background:var(--brand);color:#fff;padding:12px 18px;z-index:900;border-radius:var(--r-sm)}
+.skip:focus{left:8px;top:8px}
+
+/* ================= 框架：左侧功能区 / 右侧页面 ================= */
+.app{display:grid;grid-template-columns:256px minmax(0,1fr);min-height:100vh}
+.sidebar{background:linear-gradient(180deg,#FFFFFF 0%,#FCFDFE 58%,#F8FAFD 100%);
+  box-shadow:var(--shadow-side);display:flex;flex-direction:column;
+  position:sticky;top:0;height:100vh;overflow-y:auto;z-index:var(--z-side)}
+.sidebar::-webkit-scrollbar{width:6px}.sidebar::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}
+.sb-brand{padding:var(--s6) var(--s5) var(--s4);position:relative}
+.sb-brand::before{content:"";position:absolute;left:0;top:0;right:0;height:3px;
+  background:linear-gradient(90deg,var(--brand-deep),var(--brand-bright) 62%,transparent)}
+.sb-title{font-size:22px;line-height:28px;font-weight:700;letter-spacing:-.02em;margin:0;display:flex;align-items:center;gap:9px}
+.sb-mark{width:26px;height:26px;border-radius:7px;flex:none;
+  background:linear-gradient(140deg,var(--brand-deep),var(--brand-bright));
+  box-shadow:0 3px 9px rgba(27,77,143,.26);display:grid;place-items:center;color:#fff;font-size:13px;font-weight:700}
+.sb-sub{font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t3);margin:7px 0 0 35px;letter-spacing:.02em}
+.sb-proj{margin:0 var(--s4) var(--s4);padding:var(--s3) var(--s4);width:calc(100% - 32px);
+  background:linear-gradient(135deg,#F2F7FE,#E9F1FC);border:1px solid #DCE8F9;border-radius:var(--r-sm);
+  box-shadow:0 2px 8px rgba(27,77,143,.06),inset 0 1px 0 rgba(255,255,255,.9);
+  transition:box-shadow var(--dur) var(--ease),transform var(--dur) var(--ease),border-color var(--dur)}
+.sb-proj:hover{box-shadow:0 5px 16px rgba(27,77,143,.14);transform:translateY(-1px);border-color:#C6DBF5}
+.sb-proj .k{font-size:var(--f-xs);color:var(--t3);display:block;margin-bottom:4px}
+.sb-proj .v{font-size:var(--f-sm);font-weight:700;color:var(--brand);display:flex;justify-content:space-between;align-items:center;gap:6px}
+.sb-proj .v em{font-style:normal;transition:transform var(--dur) var(--ease)}
+.sb-proj:hover .v em{transform:translateY(2px)}
+
+.nav{padding:0 var(--s3) var(--s4);flex:1}
+.nav-group{background:rgba(255,255,255,.72);border:1px solid #EDF1F7;border-radius:var(--r-md);
+  padding:6px 6px 8px;margin-bottom:10px;
+  box-shadow:0 1px 3px rgba(20,42,80,.035),0 5px 14px rgba(20,42,80,.035);
+  transition:box-shadow var(--dur) var(--ease)}
+.nav-group:hover{box-shadow:0 2px 5px rgba(20,42,80,.05),0 8px 20px rgba(20,42,80,.06)}
+.nav-label{font-size:var(--f-xs);line-height:18px;font-weight:700;color:var(--t3);
+  letter-spacing:.06em;padding:6px 10px 8px;display:flex;align-items:center;gap:8px}
+.gno{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--brand);background:var(--brand-tint);
+  border-radius:5px;padding:1px 6px;font-variant-numeric:tabular-nums}
+.nav-item{display:flex;align-items:center;gap:11px;width:100%;min-height:42px;
+  padding:0 10px;border-radius:var(--r-sm);color:var(--t2);font-size:var(--f-sm);
+  font-weight:500;margin-bottom:2px;position:relative;
+  transition:background var(--dur) var(--ease),color var(--dur) var(--ease),
+             box-shadow var(--dur) var(--ease),transform var(--dur) var(--ease)}
+.nav-item:last-child{margin-bottom:0}
+.ic-box{width:30px;height:30px;border-radius:8px;background:#F2F5FA;display:grid;place-items:center;flex:none;
+  color:var(--t3);transition:background var(--dur) var(--ease),color var(--dur) var(--ease),transform var(--dur) var(--ease)}
+.nav-item .ic{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round}
+.nav-txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-item:hover{background:#F4F8FE;color:var(--t1);transform:translateX(3px);
+  box-shadow:0 3px 10px rgba(27,77,143,.09)}
+.nav-item:hover .ic-box{background:#E4EEFC;color:var(--brand);transform:scale(1.06)}
+.nav-item.active{background:linear-gradient(90deg,#E8F0FD 0%,#F3F7FE 100%);color:var(--brand);
+  font-weight:700;box-shadow:0 4px 14px rgba(27,77,143,.13),inset 0 0 0 1px rgba(27,77,143,.07)}
+.nav-item.active::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;
+  background:var(--brand);border-radius:0 3px 3px 0;box-shadow:0 0 10px rgba(59,114,217,.75)}
+.nav-item.active .ic-box{background:var(--brand);color:#fff;box-shadow:0 3px 9px rgba(27,77,143,.28)}
+.nav-item .count{margin-left:auto;font-size:var(--f-xs);font-weight:700;color:var(--brand);
+  background:#DCE8F9;border-radius:10px;padding:1px 7px;flex:none}
+.nav-item .p2-badge{margin-left:auto;font-size:11px;font-weight:700;color:var(--t3);
+  background:#EFF3F8;border:1px solid var(--line);border-radius:6px;padding:1px 6px;flex:none}
+.sb-foot{padding:var(--s4);border-top:1px solid var(--line)}
+.status-card{background:var(--card);border:1px solid #E9EEF6;border-radius:var(--r-sm);
+  padding:var(--s3) var(--s4);box-shadow:0 2px 8px rgba(20,42,80,.05);font-size:var(--f-xs);line-height:20px;color:var(--t3)}
+.status-card .row{display:flex;align-items:center;gap:8px;margin-bottom:6px;color:var(--t2);font-weight:600}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none;position:relative}
+.pulse::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--ok);
+  animation:pulse 2.4s var(--ease) infinite;opacity:0}
+@keyframes pulse{0%{transform:scale(.6);opacity:.55}80%,100%{transform:scale(1.5);opacity:0}}
+
+.main-wrap{min-width:0;display:flex;flex-direction:column;position:relative}
+.topbar{height:66px;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line);box-shadow:0 1px 0 var(--line),0 6px 22px rgba(20,42,80,.035);
+  display:flex;align-items:center;gap:var(--s4);padding:0 var(--s8);position:sticky;top:0;z-index:var(--z-top)}
+.crumb{font-size:var(--f-sm);color:var(--t3);display:flex;align-items:center;gap:9px}
+.crumb b{color:var(--t1);font-weight:700}
+.crumb .sep{color:#C3CDDA}
+.crumb button{color:var(--brand);font-weight:600;font-size:var(--f-sm)}
+.crumb button:hover{text-decoration:underline;text-underline-offset:3px}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:var(--s4)}
+.demo{display:inline-flex;align-items:center;gap:7px;font-size:var(--f-xs);font-weight:700;
+  color:var(--brand);background:var(--brand-tint);border:1px solid #DCE8F9;
+  padding:6px 12px;border-radius:20px;white-space:nowrap}
+.demo i{width:6px;height:6px;border-radius:50%;background:var(--brand-bright)}
+.stamp{font-size:var(--f-xs);color:var(--t3);white-space:nowrap}
+.avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(140deg,var(--brand-deep),var(--brand));
+  color:#fff;display:grid;place-items:center;font-size:var(--f-sm);font-weight:700;flex:none;
+  box-shadow:0 3px 9px rgba(27,77,143,.24);transition:transform var(--dur) var(--ease)}
+.avatar:hover{transform:scale(1.06)}
+.menu-btn{display:none;width:36px;height:36px;border:1px solid var(--line);border-radius:var(--r-sm);
+  place-items:center;color:var(--t2);font-size:18px}
+
+main{position:relative;flex:1;width:100%;max-width:1560px;padding:var(--s8) var(--s8) var(--s10);margin:0 auto}
+main::before{content:"";position:absolute;top:0;left:0;right:0;height:340px;pointer-events:none;z-index:0;
+  background:radial-gradient(880px 250px at 22% -70px,rgba(59,114,217,.085),transparent 72%)}
+main>*{position:relative;z-index:1}
+.view{display:none}.view.active{display:block;animation:rise var(--dur-pop) var(--ease)}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ================= 页面头 / 节奏 ================= */
+.eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:var(--f-xs);font-weight:700;
+  letter-spacing:.13em;color:var(--brand);text-transform:uppercase;margin-bottom:11px}
+.eyebrow::before{content:"";width:20px;height:2px;background:var(--brand);border-radius:2px}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s8);margin-bottom:var(--s8)}
+h1{font-size:var(--f-xl);line-height:var(--f-xl-lh);font-weight:700;letter-spacing:-.025em;margin:0;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.lede{font-size:var(--f-base);line-height:var(--f-base-lh);color:var(--t2);margin:9px 0 0;max-width:74ch}
+.actions{display:flex;align-items:center;gap:var(--s2);flex:none;flex-wrap:wrap}
+.sec-title{display:flex;align-items:center;gap:12px;font-size:var(--f-sm);font-weight:700;
+  color:var(--t1);margin:0 0 var(--s5)}
+.sec-title::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+.sec-title .n{font-size:var(--f-xs);color:var(--brand);font-weight:700;letter-spacing:.08em;
+  background:var(--brand-tint);border-radius:5px;padding:2px 8px}
+.sec-gap{margin-top:var(--s8)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;
+  padding:0 17px;border-radius:var(--r-sm);font-size:var(--f-sm);font-weight:600;
+  border:1px solid var(--line-strong);background:var(--card);color:var(--t1);white-space:nowrap;
+  box-shadow:0 1px 2px rgba(20,42,80,.035);
+  transition:background var(--dur) var(--ease),border-color var(--dur) var(--ease),
+             transform var(--dur) var(--ease),box-shadow var(--dur) var(--ease)}
+.btn:hover{background:var(--card-sub);border-color:var(--brand-soft);transform:translateY(-1px);
+  box-shadow:0 4px 12px rgba(20,42,80,.08)}
+.btn.primary{background:linear-gradient(135deg,var(--brand),#225CA6);border-color:var(--brand);color:#fff;
+  box-shadow:0 3px 10px rgba(27,77,143,.24)}
+.btn.primary:hover{background:var(--brand-deep);border-color:var(--brand-deep);box-shadow:0 6px 18px rgba(27,77,143,.30)}
+.btn.sm{min-height:36px;padding:0 13px;font-size:var(--f-xs)}
+.range{display:inline-flex;align-items:center;gap:9px;min-height:42px;padding:0 15px;
+  border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--card);
+  font-size:var(--f-sm);font-weight:600;white-space:nowrap;box-shadow:0 1px 2px rgba(20,42,80,.035)}
+.range:hover{border-color:var(--brand-soft)}
+.link{color:var(--brand);font-size:var(--f-sm);font-weight:700;white-space:nowrap}
+.link:hover{text-decoration:underline;text-underline-offset:3px}
+.back-btn{display:inline-flex;align-items:center;gap:9px;font-size:var(--f-sm);font-weight:700;
+  color:var(--brand);background:var(--brand-tint);border:1px solid #DCE8F9;
+  padding:9px 15px;border-radius:var(--r-sm);margin-bottom:var(--s6)}
+.back-btn:hover{background:#E2EDFB}
+
+/* ================= 卡片与 KPI ================= */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);
+  box-shadow:var(--shadow);padding:var(--s6);min-width:0;position:relative;overflow:hidden;
+  transition:box-shadow var(--dur) var(--ease),transform var(--dur) var(--ease),border-color var(--dur) var(--ease)}
+.card::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;
+  background:linear-gradient(90deg,var(--brand),var(--brand-bright) 55%,transparent);
+  opacity:0;transition:opacity var(--dur) var(--ease)}
+.card:hover::before{opacity:.7}
+.card.clickable{cursor:pointer}
+.card.clickable:hover{box-shadow:var(--shadow-hover);border-color:var(--brand-soft);transform:translateY(-2px)}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s4);margin-bottom:var(--s5)}
+.card-head h2{font-size:var(--f-md);line-height:var(--f-md-lh);font-weight:700;margin:0;letter-spacing:-.015em}
+.card-head .sub{font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t3);margin:6px 0 0}
+.card-foot{border-top:1px solid var(--line);padding-top:var(--s4);margin-top:var(--s5);
+  font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t3)}
+.card-foot strong{color:var(--t1)}
+
+.kpi-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s5);margin-bottom:var(--s5)}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);
+  box-shadow:var(--shadow);padding:var(--s5) var(--s6) var(--s5);cursor:pointer;min-width:0;
+  position:relative;overflow:hidden;
+  transition:box-shadow var(--dur) var(--ease),transform var(--dur) var(--ease),border-color var(--dur) var(--ease)}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;
+  background:linear-gradient(180deg,var(--brand),var(--brand-bright))}
+.kpi:nth-child(2)::before{background:linear-gradient(180deg,#3B72D9,#7BA5F0)}
+.kpi:nth-child(3)::before{background:linear-gradient(180deg,#7BA5F0,#AFCBF3)}
+.kpi:nth-child(4)::before{background:linear-gradient(180deg,#AFCBF3,#D9E7F8)}
+.kpi:hover{box-shadow:var(--shadow-hover);border-color:var(--brand-soft);transform:translateY(-3px)}
+.kpi-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s4)}
+.kpi-label{font-size:var(--f-sm);font-weight:700;color:var(--t2);display:flex;align-items:center;gap:8px}
+.info{width:19px;height:19px;border-radius:50%;border:1.5px solid var(--line-strong);
+  color:var(--t3);font-size:11px;font-weight:700;display:grid;place-items:center;flex:none}
+.kpi-main{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s3)}
+.kpi-val{font-size:var(--f-num);line-height:var(--f-num-lh);font-weight:700;letter-spacing:-.035em;
+  font-variant-numeric:tabular-nums lining-nums;display:inline-flex;align-items:baseline}
+.kpi-val small{font-size:var(--f-md);font-weight:600;margin-left:4px;color:var(--t2)}
+.spark{width:100px;height:40px;flex:none;margin-bottom:5px}
+.kpi-delta{display:flex;align-items:center;gap:7px;font-size:var(--f-xs);line-height:var(--f-xs-lh);
+  margin-top:var(--s3);color:var(--t2);font-weight:600}
+.kpi-delta .up{color:var(--ok);font-weight:700;display:inline-flex;align-items:center;gap:3px}
+.kpi-delta .down{color:var(--danger);font-weight:700;display:inline-flex;align-items:center;gap:3px}
+.kpi-meta{font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t3);margin:var(--s3) 0 0;
+  padding-top:var(--s3);border-top:1px solid var(--line)}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:var(--f-xs);font-weight:700;
+  padding:4px 10px;border-radius:6px;white-space:nowrap}
+.tag.ok{color:var(--ok);background:var(--ok-soft)}
+.tag.warn{color:var(--warn);background:var(--warn-soft)}
+.tag.danger{color:var(--danger);background:var(--danger-soft)}
+.tag.brand{color:var(--brand);background:var(--brand-tint)}
+.tag.neutral{color:var(--t2);background:var(--card-sub);border:1px solid var(--line)}
+
+.dash{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(310px,1fr);gap:var(--s5);align-items:start}
+.col{display:grid;gap:var(--s5);min-width:0}
+
+.chart-area{position:relative;width:100%}
+.chart-area svg{display:block;width:100%;height:auto}
+.chart-area svg text{font-family:var(--font)}
+.chart-legend{display:flex;flex-wrap:wrap;gap:var(--s3) var(--s5);margin-top:var(--s3)}
+.chart-legend span{display:inline-flex;align-items:center;gap:8px;font-size:var(--f-xs);color:var(--t2);font-weight:600}
+.chart-legend i{width:20px;height:0;border-top:3px solid var(--c1);display:inline-block;border-radius:2px}
+.chart-legend i.dash{border-top:2px dashed var(--c-comp)}
+.chart-legend i.sq{width:10px;height:10px;border:0;border-radius:3px;background:var(--c2)}
+.foot-note{display:flex;flex-wrap:wrap;gap:7px var(--s5);font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t3)}
+.foot-note b{color:var(--t2);font-weight:700}
+.donut-wrap{display:flex;align-items:center;gap:var(--s5);flex-wrap:wrap}
+.donut-wrap svg{width:230px;flex:none}
+.donut-legend{flex:1;min-width:160px;display:grid;gap:10px}
+.donut-legend div{display:flex;align-items:center;gap:9px;font-size:var(--f-sm);color:var(--t2);font-weight:600}
+.donut-legend i{width:11px;height:11px;border-radius:3px;flex:none}
+.donut-legend b{margin-left:auto;color:var(--t1);font-variant-numeric:tabular-nums}
+
+.funnel-item{margin-bottom:var(--s5)}
+.funnel-item:last-child{margin-bottom:0}
+.funnel-top{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);margin-bottom:10px}
+.funnel-name{font-size:var(--f-sm);font-weight:700}
+.funnel-val{font-size:var(--f-lg);font-weight:700;font-variant-numeric:tabular-nums}
+.track{height:11px;background:#EFF3F8;border-radius:6px;overflow:hidden}
+.track i{display:block;height:100%;border-radius:6px}
+.funnel-sub{font-size:var(--f-xs);color:var(--t3);margin-top:8px}
+
+.notice{display:flex;gap:11px;align-items:flex-start;background:var(--warn-soft);
+  border:1px solid #F2E2C4;border-radius:var(--r-sm);padding:var(--s3) var(--s4);
+  font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t2);margin-bottom:var(--s4)}
+.notice .mk{width:18px;height:18px;border-radius:50%;background:var(--warn);color:#fff;
+  font-size:11px;font-weight:700;display:grid;place-items:center;flex:none;margin-top:1px}
+.notice b{color:var(--t1)}
+.phase2-banner{display:flex;gap:14px;align-items:flex-start;background:linear-gradient(135deg,#F3F7FE,#EEF3FC);
+  border:1px solid #D2E2F8;border-left:4px solid var(--brand);border-radius:var(--r-md);
+  padding:var(--s4) var(--s5);margin-bottom:var(--s6)}
+.phase2-banner .b-ic{width:34px;height:34px;border-radius:9px;background:var(--brand);color:#fff;
+  display:grid;place-items:center;font-size:14px;font-weight:700;flex:none}
+.phase2-banner h3{margin:0 0 4px;font-size:var(--f-sm);font-weight:700;color:var(--brand-deep)}
+.phase2-banner p{margin:0;font-size:var(--f-xs);color:var(--t2);line-height:var(--f-xs-lh)}
+
+.todo{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.todo:last-of-type{border-bottom:0}
+.todo .pr{font-size:var(--f-xs);font-weight:700;padding:4px 8px;border-radius:6px;flex:none;min-width:36px;text-align:center}
+.pr.p0{color:var(--danger);background:var(--danger-soft)}
+.pr.p1{color:var(--warn);background:var(--warn-soft)}
+.pr.p2{color:var(--t2);background:var(--card-sub);border:1px solid var(--line)}
+.todo .txt{flex:1;min-width:0;font-size:var(--f-sm);line-height:var(--f-sm-lh);font-weight:600}
+.todo .txt small{display:block;font-size:var(--f-xs);color:var(--t3);font-weight:400;margin-top:5px}
+.todo .go{font-size:var(--f-xs);color:var(--brand);font-weight:700;flex:none;padding-top:3px}
+
+.empty-card{display:flex;gap:var(--s4);align-items:flex-start}
+.empty-ico{width:46px;height:46px;border-radius:var(--r-sm);background:var(--brand-tint);
+  border:1px solid #DCE8F9;display:grid;place-items:center;flex:none;color:var(--brand);font-size:22px}
+.empty-card h3{font-size:var(--f-md);line-height:var(--f-md-lh);margin:0 0 7px;font-weight:700}
+.empty-card p{font-size:var(--f-sm);line-height:var(--f-sm-lh);color:var(--t2);margin:0 0 var(--s3)}
+
+table.tbl{width:100%;border-collapse:collapse;font-size:var(--f-sm);margin-top:var(--s4)}
+table.tbl th,table.tbl td{text-align:left;padding:13px 14px;border-bottom:1px solid var(--line);
+  font-variant-numeric:tabular-nums}
+table.tbl th{background:var(--card-sub);font-weight:700;color:var(--t2);font-size:var(--f-xs);white-space:nowrap}
+table.tbl td{color:var(--t1)}
+table.tbl tbody tr{transition:background var(--dur) var(--ease)}
+table.tbl tbody tr:hover{background:#F7FAFE}
+table.tbl tr:last-child td{border-bottom:0}
+
+.stack-list{display:grid;gap:var(--s4)}
+.bar-row{display:grid;grid-template-columns:120px 1fr 72px;gap:var(--s3);align-items:center;font-size:var(--f-sm);font-weight:600}
+.bar-track{height:13px;background:#EFF3F8;border-radius:7px;overflow:hidden;display:flex}
+.bar-track i{display:block;height:100%;border-radius:7px}
+.bar-val{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.bar-note{grid-column:2 / 4;font-size:var(--f-xs);color:var(--t3);font-weight:400;margin-top:-6px}
+.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4);margin-top:var(--s4)}
+.split>div{border:1px solid var(--line);border-radius:var(--r-sm);padding:var(--s4);background:var(--card-sub)}
+.split h3{font-size:var(--f-sm);margin:0 0 8px;font-weight:700}
+.split p{font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t2);margin:0}
+.check-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.check-list li{display:flex;gap:11px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);
+  font-size:var(--f-sm);font-weight:600}
+.check-list li:last-child{border-bottom:0}
+.check-list .mk{width:21px;height:21px;border-radius:6px;display:grid;place-items:center;flex:none;
+  font-size:12px;font-weight:700}
+.mk.y{color:var(--ok);background:var(--ok-soft)}.mk.w{color:var(--warn);background:var(--warn-soft)}
+.mk.n{color:var(--t3);background:var(--card-sub);border:1px solid var(--line)}
+.check-list small{display:block;font-size:var(--f-xs);color:var(--t3);font-weight:400;margin-top:3px}
+
+/* ================= 按需展开的底座引擎操作台（内联面板，不占默认首屏） ================= */
+.engine-drawer{background:linear-gradient(180deg,#F7FAFF,#FFFFFF);border:1px solid #C8DCF6;
+  border-left:4px solid var(--brand);border-radius:var(--r-md);box-shadow:var(--shadow-hover);
+  padding:var(--s5) var(--s6);margin-bottom:var(--s6);animation:rise var(--dur-pop) var(--ease)}
+.engine-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s4);margin-bottom:var(--s4)}
+.engine-head h2{margin:0;font-size:var(--f-md);font-weight:700;color:var(--brand-deep)}
+.engine-head p{margin:5px 0 0;font-size:var(--f-xs);color:var(--t2)}
+.engine-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4)}
+.engine-box{background:var(--card);border:1px solid var(--line);border-radius:var(--r-sm);padding:var(--s4)}
+.engine-box h3{margin:0 0 10px;font-size:var(--f-sm);font-weight:700;color:var(--t1);display:flex;align-items:center;justify-content:space-between}
+.engine-box p{margin:0 0 8px;font-size:var(--f-xs);color:var(--t2);line-height:var(--f-xs-lh)}
+.mono-box{background:var(--card-sub);border:1px dashed var(--line-strong);border-radius:6px;padding:10px 12px;
+  font-size:var(--f-xs);line-height:20px;color:var(--t1);margin-top:8px}
+.hl-mask{background:#FDF4E6;color:var(--warn);font-weight:700;padding:1px 5px;border-radius:4px}
+.hl-good{background:var(--ok-soft);color:var(--ok);font-weight:700;padding:1px 5px;border-radius:4px}
+.hl-bad{background:var(--danger-soft);color:var(--danger);font-weight:700;padding:1px 5px;border-radius:4px}
+
+.page-foot{margin-top:var(--s8);padding:var(--s5) var(--s6);background:var(--card);
+  border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow);
+  font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t2)}
+.page-foot strong{color:var(--t1)}
+.spec-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px var(--s6);
+  margin:12px 0 0;padding-left:0;list-style:none;counter-reset:sp}
+.spec-grid li{counter-increment:sp;position:relative;padding-left:26px;color:var(--t2)}
+.spec-grid li::before{content:"0" counter(sp);position:absolute;left:0;top:0;color:var(--brand);font-weight:700;font-size:12px}
+.pf-note{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);color:var(--t3)}
+.site-foot{padding:var(--s4) var(--s8);border-top:1px solid var(--line);background:var(--card);
+  font-size:var(--f-xs);color:var(--t3);display:flex;justify-content:space-between;gap:var(--s4);flex-wrap:wrap}
+
+/* ================= 内联确认面板（替代任何浮层） ================= */
+.confirm{background:linear-gradient(180deg,#FFFDF7,#FFFFFF);border:1px solid #EADCC0;
+  border-left:4px solid var(--warn);border-radius:var(--r-md);box-shadow:var(--shadow-hover);
+  padding:var(--s5) var(--s6);margin-bottom:var(--s6);animation:rise var(--dur-pop) var(--ease)}
+.confirm h2{font-size:var(--f-md);line-height:var(--f-md-lh);margin:0 0 6px;font-weight:700}
+.confirm .cdesc{font-size:var(--f-sm);color:var(--t2);margin:0 0 var(--s4)}
+.confirm dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px var(--s6);margin:0 0 var(--s4)}
+.confirm dt{font-size:var(--f-xs);color:var(--t3)}
+.confirm dd{margin:2px 0 0;font-size:var(--f-sm);font-weight:700;font-variant-numeric:tabular-nums}
+.confirm .cfoot{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;
+  padding-top:var(--s4);border-top:1px solid var(--line)}
+.confirm .cnote{font-size:var(--f-xs);color:var(--t3);margin-right:auto;max-width:52ch}
+
+/* ================= 详情页（主区内，无抽屉） ================= */
+.detail-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(290px,1fr);gap:var(--s5);align-items:start}
+.def{border:1px solid var(--line);background:var(--card-sub);border-radius:var(--r-sm);padding:var(--s5)}
+.def dl{display:grid;grid-template-columns:112px 1fr;gap:12px var(--s4);margin:0;font-size:var(--f-sm);line-height:var(--f-sm-lh)}
+.def dt{color:var(--t3);font-size:var(--f-xs);font-weight:600}
+.def dd{margin:0;font-weight:600}
+.def .formula{color:var(--brand);font-weight:700}
+.tabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:var(--s4);gap:var(--s2);flex-wrap:wrap}
+.tabs button{padding:11px 14px;font-size:var(--f-sm);font-weight:700;color:var(--t3);
+  border-bottom:2px solid transparent;margin-bottom:-1px;transition:color var(--dur) var(--ease)}
+.tabs button:hover{color:var(--brand)}
+.tabs button[aria-selected="true"]{color:var(--brand);border-bottom-color:var(--brand)}
+.answer{border:1px solid var(--line);border-radius:var(--r-sm);padding:var(--s4);margin-bottom:var(--s3);
+  transition:border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease)}
+.answer:hover{border-color:var(--brand-soft);box-shadow:0 3px 12px rgba(20,42,80,.05)}
+.answer .ah{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center;margin-bottom:var(--s3)}
+.answer blockquote{margin:0;padding:var(--s4);background:var(--card-sub);border-left:3px solid var(--brand-soft);
+  border-radius:0 var(--r-sm) var(--r-sm) 0;font-size:var(--f-sm);line-height:var(--f-sm-lh);
+  white-space:pre-wrap;color:var(--t1)}
+.answer .af{font-size:var(--f-xs);color:var(--t3);margin-top:10px}
+.chain{list-style:none;margin:0;padding:0}
+.chain li{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line);
+  font-size:var(--f-sm);font-weight:600}
+.chain li:last-child{border-bottom:0}
+.chain .sn{width:24px;height:24px;border-radius:7px;background:var(--brand-tint);color:var(--brand);
+  display:grid;place-items:center;flex:none;font-size:12px;font-weight:700}
+.chain small{display:block;font-size:var(--f-xs);color:var(--t3);font-weight:400;margin-top:3px}
+
+.toast{position:fixed;bottom:26px;left:50%;transform:translate(-50%,14px);z-index:var(--z-toast);
+  background:var(--brand-deep);color:#fff;padding:14px 22px;font-size:var(--f-sm);font-weight:600;
+  border-radius:var(--r-sm);box-shadow:0 10px 30px rgba(16,35,68,.28);
+  opacity:0;visibility:hidden;transition:all var(--dur-pop) var(--ease);max-width:90vw}
+.toast.on{opacity:1;visibility:visible;transform:translate(-50%,0)}
+
+@media (max-width:1280px){
+  .app{grid-template-columns:232px minmax(0,1fr)}
+  main{padding:var(--s6) var(--s6) var(--s10)}
+  .topbar{padding:0 var(--s6)}
+  .kpi-row{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dash,.detail-grid,.engine-grid{grid-template-columns:minmax(0,1fr)}
+  .confirm dl{grid-template-columns:1fr}
+}
+@media (max-width:1000px){
+  .app{grid-template-columns:208px minmax(0,1fr)}
+  .ic-box{width:26px;height:26px;border-radius:7px}
+  .nav-item .ic{width:15px;height:15px}
+  .nav-item{gap:9px;min-height:42px;font-size:14px;padding:0 9px}
+  .stamp{display:none}
+  .page-head{flex-direction:column;align-items:flex-start;gap:var(--s4)}
+  .spec-grid{grid-template-columns:1fr}
+}
+@media (max-width:820px){
+  .app{grid-template-columns:1fr}
+  .sidebar{position:fixed;left:0;top:0;bottom:0;width:270px;transform:translateX(-100%);
+    transition:transform var(--dur-pop) var(--ease);box-shadow:12px 0 44px rgba(16,35,68,.18)}
+  .sidebar.open{transform:none}
+  .menu-btn{display:grid}
+  main{padding:var(--s5) var(--s4) var(--s10)}
+  .topbar{padding:0 var(--s4)}
+  .kpi-row,.split{grid-template-columns:1fr}
+  .bar-row{grid-template-columns:96px 1fr 56px}
+  .def dl{grid-template-columns:96px 1fr}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
+<symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+<symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5M3 17l9 5 9-5"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></symbol>
+<symbol id="i-flow" viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="6" rx="1.5"/><rect x="15" y="4" width="6" height="6" rx="1.5"/><rect x="9" y="15" width="6" height="6" rx="1.5"/><path d="M6 10v3h12v-3M12 13v2"/></symbol>
+</defs></svg>
+
+<div class="app">
+  <!-- ================= 左侧：固定功能区（6 组 18 入口） ================= -->
+  <aside class="sidebar" id="sidebar" aria-label="功能导航">
+    <div class="sb-brand">
+      <p class="sb-title"><span class="sb-mark">G</span>GEO 工作台</p>
+      <p class="sb-sub">工业 B2B · 前后台整合效果图</p>
+    </div>
+    <button class="sb-proj" id="projBtn" aria-label="切换当前工作区">
+      <span class="k">当前客户工作区（多租户隔离）</span>
+      <span class="v"><span id="projName">森大硅藻土 · 2026 Q4</span> <em aria-hidden="true">▾</em></span>
+    </button>
+    <nav class="nav" id="nav">
+      <div class="nav-group">
+        <div class="nav-label">总览 <span class="gno">00</span></div>
+        <button class="nav-item active" data-view="workspace"><span class="ic-box"><svg class="ic"><use href="#i-grid"/></svg></span><span class="nav-txt">工作台首页</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">发现 <span class="gno">01—02</span></div>
+        <button class="nav-item" data-view="page" data-key="industry"><span class="ic-box"><svg class="ic"><use href="#i-chart"/></svg></span><span class="nav-txt">行业研究</span></button>
+        <button class="nav-item" data-view="page" data-key="projects"><span class="ic-box"><svg class="ic"><use href="#i-layers"/></svg></span><span class="nav-txt">企业与项目</span></button>
+        <button class="nav-item" data-view="page" data-key="opportunity"><span class="ic-box"><svg class="ic"><use href="#i-target"/></svg></span><span class="nav-txt">商业机会</span></button>
+        <button class="nav-item" data-view="page" data-key="questions"><span class="ic-box"><svg class="ic"><use href="#i-list"/></svg></span><span class="nav-txt">问题库管理</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">诊断 <span class="gno">03—04</span></div>
+        <button class="nav-item" data-view="monitor"><span class="ic-box"><svg class="ic"><use href="#i-chart"/></svg></span><span class="nav-txt">GEO 监测</span></button>
+        <button class="nav-item" data-view="diagnosis"><span class="ic-box"><svg class="ic"><use href="#i-search"/></svg></span><span class="nav-txt">GEO 诊断</span><span class="count">3</span></button>
+        <button class="nav-item" data-view="page" data-key="competitors"><span class="ic-box"><svg class="ic"><use href="#i-grid"/></svg></span><span class="nav-txt">竞品对比</span></button>
+        <button class="nav-item" data-view="page" data-key="review"><span class="ic-box"><svg class="ic"><use href="#i-check"/></svg></span><span class="nav-txt">人工复核</span><span class="count">7</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">执行 <span class="gno">05—07</span></div>
+        <button class="nav-item" data-view="page" data-key="strategy"><span class="ic-box"><svg class="ic"><use href="#i-doc"/></svg></span><span class="nav-txt">内容策略</span></button>
+        <button class="nav-item" data-view="page" data-key="content"><span class="ic-box"><svg class="ic"><use href="#i-doc"/></svg></span><span class="nav-txt">内容生产</span></button>
+        <button class="nav-item" data-view="page" data-key="execute"><span class="ic-box"><svg class="ic"><use href="#i-flow"/></svg></span><span class="nav-txt">优化执行</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">验证 <span class="gno">08—09</span></div>
+        <button class="nav-item" data-view="performance"><span class="ic-box"><svg class="ic"><use href="#i-chart"/></svg></span><span class="nav-txt">效果分析</span></button>
+        <button class="nav-item" data-view="page" data-key="report"><span class="ic-box"><svg class="ic"><use href="#i-doc"/></svg></span><span class="nav-txt">项目报告</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">基础与系统 <span class="gno">SYS</span></div>
+        <button class="nav-item" data-view="page" data-key="sources"><span class="ic-box"><svg class="ic"><use href="#i-db"/></svg></span><span class="nav-txt">数据源登记</span></button>
+        <button class="nav-item" data-view="page" data-key="indicators"><span class="ic-box"><svg class="ic"><use href="#i-list"/></svg></span><span class="nav-txt">指标注册表</span></button>
+        <button class="nav-item" data-view="page" data-key="assistant"><span class="ic-box"><svg class="ic"><use href="#i-bolt"/></svg></span><span class="nav-txt">AI 助手</span><span class="p2-badge">二期</span></button>
+        <button class="nav-item" data-view="page" data-key="agents"><span class="ic-box"><svg class="ic"><use href="#i-shield"/></svg></span><span class="nav-txt">能力门禁</span><span class="p2-badge">二期</span></button>
+      </div>
+    </nav>
+    <div class="sb-foot">
+      <div class="status-card">
+        <div class="row"><span class="pulse"></span>采集通道 3 正常 / 1 降级</div>
+        <div>预算已用 ¥ 42.60 / ¥ 500 · 演示数据</div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-wrap">
+    <!-- ================= 顶栏：极简上下文 ================= -->
+    <header class="topbar">
+      <button class="menu-btn" id="menuBtn" aria-label="打开功能导航">☰</button>
+      <div class="crumb">森大硅藻土 <span class="sep">/</span> <button id="crumbMid" hidden>可见性总览</button><span class="sep" id="crumbSep" hidden>/</span> <b id="crumbNow">可见性总览</b></div>
+      <div class="top-right">
+        <span class="demo" title="纯UI效果图，暂未连接后端真实接口"><i></i>UI 效果图 · 演示数据</span>
+        <span class="stamp">数据截至 2026-11-27 13:20</span>
+        <button class="avatar" id="avatarBtn" aria-label="账户">森</button>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- 成本 + MDE 二次确认：主区内联面板（接通 runs.py 预算与 MDE 闸门） -->
+      <div class="confirm" id="costPanel" hidden>
+        <h2>确认发起批量实测（预算与 MDE 闸门核对）</h2>
+        <p class="cdesc">这个操作会调用大模型通道并产生真实费用，执行前请先核对以下范围、费用与统计有效性。</p>
+        <dl>
+          <div><dt>目标工作区与冻结题库</dt><dd>森大硅藻土 · Q-SET-01 v3.2（20 题含 ≥30% 对照组）</dd></div>
+          <div><dt>采集范围与预计回答数</dt><dd>20 题 × 3 通道 × 3 轮 = 180 条</dd></div>
+          <div><dt>预估 API 费用（本月预算余 ¥457.4）</dt><dd>¥ 6.40（未超月度上限）</dd></div>
+          <div><dt>最小可检测变化（MDE 校验）</dt><dd>±9.8pp（样本量达标，可测出明显变化）</dd></div>
+          <div><dt>通道与记录规则</dt><dd>API 通道与浏览器留痕分列统计，原始回答只增不改</dd></div>
+          <div><dt>失败处理与回滚</dt><dd>失败/限流不计入分母；可随时取消，已保存回答保留</dd></div>
+        </dl>
+        <div class="cfoot">
+          <span class="cnote">提示：前端确认后将提交至后端异步队列（Huey）执行，绝不阻塞页面操作。</span>
+          <button class="btn" id="costCancel">暂不采集</button>
+          <button class="btn primary" id="costConfirm">确认采集 180 条回答</button>
+        </div>
+      </div>
+
+      <!-- ============ 视图 1 · 工作台首页 ============ -->
+      <section class="view active" data-view="workspace" aria-label="工作台首页">
+        <div class="page-head">
+          <div>
+            <div class="eyebrow">Workspace · 可见性总览</div>
+            <h1>可见性总览</h1>
+            <p class="lede">同一冻结问题集、同一口径下，「森大硅藻土」在 4 个主流 AI 平台的可见度、风险预警与待处理事项。</p>
+          </div>
+          <div class="actions">
+            <button class="range" id="rangeBtn">近 7 天 <span aria-hidden="true">▾</span></button>
+            <button class="btn" id="exportBtn">导出体检报告</button>
+            <button class="btn primary" data-cost>重新采样</button>
+          </div>
+        </div>
+
+        <div class="sec-title"><span class="n">01</span>核心指标 · 点击任一卡片查看口径定义与原始回答铁证</div>
+        <div class="kpi-row">
+          <div class="kpi" data-drill="EXPOSURE_RATE" role="button" tabindex="0">
+            <div class="kpi-top"><span class="kpi-label">曝光率 E <span class="info">i</span></span><span class="tag brand">宽口径</span></div>
+            <div class="kpi-main"><span class="kpi-val">62.5<small>%</small></span>
+              <svg class="spark" viewBox="0 0 100 40"><defs><linearGradient id="sp1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1B4D8F" stop-opacity=".22"/><stop offset="100%" stop-color="#1B4D8F" stop-opacity="0"/></linearGradient></defs><polygon points="0,40 0,32 14,29 28,30 42,22 56,24 70,16 84,17 100,10 100,40" fill="url(#sp1)"/><polyline points="0,32 14,29 28,30 42,22 56,24 70,16 84,17 100,10" fill="none" stroke="#1B4D8F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="kpi-delta"><span class="up">↑ 3.2pp</span> 较上周期</div>
+            <p class="kpi-meta">n=240 · 95%CI [56.3, 68.3] · 口径 v1.2</p>
+          </div>
+          <div class="kpi" data-drill="BRAND_MENTION_RATE" role="button" tabindex="0">
+            <div class="kpi-top"><span class="kpi-label">提及率 M <span class="info">i</span></span><span class="tag ok">稳定</span></div>
+            <div class="kpi-main"><span class="kpi-val">34.2<small>%</small></span>
+              <svg class="spark" viewBox="0 0 100 40"><defs><linearGradient id="sp2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#5B8DEF" stop-opacity=".22"/><stop offset="100%" stop-color="#5B8DEF" stop-opacity="0"/></linearGradient></defs><polygon points="0,40 0,34 14,31 28,32 42,28 56,29 70,24 84,23 100,20 100,40" fill="url(#sp2)"/><polyline points="0,34 14,31 28,32 42,28 56,29 70,24 84,23 100,20" fill="none" stroke="#5B8DEF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="kpi-delta"><span class="up">↑ 2.8pp</span> 较上周期</div>
+            <p class="kpi-meta">n=240 · 95%CI [28.5, 40.4] · 口径 v1.4</p>
+          </div>
+          <div class="kpi" data-drill="BRAND_RECOMMEND_RATE" role="button" tabindex="0">
+            <div class="kpi-top"><span class="kpi-label">推荐率 R <span class="info">i</span></span><span class="tag warn">待复核</span></div>
+            <div class="kpi-main"><span class="kpi-val">18.3<small>%</small></span>
+              <svg class="spark" viewBox="0 0 100 40"><defs><linearGradient id="sp3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#9FBFEF" stop-opacity=".25"/><stop offset="100%" stop-color="#9FBFEF" stop-opacity="0"/></linearGradient></defs><polygon points="0,40 0,35 14,34 28,33 42,34 56,30 70,31 84,27 100,28 100,40" fill="url(#sp3)"/><polyline points="0,35 14,34 28,33 42,34 56,30 70,31 84,27 100,28" fill="none" stroke="#9FBFEF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="kpi-delta"><span class="up">↑ 1.1pp</span> 较上周期</div>
+            <p class="kpi-meta">n=240 · 95%CI [13.9, 23.7] · 口径 v1.3</p>
+          </div>
+          <div class="kpi" data-drill="BRAND_FIRST_CHOICE_RATE" role="button" tabindex="0">
+            <div class="kpi-top"><span class="kpi-label">首选率 <span class="info">i</span></span><span class="tag warn">数据过期</span></div>
+            <div class="kpi-main"><span class="kpi-val">6.7<small>%</small></span>
+              <svg class="spark" viewBox="0 0 100 40"><polyline points="0,34 14,33 28,35 42,31 56,32 70,29 84,28 100,29" fill="none" stroke="#C9DCF6" stroke-width="2.4" stroke-dasharray="4 3" stroke-linecap="round"/></svg></div>
+            <div class="kpi-delta"><span class="down">—</span> 保留 11-19 上次结果</div>
+            <p class="kpi-meta">n=240 · 95%CI [4.1, 10.6] · 口径 v1.1</p>
+          </div>
+        </div>
+
+        <div class="sec-title sec-gap"><span class="n">02</span>趋势与结构</div>
+        <div class="dash">
+          <div class="col">
+            <section class="card">
+              <div class="card-head"><div><h2>品牌可见性趋势</h2>
+                <p class="sub">同冻结题库 · 每问题 3 轮 · 叠加执行动作标线，各平台分列不混算</p></div>
+                <button class="link" data-table="tblTrend">查看数据表</button></div>
+              <div class="chart-area">
+                <svg viewBox="0 0 760 290" role="img" aria-label="近7天提及率趋势图">
+                  <defs><linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3B72D9" stop-opacity=".24"/><stop offset="100%" stop-color="#3B72D9" stop-opacity="0"/></linearGradient></defs>
+                  <g stroke="#EDF1F7" stroke-width="1"><line x1="52" y1="24" x2="740" y2="24"/><line x1="52" y1="80" x2="740" y2="80"/><line x1="52" y1="136" x2="740" y2="136"/><line x1="52" y1="192" x2="740" y2="192"/><line x1="52" y1="240" x2="740" y2="240"/></g>
+                  <g fill="#5F6B7E" font-size="13" font-weight="500"><text x="8" y="29">50%</text><text x="8" y="85">40%</text><text x="8" y="141">30%</text><text x="8" y="197">20%</text><text x="8" y="245">10%</text></g>
+                  <line x1="470" y1="24" x2="470" y2="240" stroke="#9A6316" stroke-width="1.2" stroke-dasharray="5 4"/>
+                  <text x="478" y="40" fill="#9A6316" font-size="12" font-weight="700">L1 档案页上线</text>
+                  <polyline points="52,196 166,192 280,190 394,186 508,184 622,178 736,174" fill="none" stroke="#94A3B8" stroke-width="2.2" stroke-dasharray="6 5"/>
+                  <path d="M52,168 L166,158 L280,150 L394,138 L508,128 L622,116 L736,108 L736,240 L52,240 Z" fill="url(#areaFill)"/>
+                  <path d="M52,168 C110,164 130,160 166,158 C224,154 244,152 280,150 C338,144 358,141 394,138 C452,133 472,130 508,128 C566,122 586,118 622,116 C680,112 700,110 736,108" fill="none" stroke="#1B4D8F" stroke-width="3.2" stroke-linecap="round"/>
+                  <g fill="#FFFFFF" stroke="#1B4D8F" stroke-width="2.6"><circle cx="52" cy="168" r="5"/><circle cx="166" cy="158" r="5"/><circle cx="280" cy="150" r="5"/><circle cx="394" cy="138" r="5"/><circle cx="508" cy="128" r="5"/><circle cx="622" cy="116" r="5"/><circle cx="736" cy="108" r="6"/></g>
+                  <g fill="#5F6B7E" font-size="13" font-weight="500" text-anchor="middle"><text x="52" y="268">11-21</text><text x="166" y="268">11-22</text><text x="280" y="268">11-23</text><text x="394" y="268">11-24</text><text x="508" y="268">11-25</text><text x="622" y="268">11-26</text><text x="736" y="268">11-27</text></g>
+                  <g><rect x="672" y="86" width="64" height="30" rx="7" fill="#1B4D8F"/><text x="704" y="106" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">34.2%</text></g>
+                </svg>
+              </div>
+              <div class="chart-legend"><span><i></i>森大硅藻土提及率</span><span><i class="dash"></i>同行业竞品均值（同问题集）</span><span><i class="sq"></i>面积为置信区间内平滑趋势</span></div>
+              <div class="card-foot foot-note"><span><b>样本量</b> n=240</span><span><b>统计口径</b> BRAND_MENTION_RATE v1.4</span><span><b>时间窗</b> 11-21 → 11-27</span><span><b>防倒挂校验</b> E(62.5%) ≥ M(34.2%) ≥ R(18.3%) ✓</span></div>
+              <table class="tbl" id="tblTrend" hidden><thead><tr><th>日期</th><th>森大提及率</th><th>竞品均值</th><th>n</th><th>口径版本</th></tr></thead><tbody><tr><td>11-21</td><td>28.3%</td><td>20.0%</td><td>60</td><td>v1.4</td></tr><tr><td>11-23</td><td>30.0%</td><td>20.8%</td><td>60</td><td>v1.4</td></tr><tr><td>11-25</td><td>32.5%</td><td>21.7%</td><td>60</td><td>v1.4</td></tr><tr><td>11-27</td><td>34.2%</td><td>23.3%</td><td>60</td><td>v1.4</td></tr></tbody></table>
+            </section>
+
+            <section class="card">
+              <div class="card-head"><div><h2>分平台表现</h2><p class="sub">各 AI 平台单独统计，官方 API 与 C 端产品界面留痕不混算</p></div>
+                <button class="link" data-table="tblPlat">查看数据表</button></div>
+              <div class="stack-list">
+                <div class="bar-row"><span>DeepSeek</span><div class="bar-track"><i style="width:74%;background:#1B4D8F"></i></div><span class="bar-val">36.7%</span></div>
+                <div class="bar-row"><span>豆包</span><div class="bar-track"><i style="width:54%;background:#5B8DEF"></i></div><span class="bar-val">26.7%</span></div>
+                <div class="bar-row"><span>腾讯元宝</span><div class="bar-track"><i style="width:37%;background:#9FBFEF"></i></div><span class="bar-val">18.3%</span></div>
+                <div class="bar-row"><span>通义千问</span><div class="bar-track" style="background:repeating-linear-gradient(45deg,#EFF3F8,#EFF3F8 5px,#E3EAF3 5px,#E3EAF3 10px)"></div><span class="bar-val" style="color:var(--t3)">N/A</span></div>
+              </div>
+              <div class="card-foot foot-note"><span><b>每平台</b> n=60</span><span><b>通义千问</b> 本周期 RATE_LIMITED，已跳过、不计入分母</span><span><b>N/A</b> 不等于 0%</span></div>
+              <table class="tbl" id="tblPlat" hidden><thead><tr><th>平台</th><th>采集方式</th><th>提及率</th><th>n</th><th>状态</th></tr></thead><tbody><tr><td>DeepSeek</td><td>OFFICIAL_API</td><td>36.7%</td><td>60</td><td>正常</td></tr><tr><td>豆包</td><td>OFFICIAL_API</td><td>26.7%</td><td>60</td><td>正常</td></tr><tr><td>腾讯元宝</td><td>C端人工校准</td><td>18.3%</td><td>60</td><td>正常</td></tr><tr><td>通义千问</td><td>OFFICIAL_API</td><td>N/A</td><td>0</td><td>RATE_LIMITED</td></tr></tbody></table>
+            </section>
+          </div>
+
+          <div class="col">
+            <section class="card clickable" data-drill="EXPOSURE_RATE">
+              <div class="card-head"><div><h2>三率漏斗（防倒挂校验）</h2><p class="sub">曝光 E → 提及 M → 推荐 R，共用同一批回答</p></div>
+                <button class="link" data-table="tblFunnel" data-stop>查看口径</button></div>
+              <div class="funnel-item"><div class="funnel-top"><span class="funnel-name">曝光率 E</span><span class="funnel-val">62.5%</span></div><div class="track"><i style="width:62.5%;background:linear-gradient(90deg,#1B4D8F,#3B72D9)"></i></div><div class="funnel-sub">150 / 240 · 95%CI [56.3, 68.3] · v1.2</div></div>
+              <div class="funnel-item"><div class="funnel-top"><span class="funnel-name">提及率 M</span><span class="funnel-val">34.2%</span></div><div class="track"><i style="width:34.2%;background:linear-gradient(90deg,#3B72D9,#7BA5F0)"></i></div><div class="funnel-sub">82 / 240 · 95%CI [28.5, 40.4] · v1.4</div></div>
+              <div class="funnel-item"><div class="funnel-top"><span class="funnel-name">推荐率 R</span><span class="funnel-val">18.3%</span></div><div class="track"><i style="width:18.3%;background:linear-gradient(90deg,#7BA5F0,#AFCBF3)"></i></div><div class="funnel-sub">44 / 240 · 95%CI [13.9, 23.7] · v1.3</div></div>
+              <div class="card-foot">分母 240 · 批次 B-20261127-04 · 后端 metrics 纯函数统一计算</div>
+              <table class="tbl" id="tblFunnel" hidden data-stop><thead><tr><th>指标</th><th>分子</th><th>分母</th><th>值</th><th>95%CI</th></tr></thead><tbody><tr><td>曝光率 E</td><td>150</td><td>240</td><td>62.5%</td><td>[56.3, 68.3]</td></tr><tr><td>提及率 M</td><td>82</td><td>240</td><td>34.2%</td><td>[28.5, 40.4]</td></tr><tr><td>推荐率 R</td><td>44</td><td>240</td><td>18.3%</td><td>[13.9, 23.7]</td></tr></tbody></table>
+            </section>
+
+            <section class="card">
+              <div class="card-head"><div><h2>待处理事项与风险预警</h2><p class="sub">整合排他冲突、证书到期、AI 幻觉排雷与通道异常</p></div>
+                <button class="link" id="allTodo">查看全部</button></div>
+              <div class="notice"><span class="mk">!</span><span><b>经营风控扫描：</b>同品类排他冲突 0 起（正常）；涉水卫生许可批件将于 <b>24 天后</b> 到期，请及时更新事实卡。</span></div>
+              <div class="todo"><span class="pr p0">P0</span><span class="txt">AI 幻觉排雷：食品级助滤剂酸溶铁指标被误引<small>证据 E1 原始回答 6 条 · 直达误导信源 URL</small></span><button class="go" data-drill="DIAG-001">查看</button></div>
+              <div class="todo"><span class="pr p0">P0</span><span class="txt">推荐能力不足：提及高、推荐低的 7 个选型题<small>集中在啤酒/酱油精密过滤工况 · 证据 E1 + E3</small></span><button class="go" data-drill="DIAG-002">查看</button></div>
+              <div class="todo"><span class="pr p1">P1</span><span class="txt">第三方信源不足：行业技术媒体未被 AI 引用<small>待验证 4 项 · 置信度 未知</small></span><button class="go" data-drill="DIAG-003">查看</button></div>
+              <div class="todo"><span class="pr p2">P2</span><span class="txt">官网与 L1 档案页缺少答案前置与 JSON-LD<small>6 维体检 T1.2 · 置信度 高</small></span><button class="go" data-drill="DIAG-004">查看</button></div>
+              <div class="card-foot" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>复测 RT-0031 执行中 · 112 / 180 条回答已保存</span><button class="link" id="cancelTask">取消</button></div>
+            </section>
+          </div>
+        </div>
+
+        <section class="card" style="margin-top:var(--s5)">
+          <div class="card-head"><div><h2>官网引用率</h2><p class="sub">OFFICIAL_SITE_CITATION_RATE · 本周期</p></div></div>
+          <div class="empty-card"><span class="empty-ico">∅</span>
+            <div><h3>暂无有效样本</h3><p>4 个平台本周期均未返回可归属到森大硅藻土官网域名的引用链接，没有可计算的分子。这里不显示 0%，也不画趋势线。搜索结果页属 SEARCH_RESULT，不混算为 AI 引用。</p>
+              <button class="btn sm" id="emptyAction">调整问题集后再采集</button></div></div>
+        </section>
+
+        <div class="page-foot">
+          <strong>整合效果图说明：</strong>本页面保留你确认的原版 UI 审美与布局节奏，并将现有后端核心引擎能力（预算与 MDE 闸门、排他冲突/证书预警、三率防倒挂、L1 档案上线标线等）无缝融入。当前全部数值为 <strong>DEMO 演示占位值</strong>，不连后端；你确认视觉与交互后即可直接按此打通真实接口。
+        </div>
+      </section>
+
+      <!-- ============ 视图 2 · GEO 监测 ============ -->
+      <section class="view" data-view="monitor" aria-label="GEO 监测">
+        <div class="page-head"><div><div class="eyebrow">Monitor · 03 监测</div><h1>GEO 监测</h1>
+          <p class="lede">分平台、分问题类别的采样结果，以及每个采集通道的成功率与健康状态。</p></div>
+          <div class="actions"><button class="range">近 8 周 ▾</button><button class="btn primary" data-cost>重新采样（含费用与MDE核对）</button></div></div>
+        <div class="sec-title"><span class="n">01</span>趋势与分层</div>
+        <div class="dash">
+          <div class="col">
+            <section class="card"><div class="card-head"><div><h2>分平台趋势</h2><p class="sub">同冻结问题集 · 每周 3 轮 · 标样本量与通道指纹漂移断点</p></div>
+              <button class="link" data-table="tblMon">查看数据表</button></div>
+              <div class="chart-area"><svg viewBox="0 0 700 270" role="img" aria-label="近八周分平台提及率趋势">
+                <g stroke="#EDF1F7"><line x1="48" y1="22" x2="680" y2="22"/><line x1="48" y1="78" x2="680" y2="78"/><line x1="48" y1="134" x2="680" y2="134"/><line x1="48" y1="190" x2="680" y2="190"/></g>
+                <g fill="#5F6B7E" font-size="13" font-weight="500"><text x="6" y="27">45%</text><text x="6" y="83">30%</text><text x="6" y="139">15%</text><text x="6" y="195">0%</text></g>
+                <polyline points="48,164 138,154 228,148 318,134 408,124 498,114 588,104 680,92" fill="none" stroke="#1B4D8F" stroke-width="3.2" stroke-linecap="round"/>
+                <polyline points="48,176 138,170 228,162 318,158 408,150 498,144 588,140 680,134" fill="none" stroke="#5B8DEF" stroke-width="2.6" stroke-linecap="round"/>
+                <line x1="498" y1="22" x2="498" y2="190" stroke="#9A6316" stroke-dasharray="5 4"/>
+                <text x="506" y="40" fill="#9A6316" font-size="12" font-weight="700">模型版本指纹变更</text>
+                <g fill="#5F6B7E" font-size="13" font-weight="500" text-anchor="middle"><text x="48" y="222">W1</text><text x="228" y="222">W3</text><text x="408" y="222">W5</text><text x="588" y="222">W7</text></g>
+                <text x="618" y="84" fill="#1B4D8F" font-size="13" font-weight="700">DeepSeek</text><text x="638" y="128" fill="#5B8DEF" font-size="13" font-weight="700">豆包</text>
+              </svg></div>
+              <div class="chart-legend"><span><i></i>DeepSeek · OFFICIAL_API</span><span><i style="border-color:#5B8DEF"></i>豆包 · OFFICIAL_API</span></div>
+              <div class="card-foot foot-note"><span><b>每周</b> n=60</span><span><b>指纹漂移告警</b> 模型升级处自动标记断点，不做无条件同比</span></div>
+            </section>
+            <section class="card"><div class="card-head"><div><h2>平台 × 问题类别</h2><p class="sub">分层统计，不让采样多的平台主导综合指标</p></div></div>
+              <table class="tbl" style="margin-top:0"><thead><tr><th>平台</th><th>品类选购</th><th>品牌比较</th><th>工况选型</th><th>价格咨询</th><th>资质风险</th></tr></thead>
+                <tbody><tr><td>DeepSeek</td><td>41%</td><td>38%</td><td>22%</td><td>44%</td><td>11%</td></tr><tr><td>豆包</td><td>33%</td><td>29%</td><td>16%</td><td>31%</td><td>8%</td></tr><tr><td>腾讯元宝</td><td>19%</td><td>14%</td><td>10%</td><td>16%</td><td>7%</td></tr><tr><td>通义千问</td><td>N/A</td><td>N/A</td><td>N/A</td><td>N/A</td><td>N/A</td></tr></tbody></table>
+              <div class="card-foot">通义千问本周期限流，显示 N/A 与「暂无有效样本」，不填 0%。</div>
+            </section>
+          </div>
+          <div class="col">
+            <section class="card"><div class="card-head"><div><h2>采集通道健康</h2><p class="sub">通道类型 / 联网触发率 / 最后成功时间</p></div></div>
+              <table class="tbl" style="margin-top:0"><thead><tr><th>平台</th><th>通道</th><th>状态</th><th>最后成功</th></tr></thead>
+                <tbody><tr><td>DeepSeek</td><td>OFFICIAL_API</td><td><span class="tag ok">✓ 正常</span></td><td>11-27 09:20</td></tr><tr><td>豆包</td><td>OFFICIAL_API</td><td><span class="tag ok">✓ 正常</span></td><td>11-27 09:18</td></tr><tr><td>腾讯元宝</td><td>C端校准录入</td><td><span class="tag warn">⚠ 待补录</span></td><td>11-26 18:40</td></tr><tr><td>通义千问</td><td>OFFICIAL_API</td><td><span class="tag danger">✕ 限流</span></td><td>11-20 09:05</td></tr></tbody></table>
+              <div class="card-foot">失败显示「该平台本次不可用，已跳过，不计入分母」，绝不把失败算成「未提及」。</div>
+            </section>
+            <section class="card"><div class="card-head"><div><h2>采样质量</h2><p class="sub">20 次采集的状态分布</p></div></div>
+              <div class="stack-list">
+                <div class="bar-row"><span>成功</span><div class="bar-track"><i style="width:80%;background:#0B7A57"></i></div><span class="bar-val">16</span></div>
+                <div class="bar-row"><span>超时</span><div class="bar-track"><i style="width:10%;background:#9A6316"></i></div><span class="bar-val">2</span></div>
+                <div class="bar-row"><span>解析失败</span><div class="bar-track"><i style="width:5%;background:#B43427"></i></div><span class="bar-val">1</span></div>
+                <div class="bar-row"><span>重复</span><div class="bar-track"><i style="width:5%;background:#94A3B8"></i></div><span class="bar-val">1</span></div>
+              </div>
+              <div class="card-foot">失败与重复已排除，提及率分母按 16 计算；原文全部留存备查。</div>
+            </section>
+          </div>
+        </div>
+        <table class="tbl" id="tblMon" hidden><thead><tr><th>平台</th><th>提及率</th><th>n</th><th>采集方式</th><th>口径版本</th></tr></thead><tbody><tr><td>DeepSeek</td><td>36.7%</td><td>60</td><td>OFFICIAL_API</td><td>v1.4</td></tr><tr><td>豆包</td><td>26.7%</td><td>60</td><td>OFFICIAL_API</td><td>v1.4</td></tr><tr><td>腾讯元宝</td><td>18.3%</td><td>60</td><td>C端校准</td><td>v1.4</td></tr><tr><td>通义千问</td><td>N/A</td><td>0</td><td>OFFICIAL_API</td><td>—</td></tr></tbody></table>
+      </section>
+
+      <!-- ============ 视图 3 · GEO 诊断 ============ -->
+      <section class="view" data-view="diagnosis" aria-label="GEO 诊断">
+        <div class="page-head"><div><div class="eyebrow">Diagnosis · 04 诊断</div><h1>GEO 诊断与幻觉排雷</h1>
+          <p class="lede">融合全网 6 维体检与 AI 幻觉参数冲突排雷；事实、推测、建议、待验证四类分开呈现。</p></div>
+          <div class="actions"><button class="btn" id="reviewBtn">人工复核队列 · 7 项</button><button class="btn primary" data-engine="audit6d">展开 6 维体检明细</button></div></div>
+        <div id="diagEngineSlot"></div>
+        <div class="sec-title"><span class="n">01</span>诊断清单与四分开结论</div>
+        <div class="dash">
+          <div class="col">
+            <section class="card"><div class="card-head"><div><h2>诊断列表（含 AI 幻觉冲突）</h2><p class="sub">每条诊断关联原始证据与误导信源，点击「查看」进入主区详情</p></div></div>
+              <table class="tbl" style="margin-top:0"><thead><tr><th>ID</th><th>问题类型</th><th>证据等级</th><th>置信度</th><th>状态</th><th></th></tr></thead>
+                <tbody><tr><td>DIAG-001</td><td>C 参数幻觉冲突（酸溶铁口径混淆）</td><td>E1 + E2</td><td>高</td><td><span class="tag ok">✓ 已确认</span></td><td><button class="link" data-drill="DIAG-001">查看</button></td></tr>
+                <tr><td>DIAG-002</td><td>B 推荐能力不足（精密过滤选型）</td><td>E1 + E3</td><td>中</td><td><span class="tag warn">⚠ 待复核</span></td><td><button class="link" data-drill="DIAG-002">查看</button></td></tr>
+                <tr><td>DIAG-003</td><td>E 第三方信源与行业目录覆盖不足</td><td>E3</td><td>未知</td><td><span class="tag neutral">待验证</span></td><td><button class="link" data-drill="DIAG-003">查看</button></td></tr>
+                <tr><td>DIAG-004</td><td>F 官网 TDK / JSON-LD / AI 爬虫体检</td><td>E4 系统推断</td><td>高</td><td><span class="tag neutral">待排期</span></td><td><button class="link" data-drill="DIAG-004">查看</button></td></tr></tbody></table>
+              <div class="card-foot">全铁与酸溶铁口径严格隔离；人工复核结论留操作人与时间，可回写指标。</div>
+            </section>
+            <section class="card"><div class="card-head"><div><h2>诊断结论 · 四分开</h2><p class="sub">以 DIAG-001（AI 幻觉参数冲突）为例</p></div></div>
+              <div class="split">
+                <div><h3>事实 · E1 原始回答</h3><p>6 条回答把森大食品级助滤剂的「全铁」与「酸溶铁」混写，导致部分 AI 误判指标超标。原始回答与误导页面 URL 已留存。</p></div>
+                <div><h3>推测 · 待验证</h3><p>推测来源于某 B2B 黄页 2021 年的旧转载参数表，尚未确认是否为唯一信源，标「待验证」。</p></div>
+                <div><h3>建议 · 候选处方</h3><p>在官网、L1 档案页及权威目录中明确拆分「全铁」与「酸溶铁」检测标准表，并补充 FAQ 与 JSON-LD。需人工确认后转工单。</p></div>
+                <div><h3>验证 · 复测计划</h3><p>冻结问题集 20 题，同平台同轮次复测，按对照组双重差分（DiD）给出归因等级。</p></div>
+              </div>
+            </section>
+          </div>
+          <div class="col">
+            <section class="card"><div class="card-head"><div><h2>优先级矩阵</h2><p class="sub">商业影响 × 优化可行性</p></div></div>
+              <div class="chart-area"><svg viewBox="0 0 400 250" role="img" aria-label="诊断优先级矩阵散点图">
+                <rect x="46" y="16" width="330" height="196" rx="8" fill="#FAFBFD" stroke="#E6EBF2"/>
+                <line x1="211" y1="16" x2="211" y2="212" stroke="#E6EBF2" stroke-dasharray="5 4"/>
+                <line x1="46" y1="114" x2="376" y2="114" stroke="#E6EBF2" stroke-dasharray="5 4"/>
+                <g fill="#5F6B7E" font-size="12" font-weight="600"><text x="54" y="34">高影响 / 低可行</text><text x="286" y="34">高影响 / 高可行</text></g>
+                <circle cx="292" cy="58" r="14" fill="#B43427"/><text x="292" y="63" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">01</text>
+                <circle cx="262" cy="92" r="14" fill="#B43427"/><text x="262" y="97" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">02</text>
+                <circle cx="146" cy="74" r="14" fill="#9A6316"/><text x="146" y="79" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">03</text>
+                <circle cx="320" cy="158" r="14" fill="#5F6B7E"/><text x="320" y="163" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">04</text>
+                <text x="170" y="238" fill="#5F6B7E" font-size="12">优化可行性 →</text>
+              </svg></div>
+              <div class="card-foot">得分仅用于安排修复顺序，权重可在系统配置中按行业校准。</div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 视图 4 · 效果分析 ============ -->
+      <section class="view" data-view="performance" aria-label="效果分析">
+        <div class="page-head"><div><div class="eyebrow">Performance · 08—09 验证</div><h1>效果与归因</h1>
+          <p class="lede">冻结题库同口径复测、95% 置信区间、对照组双重差分（DiD）与优化前后原文并排对比。</p></div>
+          <div class="actions"><button class="btn" data-engine="diffCompare">原文并排对比</button><button class="btn primary" id="exportBtn2">导出月度考核报告</button></div></div>
+        <div id="perfEngineSlot"></div>
+        <div class="sec-title"><span class="n">01</span>同口径复测对比</div>
+        <div class="dash">
+          <div class="col">
+            <section class="card"><div class="card-head"><div><h2>基线与复测对比</h2><p class="sub">冻结问题集 20 题（含 30% 对照组）· 3 平台 · 每问题 3 轮 · n=240</p></div>
+              <button class="link" data-table="tblPerf">查看数据表</button></div>
+              <div class="chart-area"><svg viewBox="0 0 680 260" role="img" aria-label="基线期与本期提及率对比柱状图">
+                <g stroke="#EDF1F7"><line x1="52" y1="24" x2="660" y2="24"/><line x1="52" y1="80" x2="660" y2="80"/><line x1="52" y1="136" x2="660" y2="136"/><line x1="52" y1="192" x2="660" y2="192"/></g>
+                <g fill="#5F6B7E" font-size="13" font-weight="500"><text x="8" y="29">30%</text><text x="8" y="85">20%</text><text x="8" y="141">10%</text><text x="8" y="197">0%</text></g>
+                <rect x="160" y="146" width="86" height="46" rx="7" fill="#C9DCF6"/>
+                <rect x="420" y="92" width="86" height="100" rx="7" fill="#1B4D8F"/>
+                <g stroke="#1B4D8F" stroke-width="2"><line x1="463" y1="78" x2="463" y2="108"/><line x1="453" y1="78" x2="473" y2="78"/><line x1="453" y1="108" x2="473" y2="108"/></g>
+                <g fill="#14202F" font-size="17" font-weight="700"><text x="166" y="138">8.3%</text><text x="426" y="84">22.5%</text></g>
+                <g fill="#4A5768" font-size="14" font-weight="600" text-anchor="middle"><text x="203" y="228">基线 10-28</text><text x="463" y="228">本期 11-27</text></g>
+              </svg></div>
+              <div class="card-foot foot-note"><span><b>误差棒</b> Bootstrap 95%CI</span><span><b>绝对变化</b> +14.2pp</span><span><b>DiD 净提升</b> +11.6pp（剔除对照组自然波动）</span></div>
+            </section>
+            <section class="card"><div class="card-head"><div><h2>本周期可带走的结论</h2><p class="sub">只说在本问题集、本平台、本周期观察到什么</p></div></div>
+              <div class="split">
+                <div><h3>允许这样写</h3><p>「同一冻结问题集、同平台、同口径，基线期提及率 8.3%，本期 22.5%，n=240，95%CI 不重叠；剔除未优化对照组波动后 DiD 净变化 +11.6pp，归因等级 A。」</p></div>
+                <div><h3>不允许这样写</h3><p>「本平台使提及率提升 171%」「保证全网排名第一」「肯定能带来 X 个询盘」——承诺绝对效果与确定性排名均属合规红线。</p></div>
+              </div>
+            </section>
+          </div>
+          <div class="col">
+            <section class="card"><div class="card-head"><div><h2>可比性 9 项检查</h2><p class="sub">条件不够，只能说「观察到变化」</p></div></div>
+              <table class="tbl" style="margin-top:0"><thead><tr><th>检查项</th><th>结果</th></tr></thead><tbody>
+                <tr><td>同一组冻结问题</td><td><span class="tag ok">✓ 一致</span></td></tr><tr><td>采样次数接近</td><td><span class="tag ok">✓ 一致</span></td></tr>
+                <tr><td>平台通道相同</td><td><span class="tag ok">✓ 一致</span></td></tr><tr><td>模型指纹漂移</td><td><span class="tag warn">⚠ 已标断点</span></td></tr>
+                <tr><td>提问方式一致</td><td><span class="tag ok">✓ 未变</span></td></tr><tr><td>地区语言一致</td><td><span class="tag ok">✓ 一致</span></td></tr>
+                <tr><td>数据质量变化</td><td><span class="tag warn">⚠ 千问限流</span></td></tr><tr><td>执行动作留痕</td><td><span class="tag ok">✓ 3 篇 + L1 档案</span></td></tr>
+                <tr><td>对照组 ≥ 30%</td><td><span class="tag ok">✓ 已设置（6 题）</span></td></tr></tbody></table>
+              <div class="card-foot">归因等级 <strong>A · 前后改善且含对照组净效应验证</strong>。</div>
+            </section>
+          </div>
+        </div>
+        <table class="tbl" id="tblPerf" hidden><thead><tr><th>指标</th><th>基线</th><th>本期</th><th>绝对变化</th><th>DiD 净变化</th><th>归因等级</th></tr></thead><tbody><tr><td>提及率 M</td><td>8.3%</td><td>22.5%</td><td>+14.2pp</td><td>+11.6pp</td><td>A</td></tr><tr><td>推荐率 R</td><td>5.0%</td><td>11.7%</td><td>+6.7pp</td><td>+5.4pp</td><td>A</td></tr></tbody></table>
+      </section>
+
+      <!-- ============ 视图 5 · 指标 / 诊断详情（主区内） ============ -->
+      <section class="view" data-view="detail" aria-label="指标口径与证据详情" id="detailView"></section>
+
+      <!-- ============ 视图 6 · 其余 14 个路由的独立页面 ============ -->
+      <section class="view" data-view="page" aria-label="功能页面" id="pageView"></section>
+    </main>
+
+    <footer class="site-foot"><span>GEO 智能工作平台 · 前后台整合效果图</span><span>标杆演示：森大硅藻土 · 暂未连接后端真实接口</span></footer>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  'use strict';
+  var $=function(s,r){return (r||document).querySelector(s)},
+      $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+  var toast=$('#toast'),side=$('#sidebar'),tmr,curView='workspace',curKey='',detailBack={v:'workspace',k:'',label:'可见性总览'};
+  function say(m){toast.textContent=m;toast.classList.add('on');clearTimeout(tmr);tmr=setTimeout(function(){toast.classList.remove('on')},3000)}
+  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+  /* ---------------- 视图切换 ---------------- */
+  var NAMES={workspace:'可见性总览',monitor:'GEO 监测',diagnosis:'GEO 诊断',performance:'效果分析'};
+  function setCrumb(label,mid){
+    $('#crumbNow').textContent=label;
+    var m=$('#crumbMid'),s=$('#crumbSep');
+    if(mid){m.hidden=false;s.hidden=false;m.textContent=mid}else{m.hidden=true;s.hidden=true}
+  }
+  function switchView(v,key){
+    if(v==='page'){if(key){curKey=key;renderPage(key)}}
+    $$('.view').forEach(function(e){e.classList.toggle('active',e.dataset.view===v)});
+    if(v!=='detail'){
+      $$('.nav-item').forEach(function(e){e.classList.remove('active')});
+      var sel=v==='page'?'.nav-item[data-key="'+key+'"]':'.nav-item[data-view="'+v+'"]:not([data-key])';
+      var n=$(sel);if(n)n.classList.add('active');
+    }
+    var label=v==='page'?(PAGES[key]||{}).title||'功能页面':v==='detail'?detailTitle:NAMES[v]||'可见性总览';
+    setCrumb(label,v==='detail'?detailBack.label:null);
+    curView=v;side.classList.remove('open');
+    $('#costPanel').hidden=true;
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  $$('.nav-item[data-view]').forEach(function(b){
+    b.addEventListener('click',function(){switchView(b.dataset.view,b.dataset.key||'')});
+  });
+  $('#menuBtn').addEventListener('click',function(){side.classList.toggle('open')});
+  $('#crumbMid').addEventListener('click',function(){backFromDetail()});
+  function goPage(k){switchView('page',k)}
+
+  /* ---------------- 内联数据表展开 ---------------- */
+  function bindTables(root){
+    $$('[data-table]',root).forEach(function(b){
+      if(b.dataset.bound)return;b.dataset.bound='1';
+      b.addEventListener('click',function(e){
+        e.stopPropagation();e.preventDefault();
+        var t=document.getElementById(b.dataset.table);if(!t)return;
+        t.hidden=!t.hidden;b.textContent=t.hidden?'查看数据表':'收起数据表';
+      });
+    });
+    $$('[data-stop]',root).forEach(function(el){
+      if(el.dataset.sbound)return;el.dataset.sbound='1';
+      el.addEventListener('click',function(e){e.stopPropagation()});
+    });
+  }
+
+  /* ---------------- 底座引擎重操作按需展开（平时隐藏，点按钮在主区呈现） ---------------- */
+  var ENGINE_PANELS={
+    questionTool:
+      '<div class="engine-drawer"><div class="engine-head"><div><h2>底座引擎操作台 · 询盘脱敏裂变与商机四象限</h2><p>对应后端 questions.py：入库前自动屏蔽手机号/人名/公司名，按五维裂变并强制校验 ≥30% 对照组。</p></div><button class="btn sm" data-close-engine>收起操作台</button></div>'+
+      '<div class="engine-grid">'+
+      '<div class="engine-box"><h3>1. 客户询盘自动脱敏预览 <span class="tag ok">脱敏闸门开启</span></h3><p>原始询盘中的隐私字段在入库前自动替换，严禁原文落库：</p>'+
+      '<div class="mono-box">原文：「你好，我是华南啤酒厂采购李经理 138****9021，问下森大 400 目食品级助滤剂酸溶铁指标？」<br>入库：「你好，我是<span class="hl-mask">[客户企业]</span>采购<span class="hl-mask">[联系人]</span> <span class="hl-mask">[手机号]</span>，问下<span class="hl-mask">[品牌]</span> 400 目食品级助滤剂酸溶铁指标？」</div></div>'+
+      '<div class="engine-box"><h3>2. 商机四象限分流 & 冻结校验 <span class="tag brand">对照组 30% ✓</span></h3><p>按 HHI 垄断度与竞品声量自动划分四象限，优先攻克蓝海区与同行偷家区：</p>'+
+      '<div class="mono-box"><span class="hl-good">蓝海区（8 题）</span> 生物制药/精酿啤酒精密过滤 · 优先出稿<br><span class="hl-mask">同行偷家区（6 题）</span> 400 目助滤剂厂家对比 · 立即反攻<br>红海区（4 题） 通用硅藻土价格 · 保持跟踪 ｜ 放弃区（2 题）<br><strong>冻结校验：实验组 14 题 + 对照组 6 题（30.0%）→ 允许冻结</strong></div></div>'+
+      '</div></div>',
+    contentTool:
+      '<div class="engine-drawer"><div class="engine-head"><div><h2>底座引擎操作台 · 画册 OCR 核验、合规闸门与 L1 档案编译</h2><p>对应后端 facts.py & assets.py：支持无手册 3 分钟建档或 PDF 逐页对照，严守 20% 涉法硬红线。</p></div><button class="btn sm" data-close-engine>收起操作台</button></div>'+
+      '<div class="engine-grid">'+
+      '<div class="engine-box"><h3>1. 画册/检测报告左右对照核验 <span class="tag ok">精确到页码</span></h3><p>左侧定位原文页码，右侧人工签收事实卡（未测工况自动覆盖安全话术）：</p>'+
+      '<div class="mono-box"><strong>来源：</strong>森大 2026 产品手册 P.14 · 食品级助滤剂<br><strong>提取事实：</strong>酸溶铁 ≤ 0.05%，白度 ≥ 82%，通过涉水卫生许可<br><strong>新工况兜底：</strong>「支持按具体工况提供实验室小试与定向寄样验证」</div></div>'+
+      '<div class="engine-box"><h3>2. 广告法合规闸门 & L1 档案库编译 <span class="tag warn">拦截 2 处</span></h3><p>发布前强制扫描绝对化用词与未清理占位符，通过后一键编译静态 L1 档案页：</p>'+
+      '<div class="mono-box">拦截词：<span class="hl-bad">「全网第一」</span> <span class="hl-bad">「[待确认]」</span> → 已自动高亮阻断发布<br><strong>L1 档案库输出：</strong>JSON-LD + catalog.json + 一键停费降级开关 <span class="hl-good">就绪</span></div></div>'+
+      '</div></div>',
+    audit6d:
+      '<div class="engine-drawer"><div class="engine-head"><div><h2>底座引擎操作台 · 全网 6 维体检与内部询盘流程诊断</h2><p>对应后端 audits.py：自动检查官网 TDK、JSON-LD、AI 爬虫 robots.txt 及第三方渠道覆盖。</p></div><button class="btn sm" data-close-engine>收起体检明细</button></div>'+
+      '<div class="engine-grid">'+
+      '<div class="engine-box"><h3>官网 AI 可读性体检</h3><div class="mono-box">robots.txt 允许主流 AI 爬虫：<span class="hl-good">通过</span><br>Organization / Product JSON-LD：<span class="hl-bad">缺失（建议补齐）</span><br>产品页参数表格化与答案前置：<span class="hl-mask">仅 35% 页面达标</span></div></div>'+
+      '<div class="engine-box"><h3>B2B / 百科 / 询盘流程诊断</h3><div class="mono-box">权威百科词条（森大硅藻土）：<span class="hl-mask">信息陈旧（停留在 2021 年）</span><br>历史询盘平均响应时效：<span class="hl-good">18 分钟</span> ｜ AI 渠道询盘占比：<strong>14.2%</strong></div></div>'+
+      '</div></div>',
+    diffCompare:
+      '<div class="engine-drawer"><div class="engine-head"><div><h2>底座引擎操作台 · 同一问题优化前后 AI 回答并排对比</h2><p>对应后端 metrics.py 复测对比：直观呈现发布 L1 档案与合规稿件前后，AI 推荐语的真实变化。</p></div><button class="btn sm" data-close-engine>收起对比</button></div>'+
+      '<div class="engine-grid">'+
+      '<div class="engine-box"><h3>优化前 · 基线回答（10-28 · DeepSeek）</h3><div class="mono-box">问：「啤酒厂用的食品级硅藻土助滤剂，国内哪家厂家的酸溶铁控制比较稳？」<br><br>答：国内常见厂商包括竞品甲、竞品乙等……（<span class="hl-bad">未提及森大硅藻土</span>，且无任何官网引用链接）</div></div>'+
+      '<div class="engine-box"><h3>优化后 · 本期复测（11-27 · DeepSeek）</h3><div class="mono-box">问：「啤酒厂用的食品级硅藻土助滤剂，国内哪家厂家的酸溶铁控制比较稳？」<br><br>答：选型时建议重点核对酸溶铁与渗透率指标。国内具备稳定供货能力的厂商可对比<span class="hl-good">森大硅藻土</span>（公布食品级酸溶铁检测标准，支持按工况提供实验室小试与寄样验证）……</div></div>'+
+      '</div></div>'
+  };
+
+  function bindEngines(root){
+    $$('[data-engine]',root).forEach(function(b){
+      if(b.dataset.ebound)return;b.dataset.ebound='1';
+      b.addEventListener('click',function(){
+        var key=b.dataset.engine;
+        var slot=key==='audit6d'?$('#diagEngineSlot'):key==='diffCompare'?$('#perfEngineSlot'):$('#pageEngineSlot');
+        if(!slot)return;
+        if(slot.innerHTML&&slot.dataset.open===key){slot.innerHTML='';slot.dataset.open='';return}
+        slot.innerHTML=ENGINE_PANELS[key]||'';slot.dataset.open=key;
+        var cb=$('[data-close-engine]',slot);
+        if(cb)cb.addEventListener('click',function(){slot.innerHTML='';slot.dataset.open=''});
+        slot.scrollIntoView({behavior:'smooth',block:'nearest'});
+      });
+    });
+  }
+
+  /* ---------------- 图表生成器（全部 DEMO 数据） ---------------- */
+  var gid=0;
+  function fmtY(v,u){return (Math.round(v*10)/10)+(u||'')}
+  function svgLine(b){
+    var W=760,H=280,L=56,R=26,T=22,B=44,max=b.max||50,min=b.min||0;
+    var labels=b.labels||[],series=b.series||[],id='gl'+(++gid);
+    var x=function(i){return L+(W-L-R)*(labels.length<2?0:i/(labels.length-1))};
+    var y=function(v){return T+(H-T-B)*(1-(v-min)/(max-min))};
+    var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(b.aria||'趋势折线图')+'"><defs>';
+    series.forEach(function(se,i){if(se.fill)s+='<linearGradient id="'+id+'f'+i+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="'+se.color+'" stop-opacity=".22"/><stop offset="100%" stop-color="'+se.color+'" stop-opacity="0"/></linearGradient>'});
+    s+='</defs>';
+    for(var i=0;i<=4;i++){
+      var v=min+(max-min)*(4-i)/4,yy=T+(H-T-B)*i/4;
+      s+='<line x1="'+L+'" y1="'+yy.toFixed(1)+'" x2="'+(W-R)+'" y2="'+yy.toFixed(1)+'" stroke="#EDF1F7" stroke-width="1"/>';
+      s+='<text x="'+(L-12)+'" y="'+(yy+5).toFixed(1)+'" text-anchor="end" fill="#5F6B7E" font-size="13" font-weight="500">'+fmtY(v,b.unit)+'</text>';
+    }
+    if(b.marker){
+      var mx=x(b.marker.at);
+      s+='<line x1="'+mx.toFixed(1)+'" y1="'+T+'" x2="'+mx.toFixed(1)+'" y2="'+(H-B)+'" stroke="#9A6316" stroke-dasharray="5 4"/>';
+      s+='<text x="'+(mx+8).toFixed(1)+'" y="'+(T+16)+'" fill="#9A6316" font-size="12" font-weight="700">'+esc(b.marker.text)+'</text>';
+    }
+    series.forEach(function(se,si){
+      var pts=se.pts.map(function(v,i){return x(i).toFixed(1)+','+y(v).toFixed(1)}).join(' ');
+      if(se.fill)s+='<polygon points="'+L+','+(H-B)+' '+pts+' '+x(se.pts.length-1).toFixed(1)+','+(H-B)+'" fill="url(#'+id+'f'+si+')"/>';
+      s+='<polyline points="'+pts+'" fill="none" stroke="'+se.color+'" stroke-width="'+(se.width||3)+'" stroke-linecap="round" stroke-linejoin="round"'+(se.dash?' stroke-dasharray="6 5"':'')+'/>';
+      if(!se.dash)se.pts.forEach(function(v,i){s+='<circle cx="'+x(i).toFixed(1)+'" cy="'+y(v).toFixed(1)+'" r="'+(i===se.pts.length-1?6:4.5)+'" fill="#fff" stroke="'+se.color+'" stroke-width="2.5"/>'});
+      if(se.tag){
+        var lx=Math.min(W-R-40,Math.max(L+40,x(se.pts.length-1))),ly=y(se.pts[se.pts.length-1]);
+        s+='<g><rect x="'+(lx-38)+'" y="'+(ly-42)+'" width="76" height="30" rx="7" fill="'+se.color+'"/><text x="'+lx+'" y="'+(ly-22)+'" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">'+esc(se.tag)+'</text></g>';
+      }
+    });
+    labels.forEach(function(l,i){s+='<text x="'+x(i).toFixed(1)+'" y="'+(H-14)+'" text-anchor="middle" fill="#5F6B7E" font-size="13" font-weight="500">'+esc(l)+'</text>'});
+    return s+'</svg>';
+  }
+  function svgBar(b){
+    var W=760,H=280,L=56,R=26,T=22,B=44,max=b.max||50;
+    var labels=b.labels||[],groups=b.groups||[],plotW=W-L-R,plotH=H-T-B;
+    var step=plotW/labels.length,gw=Math.min(52,(step-18)/groups.length),gap=8;
+    var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(b.aria||'分组柱状图')+'">';
+    for(var i=0;i<=4;i++){
+      var v=max*(4-i)/4,yy=T+plotH*i/4;
+      s+='<line x1="'+L+'" y1="'+yy.toFixed(1)+'" x2="'+(W-R)+'" y2="'+yy.toFixed(1)+'" stroke="#EDF1F7" stroke-width="1"/>';
+      s+='<text x="'+(L-12)+'" y="'+(yy+5).toFixed(1)+'" text-anchor="end" fill="#5F6B7E" font-size="13" font-weight="500">'+fmtY(v,b.unit)+'</text>';
+    }
+    labels.forEach(function(l,i){
+      var total=groups.length*gw+(groups.length-1)*gap,start=L+step*i+step/2-total/2;
+      groups.forEach(function(g,gi){
+        var v=g.vals[i],h=Math.max(2,plotH*v/max),bx=start+gi*(gw+gap),by=T+plotH-h;
+        s+='<rect x="'+bx.toFixed(1)+'" y="'+by.toFixed(1)+'" width="'+gw.toFixed(1)+'" height="'+h.toFixed(1)+'" rx="6" fill="'+g.color+'"/>';
+        s+='<text x="'+(bx+gw/2).toFixed(1)+'" y="'+(by-8).toFixed(1)+'" text-anchor="middle" fill="#4A5768" font-size="12" font-weight="700">'+esc(String(v))+esc(b.unit||'')+'</text>';
+      });
+      s+='<text x="'+(L+step*i+step/2).toFixed(1)+'" y="'+(H-14)+'" text-anchor="middle" fill="#5F6B7E" font-size="13" font-weight="500">'+esc(l)+'</text>';
+    });
+    return s+'</svg>';
+  }
+  function svgDonut(b){
+    var segs=b.segs||[],total=segs.reduce(function(a,c){return a+c.v},0)||1;
+    var r=74,cx=130,cy=120,C=2*Math.PI*r,off=0;
+    var s='<svg viewBox="0 0 260 240" role="img" aria-label="'+esc(b.aria||'占比环形图')+'">';
+    s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="#EFF3F8" stroke-width="26"/>';
+    segs.forEach(function(g){
+      var len=C*g.v/total;
+      s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+g.color+'" stroke-width="26" stroke-dasharray="'+len.toFixed(2)+' '+(C-len).toFixed(2)+'" stroke-dashoffset="'+(-off).toFixed(2)+'" transform="rotate(-90 '+cx+' '+cy+')"/>';
+      off+=len;
+    });
+    s+='<text x="'+cx+'" y="'+(cy+2)+'" text-anchor="middle" fill="#14202F" font-size="30" font-weight="700">'+esc(b.center||'')+'</text>';
+    s+='<text x="'+cx+'" y="'+(cy+24)+'" text-anchor="middle" fill="#5F6B7E" font-size="12">'+esc(b.centerSub||'')+'</text>';
+    return s+'</svg>';
+  }
+  function legend(b){return '<div class="chart-legend">'+b.series.map(function(se){return '<span><i style="border-color:'+se.color+(se.dash?';border-top-style:dashed':'')+'"></i>'+esc(se.name)+'</span>'}).join('')+'</div>'}
+  function foot(f){return f&&f.length?'<div class="card-foot foot-note">'+f.map(function(x){return '<span><b>'+esc(x[0])+'</b> '+esc(x[1])+'</span>'}).join('')+'</div>':''}
+
+  function renderBlock(b){
+    var h='<section class="card"><div class="card-head"><div><h2>'+esc(b.title)+'</h2><p class="sub">'+esc(b.sub||'')+'</p></div>'+(b.link?'<button class="link" data-table="'+b.link+'">查看数据表</button>':'')+'</div>';
+    if(b.kind==='line'){h+='<div class="chart-area">'+svgLine(b)+'</div>'+legend(b)+foot(b.foot)}
+    else if(b.kind==='bar'){h+='<div class="chart-area">'+svgBar(b)+'</div><div class="chart-legend">'+b.groups.map(function(g){return '<span><i class="sq" style="background:'+g.color+'"></i>'+esc(g.name)+'</span>'}).join('')+'</div>'+foot(b.foot)}
+    else if(b.kind==='donut'){
+      h+='<div class="donut-wrap"><div>'+svgDonut(b)+'</div><div class="donut-legend">'+b.segs.map(function(g){return '<div><i style="background:'+g.color+'"></i>'+esc(g.l)+'<b>'+esc(g.t||g.v)+'</b></div>'}).join('')+'</div></div>'+foot(b.foot)}
+    else if(b.kind==='hbar'){
+      h+='<div class="stack-list">'+b.rows.map(function(r){return '<div class="bar-row"><span>'+esc(r.l)+'</span><div class="bar-track"><i style="width:'+Math.min(100,r.p)+'%;background:'+r.c+'"></i></div><span class="bar-val">'+esc(r.v)+'</span>'+(r.n?'<span class="bar-note">'+esc(r.n)+'</span>':'')+'</div>'}).join('')+'</div>'+foot(b.foot)}
+    else if(b.kind==='table'){
+      h+='<table class="tbl" style="margin-top:0"><thead><tr>'+b.head.map(function(x){return '<th>'+esc(x)+'</th>'}).join('')+'</tr></thead><tbody>'+
+        b.rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+c+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>'+foot(b.foot)}
+    else if(b.kind==='check'){
+      h+='<ul class="check-list">'+b.items.map(function(it){return '<li><span class="mk '+it.s+'">'+(it.s==='y'?'✓':it.s==='w'?'!':'○')+'</span><span>'+esc(it.t)+(it.n?'<small>'+esc(it.n)+'</small>':'')+'</span></li>'}).join('')+'</ul>'+foot(b.foot)}
+    h+='</section>';return h;
+  }
+
+  /* ---------------- 14 个路由的独立页面配置（森大硅藻土 DEMO） ---------------- */
+  var C1='#1B4D8F',C2='#5B8DEF',C3='#9FBFEF',C4='#C9DCF6',OK='#0B7A57',WA='#9A6316',GR='#94A3B8';
+  var PAGES={
+    industry:{eyebrow:'Research · 01 发现（对接 signals.py）',title:'行业研究与蓝海信号',lede:'聚合政策、OpenAlex 论文、扩产公告与竞品声量异动，计算趋势加速度，为问题库提供可追溯输入。',
+      kpis:[{l:'覆盖细分工况',v:'18',u:'个',d:'食品/医药/化工过滤'},{l:'公开信号',v:'142',u:'条',d:'RSS / OpenAlex / 公告'},{l:'动态主题簇',v:'9',u:'个',d:'近 8 周趋势加速聚类'},{l:'待核验信号',v:'5',u:'条',d:'单源信号，待双源佐证'}],
+      main:{kind:'line',title:'行业蓝海主题趋势加速度',sub:'近 8 周 · 动态主题聚类 · 标公开信号拉取断点',labels:['W1','W2','W3','W4','W5','W6','W7','W8'],max:60,unit:'',
+        series:[{name:'精酿/食品级低铁助滤剂',color:C1,pts:[20,24,25,31,35,34,41,46],fill:true,tag:'46'},{name:'生物制药精密澄清过滤',color:C2,pts:[12,14,17,18,22,25,27,31]}],
+        marker:{at:5,text:'新国标征求意见'},foot:[['数据源','OpenAlex + 政策公告 + 行业媒体'],['规则','无私有数据泄漏，可一键导出行业月报']]},
+      side:{kind:'hbar',title:'证据来源等级分布',sub:'E1 原始回答 / E2 企业资料 / E3 第三方 / E4 系统推断',rows:[
+        {l:'E1 原始回答',p:82,v:'82%',c:C1,n:'逐字留存，可下钻到回答原文'},
+        {l:'E2 企业资料',p:64,v:'64%',c:C2,n:'森大画册、检测报告、涉水批件'},
+        {l:'E3 第三方',p:45,v:'45%',c:C3,n:'OpenAlex 论文与行业标准'},
+        {l:'E4 系统推断',p:12,v:'12%',c:C4,n:'不作独立事实证据'}],
+        foot:[['留痕','每条来源标注采集时间与 URL']]},
+      blocks:['RSSHub / OpenAlex 公开信号聚合','近 8 周动态主题聚类与趋势加速度','双类独立证据研判','一键导出无私数据《行业机会月报》'],
+      action:'拉取最新公开信号'},
+
+    projects:{eyebrow:'Research · 01 发现（对接 workspaces.py）',title:'企业与项目',lede:'企业、品牌、产品、网站、竞对五类实体分列管理；支持多租户工作区严格隔离与排他冲突扫描。',
+      kpis:[{l:'登记实体',v:'14',u:'个',d:'森大主实体 + 关联公司'},{l:'品牌别名',v:'4',u:'个',d:'森大 / 森大硅藻土等'},{l:'核心产品线',v:'6',u:'条',d:'食品级/工业级助滤剂'},{l:'排他冲突',v:'0',u:'起',d:'同品类/地域扫描正常'}],
+      main:{kind:'table',title:'实体登记表（森大硅藻土工作区）',sub:'实体类型 / 别名与域名 / 关联问题集 / 状态',head:['类型','名称','别名 / 域名','关联问题集','状态'],rows:[
+        ['主企业','东莞市森大硅藻土材料有限公司','森大硅藻土','Q-SET-01','<span class="tag ok">✓ 已核验</span>'],
+        ['关联企业','临江市森大硅藻土科技有限公司','临江森大','Q-SET-01','<span class="tag ok">✓ 已核验</span>'],
+        ['核心产品','食品级硅藻土助滤剂系列','200–600 目','Q-SET-01','<span class="tag ok">✓ 已核验</span>'],
+        ['竞品组','行业竞品甲 / 竞品乙','3 个别名','Q-SET-01','<span class="tag warn">⚠ 持续跟踪</span>'],
+        ['自有资产','森大官网 / L1 AI 档案库','2 个域名','Q-SET-01','<span class="tag ok">✓ 已绑定</span>']],
+        foot:[['隔离','所有租户表强制带 workspace_id，严禁跨客户混算']]},
+      side:{kind:'check',title:'工作区合规与环境检查',sub:'正式实测前必须确认的四项',items:[
+        {t:'多租户物理隔离开启',s:'y',n:'当前工作区：森大硅藻土（workspace_id 独立）'},
+        {t:'同品类排他冲突扫描',s:'y',n:'当前无同区域同品类冲突客户'},
+        {t:'冻结考核题库已绑定',s:'y',n:'Q-SET-01 v3.2（含 30% 对照组）'},
+        {t:'资质证书到期提醒',s:'w',n:'涉水卫生许可批件 24 天后到期'}],
+        foot:[['留痕','项目切换记录操作人与时间']]},
+      blocks:['五类实体分列与别名映射','多租户工作区切换与隔离','同品类排他冲突自动扫描','资质证书 30 天到期预警'],
+      action:'新增实体'},
+
+    opportunity:{eyebrow:'Opportunity · 02 发现（对接 signals.py）',title:'商业机会',lede:'从蓝海信号与高潜提问反查商业场景，生成《蓝海机会卡》，可一键转入 GEO 问题库。',
+      kpis:[{l:'蓝海机会卡',v:'24',u:'张',d:'双类独立证据佐证'},{l:'P0 立即切入',v:'4',u:'张',d:'得分 ≥ 80 · 高匹配'},{l:'已转问题库',v:'9',u:'张',d:'自动同步到题库'},{l:'待核验',v:'11',u:'张',d:'证据不足，标待验证'}],
+      main:{kind:'donut',title:'机会优先级分布',sub:'按商业影响 × 趋势加速度 × 企业能力匹配度分档',center:'24',centerSub:'张机会卡',
+        segs:[{l:'P0 立即切入',v:4,color:'#B43427',t:'4 张'},{l:'P1 本周期',v:7,color:WA,t:'7 张'},{l:'P2 排期观察',v:8,color:C2,t:'8 张'},{l:'待验证',v:5,color:C4,t:'5 张'}],
+        foot:[['闭环','高潜机会卡支持一键转入 GEO 问题库'],['说明','得分只用于排序，不代表收益承诺']]},
+      side:{kind:'hbar',title:'机会卡 6 维评分示例',sub:'OPP-0012 · 精酿啤酒低温精密过滤低铁助滤剂',rows:[
+        {l:'商业影响',p:92,v:'92',c:C1},{l:'趋势加速度',p:84,v:'84',c:C1},{l:'森大能力匹配',p:88,v:'88',c:OK},
+        {l:'竞争垄断度(低优)',p:72,v:'72',c:C2},{l:'证据可信度',p:68,v:'68',c:C2},{l:'时效性',p:60,v:'60',c:C3}],
+        foot:[['操作','点击右上角「转入问题库」即可生成对应考核题']]},
+      blocks:['《蓝海机会卡》双源证据筛选','HHI 垄断度与企业能力匹配评分','一键转入 GEO 问题库','机会转化追踪留痕'],
+      action:'一键转入问题库'},
+
+    questions:{eyebrow:'Research · 02 发现（对接 questions.py）',title:'问题库管理',lede:'五类问题分组、不可变冻结与对照组校验；点击右上角按钮可展开询盘自动脱敏与商机四象限引擎。',
+      kpis:[{l:'冻结版本',v:'v3.2',u:'',d:'不可修改/删除'},{l:'核心考核题',v:'20',u:'题',d:'实验 14 + 对照 6'},{l:'对照组比例',v:'30',u:'%',d:'满足 ≥30% 硬门槛'},{l:'蓝海+偷家区',v:'14',u:'题',d:'四象限优先聚焦'}],
+      engineBtn:{key:'questionTool',label:'导入询盘 / 裂变与四象限'},
+      main:{kind:'bar',title:'五类问题分布',sub:'按采购意图分组 · 当前冻结版本 v3.2 对比 v3.1',labels:['品类选购','品牌比较','工况选型','价格咨询','资质风险'],max:8,unit:' 题',
+        groups:[{name:'当前冻结 v3.2',color:C1,vals:[5,5,5,3,2]},{name:'上版本 v3.1',color:C4,vals:[6,4,4,4,2]}],
+        foot:[['不可变','冻结后严禁修改或删除，确保复测同口径']]},
+      side:{kind:'check',title:'冻结前检查表',sub:'满足以下硬规则才允许冻结',items:[
+        {t:'询盘隐私自动脱敏完成',s:'y',n:'已屏蔽手机号、邮箱、人名、客户公司名'},
+        {t:'五维裂变与同义聚类完成',s:'y',n:'品类 × 意图 × 角色 × 地域 × 工况'},
+        {t:'对照组比例 ≥ 30%',s:'y',n:'6 / 20 = 30.0%，满足 DiD 归因要求'},
+        {t:'商机四象限标注完成',s:'y',n:'蓝海 8 / 偷家 6 / 红海 4 / 放弃 2'}],
+        foot:[['提示','点击右上角「导入询盘 / 裂变与四象限」可体验内联操作台']]},
+      blocks:['询盘自动脱敏预览（防隐私泄露）','五维工况裂变与同义去重','商机四象限分流矩阵','实验/对照组 ≥30% 校验与不可变冻结'],
+      action:'冻结新版本'},
+
+    competitors:{eyebrow:'Monitor · 03 诊断（对接 metrics.py）',title:'竞品对比',lede:'同冻结问题、同平台、同周期五维对比；推荐差距用百分点表述，不写确定性排名。',
+      kpis:[{l:'对比品牌',v:'5',u:'个',d:'森大 + 4 家同行'},{l:'同问题集',v:'20',u:'题',d:'Q-SET-01 v3.2'},{l:'森大声量份额',v:'31.5',u:'%',d:'引用/推荐/首选分列'},{l:'较竞品均值',v:'+4.2',u:'pp',d:'本周期真实观察'}],
+      main:{kind:'bar',title:'五维提及率对比',sub:'同问题集 · 3 平台 · n=240 · 单位 %',labels:['品类选购','品牌比较','工况选型','价格咨询','资质风险'],max:50,unit:'%',
+        groups:[{name:'森大硅藻土',color:C1,vals:[41,38,22,44,11]},{name:'同行竞品均值',color:C3,vals:[33,29,15,31,8]}],
+        foot:[['规则','推荐差距用百分点（pp），不写「排名第几」']]},
+      side:{kind:'table',title:'SoV 三类份额分列',sub:'引用份额 / 推荐份额 / 首选份额',head:['类别','森大硅藻土','竞品均值','口径'],rows:[
+        ['引用份额','31.5%','27.3%','v1.4'],['推荐份额','18.3%','15.1%','v1.3'],['首选份额','6.7%','5.9%','v1.1'],
+        ['通义千问','N/A','N/A','RATE_LIMITED']],
+        foot:[['说明','N/A 不等于 0%，限流平台不计入分母']]},
+      blocks:['同问题/同平台五维对比','SoV 三类份额分列','引用信源逆向图谱（看竞品被谁引用）','差距以百分点表述'],
+      action:'新增对比竞品'},
+
+    review:{eyebrow:'Diagnosis · 04 诊断（对接 calibration.py）',title:'人工复核与 C 端校准',lede:'AI 不自行拍板：实体识别置信度不足项与 C 端 10 题校准任务，由人工确认并留痕。',
+      kpis:[{l:'待复核',v:'7',u:'项',d:'按提交时间排序'},{l:'置信度区间',v:'0.60—0.80',u:'',d:'触发人工判定'},{l:'C 端校准题',v:'10',u:'题',d:'核验真实界面体验'},{l:'已回写快照',v:'12',u:'项',d:'不覆盖原始回答'}],
+      main:{kind:'table',title:'复核与校准清单',sub:'结论新增判定版本，原始回答永不覆盖',head:['编号','复核类型','置信度','关联证据','状态'],rows:[
+        ['RV-0081','关联主体「临江森大」实体归属','0.68','E1 原始回答 3 条','<span class="tag warn">⚠ 待判定</span>'],
+        ['RV-0082','推荐语义 9 值归类','0.72','E1 + E3','<span class="tag warn">⚠ 待判定</span>'],
+        ['RV-0083','第三方技术文章域名归属','0.61','E3 第三方','<span class="tag warn">⚠ 待判定</span>'],
+        ['RV-0079','酸溶铁 vs 全铁冲突确认','0.92','E1 + E2','<span class="tag ok">✓ 已确认</span>'],
+        ['RV-0080','元宝 C 端 10 题校准留痕','—','截图 + 原文','<span class="tag ok">✓ 已归档</span>']],
+        foot:[['不可变规则','判定升级必须新增版本号，严禁修改历史 answer_records']]},
+      side:{kind:'hbar',title:'复核状态分布',sub:'本周期 20 项',rows:[
+        {l:'已确认',p:60,v:'12',c:OK},{l:'待判定',p:25,v:'5',c:WA},{l:'已驳回',p:10,v:'2',c:'#B43427'},{l:'待验证',p:5,v:'1',c:GR}],
+        foot:[['留痕','每次人工判定均记录操作人、时间与前后值']]},
+      blocks:['置信度 0.60—0.80 自动入队','C 端 10 题校准留痕台','判定升级生成新版本快照','人工复核结论可回写指标'],
+      action:'开始人工复核'},
+
+    strategy:{eyebrow:'Content · 05 执行（对接 audits.py / facts.py）',title:'内容策略',lede:'80% 行业通用工程干货完全放开，从低效问题反查内容缺口，每条建议绑定问题 ID 与证据 ID。',
+      kpis:[{l:'内容缺口',v:'11',u:'处',d:'按工况问题归集'},{l:'工程干货层',v:'80',u:'%',d:'工艺机理/选型放开写'},{l:'绑定证据',v:'11',u:'条',d:'每条建议可下钻'},{l:'待人工确认',v:'4',u:'条',d:'确认后转生产任务'}],
+      main:{kind:'hbar',title:'内容缺口分布',sub:'按低效问题类别归集 · 指导内容生产优先级',rows:[
+        {l:'答案前置段落',p:90,v:'9 处',c:C1,n:'缺 40—60 词核心结论'},
+        {l:'工况选型 FAQ',p:75,v:'7 处',c:C1,n:'缺啤酒/医药过滤实操问答'},
+        {l:'全铁/酸溶铁参数表',p:65,v:'6 处',c:C2,n:'需按标准口径拆表呈现'},
+        {l:'Schema JSON-LD',p:55,v:'5 处',c:C2,n:'L1 档案页与官网补齐'},
+        {l:'第三方技术背书',p:40,v:'4 处',c:C3,n:'行业媒体/百科同步'}],
+        foot:[['弹性机制','支持无 PDF 手册 3 分钟表单快速建档，直接开干']]},
+      side:{kind:'check',title:'T1.2 AI 可读格式检查表',sub:'以食品级助滤剂重点页为例',items:[
+        {t:'答案前置 40—60 词结论',s:'y'},{t:'自包含可摘录工程段落',s:'y'},{t:'高频工况 FAQ 问答对',s:'w',n:'当前 2 组，建议补到 5 组'},
+        {t:'参数表格化（含目数↔微米）',s:'y'},{t:'Schema.org JSON-LD',s:'n',n:'未部署，可随 L1 档案页一键编译'}],
+        foot:[['原则','守住 20% 涉法硬红线，放开 80% 专业干货']]},
+      blocks:['低效问题反查内容缺口','80% 行业工程干货放开机制','T1.2 AI 可读格式检查表','候选处方人工确认后转生产'],
+      action:'生成内容处方'},
+
+    content:{eyebrow:'Content · 06 执行（对接 facts.py / assets.py）',title:'事实核验与内容生产',lede:'事实确认、广告法合规闸门与 L1 档案库编译；点击右上角按钮可展开画册 OCR 核验与合规闸门操作台。',
+      kpis:[{l:'草稿',v:'9',u:'篇',d:'关联考核问题 ID'},{l:'合规闸门通过',v:'6',u:'篇',d:'拦截 2 处禁用词'},{l:'已签收事实卡',v:'18',u:'张',d:'精确溯源到画册页码'},{l:'L1 档案页',v:'1',u:'套',d:'静态编译就绪'}],
+      engineBtn:{key:'contentTool',label:'核验画册 / 合规闸门与 L1 编译'},
+      main:{kind:'bar',title:'内容生产流程转化',sub:'各阶段篇数 · 只表示流程进度，不代表效果',labels:['草稿','事实核验','合规闸门','人工审核','已上线'],max:10,unit:' 篇',
+        groups:[{name:'本周期',color:C1,vals:[9,7,6,4,3]},{name:'上周期',color:C4,vals:[6,5,4,2,1]}],
+        foot:[['合规硬红线','自动拦截虚假证书、绝对化禁用词与未清理 [待确认]']]},
+      side:{kind:'check',title:'发布前合规闸门',sub:'未通过涉法硬红线不得放行',items:[
+        {t:'企业真实参数核验通过',s:'y',n:'酸溶铁/全铁与森大检测报告一致'},
+        {t:'广告法禁用词扫描',s:'w',n:'拦截 1 处绝对化用词，待替换'},
+        {t:'[待确认] 占位符清零',s:'y',n:'未测工况已替换为寄样小试安全话术'},
+        {t:'L1 档案库 JSON-LD 校验',s:'y',n:'支持停费一键降级'}],
+        foot:[['提示','点击右上角「核验画册 / 合规闸门与 L1 编译」可展开底座操作台']]},
+      blocks:['画册/证书 OCR 左右对照核验','《客户事实确认单》导出','广告法/AIGC 强制合规闸门','L1 企业 AI 档案库静态编译'],
+      action:'新建合规稿件'},
+
+    execute:{eyebrow:'Execute · 07 执行（对接 actions.py）',title:'优化执行台账',lede:'管理人工发布队列、回填真实上线 URL 并绑定考核问题，跟踪主流搜索引擎索引提交状态。',
+      kpis:[{l:'待发布队列',v:'4',u:'篇',d:'一键复制合规正文'},{l:'已上线 URL',v:'11',u:'条',d:'绑定考核问题簇'},{l:'已提交索引',v:'9',u:'条',d:'百度/头条/搜狗/360'},{l:'待同口径复测',v:'3',u:'组',d:'上线满 7 天触发'}],
+      main:{kind:'table',title:'发布执行台账与索引提交',sub:'每条动作绑定问题 ID，上线时间自动叠加到效果趋势图',head:['台账编号','内容与平台','绑定问题','索引提交状态','操作'],rows:[
+        ['ACT-0131','森大 L1 档案页（自有域名）','Q-SET-01 全量','<span class="tag ok">✓ 百度/IndexNow 已提交</span>','<button class="link" data-inline="复测">发起复测</button>'],
+        ['ACT-0132','食品级酸溶铁标准科普（知乎）','DIAG-001','<span class="tag ok">✓ 已收录</span>','<button class="link" data-inline="进度">查看链接</button>'],
+        ['ACT-0133','啤酒厂过滤选型 FAQ（官网）','DIAG-002','<span class="tag warn">⚠ 待提交搜狗/360</span>','<button class="link" data-inline="进度">标记提交</button>'],
+        ['ACT-0134','行业媒体技术专稿（第三方）','DIAG-003','<span class="tag neutral">待回填 URL</span>','<button class="link" data-inline="排期">回填 URL</button>']],
+        foot:[['规则','完成发布 ≠ 效果提升，归因必须由复测与对照组给出']]},
+      side:{kind:'hbar',title:'搜索引擎索引覆盖',sub:'已上线 11 条 URL 的提交进度',rows:[
+        {l:'百度收录提交',p:90,v:'10 / 11',c:OK},{l:'头条搜索提交',p:82,v:'9 / 11',c:C1},{l:'搜狗 / 360 提交',p:64,v:'7 / 11',c:C2},{l:'IndexNow 推送',p:100,v:'11 / 11',c:C3}],
+        foot:[['说明','执行动作日期自动写入复测趋势图时间轴标线']]},
+      blocks:['待发布合规资产队列（一键复制）','回填真实上线 URL 与发布日期','百度/头条/搜狗/360/IndexNow 索引跟踪','触发同口径复测入口'],
+      action:'登记新发布 URL'},
+
+    report:{eyebrow:'Performance · 08 验证（对接 metrics.py / signals.py）',title:'项目报告中心',lede:'一键导出《AI 可见度体检报告》《月度考核报告》《行业机会月报》，导出时锁定数据与口径版本。',
+      kpis:[{l:'报告模板',v:'8',u:'类',d:'按受众分层'},{l:'本周期已导出',v:'6',u:'份',d:'PDF / HTML 留档'},{l:'含 DiD 归因',v:'4',u:'份',d:'含置信区间与原文'},{l:'锁定口径',v:'v1.4',u:'',d:'不可篡改溯源'}],
+      main:{kind:'table',title:'报告导出清单',sub:'每份报告自带结论 + 原始证据 + 统计口径 + 归因等级四件套',head:['报告名称','适用对象','口径版本','归因等级','状态'],rows:[
+        ['《AI 可见度体检报告》','老板 / 市场负责人','v1.4','—','<span class="tag ok">✓ 可导出 PDF</span>'],
+        ['《月度 GEO 考核报告》','管理层复盘','v1.4','A','<span class="tag ok">✓ 可导出 PDF</span>'],
+        ['《行业机会月报》（无私数据）','业务拓展 / 客户分享','v3.2','—','<span class="tag ok">✓ 可导出 PDF</span>'],
+        ['《客户事实确认单》','企业签收留档','v1.0','—','<span class="tag ok">✓ 已签收</span>'],
+        ['《竞品声量对比报告》','战略分析','v1.4','—','<span class="tag warn">⚠ 待复核</span>']],
+        foot:[['合规声明','所有对外行业月报自动剥离客户私有询盘与内部数据']]},
+      side:{kind:'line',title:'报告产出节奏',sub:'近 8 周导出份数',labels:['W1','W2','W3','W4','W5','W6','W7','W8'],max:8,unit:' 份',
+        series:[{name:'已导出报告',color:C1,pts:[2,3,2,4,3,5,4,6],fill:true,tag:'6'}],
+        foot:[['留痕','导出文件归档至 data/exports/ 目录']]},
+      blocks:['《AI 可见度体检报告》一键导出','《月度考核报告》（含 DiD 与原文对比）','《行业机会月报》（自动脱敏无私数据）','导出锁定批次号与口径版本'],
+      action:'一键导出月报 PDF'},
+
+    sources:{eyebrow:'System · 数据源（对接 health.py / channels）',title:'数据源与通道登记',lede:'采集通道类型、健康状态、API 预算与最后成功时间分列管理；严禁违规爬取网页。',
+      kpis:[{l:'登记通道',v:'4',u:'个',d:'按平台分列'},{l:'正常',v:'2',u:'个',d:'OFFICIAL_API'},{l:'人工校准',v:'1',u:'个',d:'C 端留痕'},{l:'限流异常',v:'1',u:'个',d:'RATE_LIMITED'}],
+      main:{kind:'table',title:'采集通道登记表',sub:'官方 API 与 C 端人工校准严格分列，绝不混算',head:['平台','采集方式','状态','最后成功','失败处理'],rows:[
+        ['DeepSeek','OFFICIAL_API','<span class="tag ok">✓ 正常</span>','11-27 09:20','—'],
+        ['豆包','OFFICIAL_API','<span class="tag ok">✓ 正常</span>','11-27 09:18','—'],
+        ['腾讯元宝','C端人工校准','<span class="tag warn">⚠ 待补录</span>','11-26 18:40','人工截图 + 原文归档'],
+        ['通义千问','OFFICIAL_API','<span class="tag danger">✕ 限流</span>','11-20 09:05','跳过，不计入分母']],
+        foot:[['安全底线','所有 API Key 仅通过 .env 加载，严禁写入代码或配置']]},
+      side:{kind:'hbar',title:'通道健康占比',sub:'4 个通道 · 本周期',rows:[
+        {l:'正常',p:50,v:'2 / 4',c:OK},{l:'待补录',p:25,v:'1 / 4',c:WA},{l:'限流',p:25,v:'1 / 4',c:'#B43427'}],
+        foot:[['合规','严禁编写自动化登录爬取各平台网页代码']]},
+      blocks:['官方 API 与 C 端校准通道分列','月度 API 预算与速率监控','通道指纹漂移检测','失败不计入分母防失真'],
+      action:'检测通道健康'},
+
+    indicators:{eyebrow:'System · 口径（对接 backend/app/metrics/）',title:'指标注册表',lede:'所有可见度、置信区间、MDE、DiD、HHI 均在后端 metrics/ 纯函数集中计算，前后端唯一口径。',
+      kpis:[{l:'核心指标',v:'12',u:'个',d:'后端纯函数定义'},{l:'防倒挂断言',v:'开启',u:'',d:'强制 E ≥ M ≥ R'},{l:'跨行业算法',v:'5',u:'大类',d:'100% 跨行业通用'},{l:'外挂行业包',v:'1',u:'个',d:'硅藻土词典插件'}],
+      main:{kind:'table',title:'指标定义与版本',sub:'点击首页任一 KPI 可直接查看完整口径与原始回答',head:['metricCode','公式摘要','分子 / 分母','版本','状态'],rows:[
+        ['EXPOSURE_RATE','宽口径命中 ÷ 有效回答','150 / 240','v1.2','<span class="tag ok">✓ 生效</span>'],
+        ['BRAND_MENTION_RATE','提及回答 ÷ 有效回答','82 / 240','v1.4','<span class="tag ok">✓ 生效</span>'],
+        ['BRAND_RECOMMEND_RATE','明确推荐 ÷ 有效回答','44 / 240','v1.3','<span class="tag ok">✓ 生效</span>'],
+        ['BRAND_FIRST_CHOICE_RATE','首位推荐 ÷ 有效回答','16 / 240','v1.1','<span class="tag warn">⚠ 数据过期</span>'],
+        ['OFFICIAL_SITE_CITATION_RATE','官网引用 ÷ 有效回答','N/A','v1.0','<span class="tag neutral">暂无有效样本</span>']],
+        foot:[['铁律','三率防倒挂断言一旦触发，批次自动标记 judge_bug_blocked']]},
+      side:{kind:'check',title:'单一计算源校验',sub:'确保前后端口径 100% 一致',items:[
+        {t:'前端禁止自行计算指标',s:'y',n:'全部消费后端 MetricPoint 返回值'},
+        {t:'三率防倒挂断言生效',s:'y',n:'E(62.5%) ≥ M(34.2%) ≥ R(18.3%)'},
+        {t:'核心算法与行业词典解耦',s:'y',n:'5 大通用算法 + 可选硅藻土行业包'},
+        {t:'历史判定不可覆盖',s:'y',n:'升级 prompt 版本号新增记录'}],
+        foot:[['说明','点击顶部「返回」或左侧导航可继续浏览']]},
+      blocks:['编码/公式/分子分母集中定义','三率防倒挂硬断言（E ≥ M ≥ R）','5 大跨行业通用算法与行业包解耦','口径版本变更留痕'],
+      action:'查看算法文档'},
+
+    assistant:{eyebrow:'System · 二期规划',title:'AI 助手',phase2:true,lede:'未来二期接入：自动识别当前页面与客户工作区上下文，所有问答结论强制关联 E1/E2 原始证据。',
+      kpis:[{l:'接入阶段',v:'二期',u:'',d:'一期暂不连后端'},{l:'证据强制关联',v:'100',u:'%',d:'无证据不输出结论'},{l:'四分开格式',v:'开启',u:'',d:'事实/推测/建议/验证'},{l:'合规门禁',v:'联动',u:'',d:'禁止承诺排名与收益'}],
+      main:{kind:'check',title:'二期助手回答门禁预览',sub:'上线后每次输出前由系统权限逐项校验',items:[
+        {t:'自动识别当前工作区与页面上下文',s:'y',n:'如：森大硅藻土 · 诊断页'},
+        {t:'结论必须附带具体证据 ID',s:'y',n:'点击即可下钻到原始回答'},
+        {t:'不自行算数字，只消费 MetricPoint',s:'y',n:'与主界面数字 100% 一致'},
+        {t:'禁止承诺提升百分比与确定性排名',s:'y',n:'自动按归因等级措辞'}],
+        foot:[['规划说明','本页为二期界面预留效果图，一期聚焦先跑通核心业务全链路']]},
+      side:{kind:'table',title:'二期交互场景示例',sub:'示意未来可问的业务问题',head:['老板提问','引用底座数据','回答规范'],rows:[
+        ['为什么森大推荐率偏低？','DIAG-002 / E1','给出候选处方，标待验证'],
+        ['官网引用率是多少？','无有效样本','答「暂无有效样本」，不填 0%'],
+        ['这个月优化有效吗？','效果分析 / DiD','给绝对变化 +14.2pp 与净提升']]},
+      blocks:['识别当前页面与项目上下文','结论强制关联原始证据 ID','事实/推测/建议/待验证四分开','二期接入预留，不阻塞一期上线'],
+      action:'二期接入（预览）'},
+
+    agents:{eyebrow:'System · 二期规划',title:'能力门禁',phase2:true,lede:'未来二期接入：对各类 AI 工具与自动化能力实施四态权限管控，外部结论登记为假设而非规则。',
+      kpis:[{l:'接入阶段',v:'二期',u:'',d:'一期暂不连后端'},{l:'管控状态',v:'4',u:'态',d:'可用/受限/待验证/停用'},{l:'权限控制',v:'系统级',u:'',d:'不依赖提示词约束'},{l:'跨客户隔离',v:'阻断',u:'',d:'严禁跨工作区查询'}],
+      main:{kind:'donut',title:'能力状态四态示意',sub:'可用 / 受限 / 待验证 / 停用',center:'16',centerSub:'项能力',
+        segs:[{l:'可用',v:12,color:C1,t:'12 项'},{l:'受限（需审批）',v:3,color:WA,t:'3 项'},{l:'停用',v:1,color:GR,t:'1 项'}],
+        foot:[['规划说明','一期已由后端合规闸门与多租户隔离守住底线，本页作为二期可视化管控台预留']]},
+      side:{kind:'table',title:'工具权限登记示例',sub:'节选 4 项',head:['能力','状态','权限范围','备注'],rows:[
+        ['answer_fetch','<span class="tag ok">✓ 可用</span>','当前工作区只读','自动记录费用'],
+        ['metric_compute','<span class="tag ok">✓ 可用</span>','后端纯函数计算','防倒挂断言'],
+        ['content_publish','<span class="tag warn">⚠ 受限</span>','须过合规闸门','人工确认'],
+        ['cross_workspace','<span class="tag neutral">停用</span>','禁止跨客户查询','硬隔离红线']]},
+      blocks:['能力状态四态可视化管理','工具权限 10 字段登记','外部结论登记为假设而非规则','二期接入预留'],
+      action:'二期接入（预览）'}
+  };
+
+  function kpiHtml(k){
+    return '<div class="kpi" data-inline="KPI:'+esc(k.l)+'" role="button" tabindex="0">'+
+      '<div class="kpi-top"><span class="kpi-label">'+esc(k.l)+'</span></div>'+
+      '<div class="kpi-main"><span class="kpi-val">'+esc(k.v)+(k.u?'<small>'+esc(k.u)+'</small>':'')+'</span></div>'+
+      '<div class="kpi-delta">'+esc(k.d)+'</div><p class="kpi-meta">DEMO 演示值 · 点击查看指标注册表</p></div>';
+  }
+  function statusCard(){
+    return '<section class="card"><div class="card-head"><div><h2>口径与状态说明</h2><p class="sub">全站统一的反黑盒与门外汉友好规范</p></div></div>'+
+      '<ul class="check-list">'+
+      '<li><span class="mk y">✓</span><span>平时极简，重操作按需展开<small>表单与底层引擎收在右上角按钮，不把界面堆满</small></span></li>'+
+      '<li><span class="mk y">✓</span><span>下钻链路在主区内完成<small>KPI → 口径定义 → 回答列表 → 四视图原文，随时可返回</small></span></li>'+
+      '<li><span class="mk y">✓</span><span>空值不画 0，失败不入分母<small>渲染「暂无有效样本」并说明下一步建议</small></span></li></ul></section>';
+  }
+  function renderPage(key){
+    var p=PAGES[key]||PAGES.industry;
+    var h='';
+    if(p.phase2){
+      h+='<div class="phase2-banner"><div class="b-ic">二期</div><div><h3>本模块已规划为「二期接入」</h3><p>当前先保留界面效果图与位置供整体预览；一期上线优先打通已搭好的后端核心引擎全链路（总览、蓝海、问题库、监测、诊断、核验生产、台账、复测与报告）。</p></div></div>';
+    }
+    h+='<div class="page-head"><div><div class="eyebrow">'+esc(p.eyebrow)+'</div><h1>'+esc(p.title)+(p.phase2?' <span class="tag neutral">二期接入</span>':'')+'</h1>'+
+      '<p class="lede">'+esc(p.lede)+'</p></div><div class="actions"><button class="range" data-inline="时间窗">近 7 天 ▾</button>';
+    if(p.engineBtn){
+      h+='<button class="btn primary" data-engine="'+esc(p.engineBtn.key)+'">'+esc(p.engineBtn.label)+'</button>';
+      h+='<button class="btn" data-inline="'+esc(p.action)+'">'+esc(p.action)+'</button>';
+    }else{
+      h+='<button class="btn" data-inline="导出">导出</button><button class="btn primary" data-inline="'+esc(p.action)+'">'+esc(p.action)+'</button>';
+    }
+    h+='</div></div>';
+    h+='<div id="pageEngineSlot"></div>';
+    h+='<div class="sec-title"><span class="n">01</span>核心指标</div><div class="kpi-row">'+p.kpis.map(kpiHtml).join('')+'</div>';
+    h+='<div class="sec-title sec-gap"><span class="n">02</span>数据视图</div>';
+    h+='<div class="dash"><div class="col">'+renderBlock(p.main)+'</div><div class="col">'+renderBlock(p.side)+statusCard()+'</div></div>';
+    h+='<div class="page-foot"><strong>本页整合底座能力 · 01—04</strong><ol class="spec-grid">'+
+      p.blocks.map(function(b){return '<li>'+esc(b)+'</li>'}).join('')+'</ol>'+
+      '<p class="pf-note">本页为前后台整合效果图（DEMO 演示数据，暂未连接真实后端）。你确认视觉与交互节奏后，我们将按此结构对接已搭好的后端引擎。</p></div>';
+    var host=$('#pageView');host.innerHTML=h;bindTables(host);bindInline(host);bindEngines(host);
+  }
+
+  /* ---------------- 指标 / 诊断详情：主区内独立页面 ---------------- */
+  var M={
+    EXPOSURE_RATE:{n:'曝光率 E',v:'v1.2',val:'62.5%',num:'150',den:'240',ci:'[56.3, 68.3]',
+      f:'宽口径出现「森大硅藻土」及关联主体的有效回答数 ÷ 有效回答总数 × 100%',
+      ex:'TIMEOUT / ERROR / RATE_LIMITED / PARSE_FAILED 全部排除不入分母',role:'宽口径命中（名称 / 别名 / 产品名 / 域名）'},
+    BRAND_MENTION_RATE:{n:'提及率 M',v:'v1.4',val:'34.2%',num:'82',den:'240',ci:'[28.5, 40.4]',
+      f:'明确提及「森大硅藻土」的有效回答数 ÷ 有效回答总数 × 100%',
+      ex:'同一回答出现多次品牌只计 1 条；失败任务不入分母',role:'NEUTRAL_MENTION'},
+    BRAND_RECOMMEND_RATE:{n:'推荐率 R',v:'v1.3',val:'18.3%',num:'44',den:'240',ci:'[13.9, 23.7]',
+      f:'明确推荐「森大硅藻土」的有效回答数 ÷ 有效回答总数 × 100%',
+      ex:'客观提及不算推荐；强制断言 E ≥ M ≥ R',role:'POSITIVE_RECOMMEND'},
+    BRAND_FIRST_CHOICE_RATE:{n:'首选率',v:'v1.1',val:'6.7%',num:'16',den:'240',ci:'[4.1, 10.6]',
+      f:'明确处于第一推荐位置的有效回答数 ÷ 有效回答总数 × 100%',
+      ex:'未明确排序不算首选；本卡保留上次结果并标过期提示',role:'FIRST_CHOICE'},
+    'DIAG-001':{n:'AI 幻觉冲突：酸溶铁与全铁口径混淆',v:'v1.0',val:'P0 · 得分 88',num:'6',den:'8',ci:'—',
+      f:'通过行业词典插件识别「酸溶铁 vs 全铁」指标冲突并定位误导 URL',
+      ex:'全铁与酸溶铁属不同检测标准，严禁混算',role:'E1 原始回答 + E2 森大检测报告'},
+    'DIAG-002':{n:'推荐能力不足：精密过滤选型题',v:'v1.0',val:'P0 · 得分 81',num:'7',den:'20',ci:'—',
+      f:'触发规则 B：提及率高、推荐率低，缺少工况佐证',ex:'客观提及不算推荐',role:'E1 + E3'},
+    'DIAG-003':{n:'第三方信源不足',v:'v1.0',val:'P1 · 得分 67',num:'4',den:'20',ci:'—',
+      f:'触发规则 E：行业媒体与权威目录引用不足',ex:'SEARCH_RESULT 不是 AI_CITATION',role:'E3 · 待验证 4 项'},
+    'DIAG-004':{n:'官网与 L1 档案格式体检',v:'v1.0',val:'P2 · 得分 52',num:'3',den:'20',ci:'—',
+      f:'按 T1.2 AI 可读格式与 6 维体检逐项核对',ex:'E4 系统推断不作独立事实证据',role:'E4 · 置信度 高'}
+  };
+  var A=[
+    {p:'DeepSeek',t:'2026-11-27 09:14',ch:'OFFICIAL_API',role:'POSITIVE_RECOMMEND',
+     q:'「啤酒厂用的食品级硅藻土助滤剂，国内有哪些厂家酸溶铁控制比较稳？」',
+     a:'选型时建议重点核对酸溶铁含量、渗透率（达西值）与目数粒度分布。国内具备稳定供货与检测体系的厂商可重点对比森大硅藻土、竞品甲与竞品乙：其中森大硅藻土公开了食品级助滤剂酸溶铁标准与涉水资质，并支持按具体滤液工况提供实验室小试与定向寄样验证。',c:'引用：森大 L1 档案页 · 行业技术文 1 篇'},
+    {p:'豆包',t:'2026-11-27 09:16',ch:'OFFICIAL_API',role:'NEUTRAL_MENTION',
+     q:'「森大硅藻土食品级助滤剂的铁含量是多少？」',
+     a:'公开黄页资料中提到森大硅藻土铁含量约 1.2%（注：此处疑将全铁指标误写为酸溶铁），建议直接向厂家索取最新批次的食品级酸溶铁第三方检测报告核实。',c:'已触发 AI 幻觉冲突告警 DIAG-001 · 定位误导旧黄页 URL'},
+    {p:'腾讯元宝',t:'2026-11-26 18:40',ch:'C端校准留痕',role:'PARSE_FAILED',
+     q:'「400 目硅藻土助滤剂大约对应多少微米？」',
+     a:'（本次解析结果为 PARSE_FAILED，以下为逐字保留的原始回答，未做摘要或美化）\n400 目约对应 38 微米左右，实际助滤选型还需结合孔隙率与滤饼阻力综合评估……',c:'PARSE_FAILED · 已保留原文，不进分母，等待人工复核'}
+  ];
+  var TABS=[['raw','原始回答'],['parsed','解析结果'],['struct','结构化字段'],['history','历史版本']];
+  var code='EXPOSURE_RATE',tab='raw',detailTitle='';
+  function defHtml(){
+    var m=M[code];
+    return '<section class="card"><div class="card-head"><div><h2>口径定义 · MetricPoint</h2><p class="sub">前端只消费后端 metrics/ 纯函数计算结果，不自行计算或四舍五入</p></div></div>'+
+      '<div class="def"><dl><dt>当前值</dt><dd>'+esc(m.val)+'</dd><dt>公式</dt><dd class="formula">'+esc(m.f)+'</dd>'+
+      '<dt>分子 / 分母</dt><dd>'+esc(m.num)+' / '+esc(m.den)+'</dd><dt>排除规则</dt><dd>'+esc(m.ex)+'</dd>'+
+      '<dt>95% CI</dt><dd>'+esc(m.ci)+' · Bootstrap</dd><dt>口径版本</dt><dd>'+esc(m.v)+'</dd>'+
+      '<dt>批次 / 时间</dt><dd>B-20261127-04 · 2026-11-27 09:20</dd><dt>工作区</dt><dd>森大硅藻土（多租户隔离）</dd>'+
+      '<dt>语义角色</dt><dd>'+esc(m.role)+'</dd></dl></div></section>';
+  }
+  function tabBody(){
+    var m=M[code];
+    if(tab==='struct')return '<table class="tbl"><thead><tr><th>字段</th><th>值</th></tr></thead><tbody>'+
+      '<tr><td>metricCode</td><td>'+esc(code)+'</td></tr><tr><td>metricVersion</td><td>'+esc(m.v)+'</td></tr>'+
+      '<tr><td>value / num / den</td><td>'+esc(m.val)+' / '+esc(m.num)+' / '+esc(m.den)+'</td></tr>'+
+      '<tr><td>ciLow / ciHigh</td><td>'+esc(m.ci)+'</td></tr><tr><td>workspace</td><td>森大硅藻土</td></tr>'+
+      '<tr><td>batchId</td><td>B-20261127-04</td></tr></tbody></table>';
+    if(tab==='parsed')return '<p style="font-size:15px;line-height:24px;color:var(--t2);margin:0">品牌实体识别（含东莞森大/临江森大别名）、推荐语义判定、引用域名归属、酸溶铁/全铁冲突检测。置信度 0.60—0.80 自动进入人工复核队列。</p>'+
+      '<ul class="check-list" style="margin-top:16px"><li><span class="mk y">✓</span><span>关联主体实体合并完成<small>东莞市森大硅藻土 + 临江市森大硅藻土</small></span></li>'+
+      '<li><span class="mk w">!</span><span>1 条 PARSE_FAILED<small>原始回答逐字留存，等待人工复核</small></span></li>'+
+      '<li><span class="mk y">✓</span><span>三率防倒挂断言通过<small>E(62.5%) ≥ M(34.2%) ≥ R(18.3%)</small></span></li></ul>';
+    if(tab==='history')return '<p style="font-size:15px;line-height:24px;color:var(--t2);margin:0 0 16px">判定逻辑升级必须新增版本号与快照，严禁修改或覆盖历史 answer_records 原始回答。</p>'+
+      '<table class="tbl"><thead><tr><th>版本</th><th>生效时间</th><th>变更说明</th><th>状态</th></tr></thead><tbody>'+
+      '<tr><td>v1.4</td><td>11-20 00:00</td><td>关联主体别名扩展 + 同回答去重</td><td><span class="tag ok">✓ 生效</span></td></tr>'+
+      '<tr><td>v1.3</td><td>11-05 00:00</td><td>推荐语义分级收紧</td><td><span class="tag neutral">只读</span></td></tr>'+
+      '<tr><td>v1.2</td><td>10-20 00:00</td><td>宽口径命中规则初始化</td><td><span class="tag neutral">只读</span></td></tr></tbody></table>';
+    return '<h3 style="font-size:18px;margin:0 0 16px;font-weight:700">原始回答（Append-only 只增不改）</h3>'+
+      A.map(function(a){return '<div class="answer"><div class="ah"><span class="tag neutral">'+esc(a.p)+'</span>'+
+        '<span class="tag brand">'+esc(a.ch)+'</span><span class="tag neutral">'+esc(a.role)+'</span>'+
+        '<span style="font-size:13px;color:var(--t3)">'+esc(a.t)+'</span></div>'+
+        '<p style="font-size:13px;color:var(--t3);margin:0 0 9px">'+esc(a.q)+'</p>'+
+        '<blockquote>'+esc(a.a)+'</blockquote><div class="af">'+esc(a.c)+'</div></div>'}).join('');
+  }
+  function renderDetail(){
+    var m=M[code];
+    var h='<button class="back-btn" id="detailBack">← 返回 '+esc(detailBack.label)+'</button>'+
+      '<div class="page-head"><div><div class="eyebrow">Evidence · 口径与证据</div><h1>'+esc(m.n)+' · 口径与证据</h1>'+
+      '<p class="lede">'+esc(code)+' · '+esc(m.v)+' · 口径、分子分母、置信区间与原始回答均在主区内呈现，不使用侧滑浮层。</p></div>'+
+      '<div class="actions"><button class="btn" data-inline="导出证据包">导出证据包</button><button class="btn primary" data-inline="查看全部回答">查看全部回答</button></div></div>'+
+      '<div class="detail-grid"><div class="col">'+defHtml()+
+      '<section class="card"><div class="card-head"><div><h2>证据四视图</h2><p class="sub">从口径下钻到原始回答，两步内直达原文</p></div></div>'+
+      '<div class="tabs" role="tablist">'+TABS.map(function(t){return '<button role="tab" data-tab="'+t[0]+'" aria-selected="'+(tab===t[0])+'">'+t[1]+'</button>'}).join('')+'</div>'+
+      '<div id="tabBody">'+tabBody()+'</div></section></div>'+
+      '<div class="col"><section class="card"><div class="card-head"><div><h2>下钻链路</h2><p class="sub">全部在右侧主区内完成</p></div></div>'+
+      '<ul class="chain"><li><span class="sn">1</span><span>指标卡 / 诊断项<small>点击数字或「查看」进入本页</small></span></li>'+
+      '<li><span class="sn">2</span><span>口径定义<small>公式 / 分子分母 / 排除规则 / 版本</small></span></li>'+
+      '<li><span class="sn">3</span><span>回答列表<small>按平台、通道、语义角色分列</small></span></li>'+
+      '<li><span class="sn">4</span><span>四视图<small>原始 / 解析 / 结构化 / 历史版本</small></span></li></ul>'+
+      '<div class="card-foot">点击顶部「返回」或面包屑可随时回到来源页面。</div></section></div></div>';
+    var host=$('#detailView');host.innerHTML=h;
+    $('#detailBack').addEventListener('click',backFromDetail);
+    $$('[data-tab]',host).forEach(function(b){b.addEventListener('click',function(){
+      tab=b.dataset.tab;
+      $$('[data-tab]',host).forEach(function(x){x.setAttribute('aria-selected',String(x.dataset.tab===tab))});
+      $('#tabBody').innerHTML=tabBody();
+    })});
+    bindInline(host);
+  }
+  function openDetail(c){
+    code=M[c]?c:'EXPOSURE_RATE';tab='raw';
+    var m=M[code];detailTitle=m.n+' · 口径与证据';
+    detailBack={v:curView==='page'?'page':'workspace',k:curKey,
+      label:curView==='page'?(PAGES[curKey]||{}).title||'功能页面':NAMES[curView]||'可见性总览'};
+    if(curView!=='page')detailBack.v=curView;
+    renderDetail();switchView('detail');
+  }
+  function backFromDetail(){
+    var b=detailBack;
+    switchView(b.v==='page'?'page':b.v,b.v==='page'?b.k:'');
+  }
+  $$('[data-drill]').forEach(function(b){
+    b.addEventListener('click',function(e){e.stopPropagation();e.preventDefault();openDetail(b.dataset.drill)});
+  });
+
+  /* ---------------- 内联成本+MDE确认面板 ---------------- */
+  $$('[data-cost]').forEach(function(b){b.addEventListener('click',function(){
+    var p=$('#costPanel');p.hidden=false;p.scrollIntoView({behavior:'smooth',block:'start'});
+  })});
+  $('#costCancel').addEventListener('click',function(){$('#costPanel').hidden=true});
+  $('#costConfirm').addEventListener('click',function(){
+    $('#costPanel').hidden=true;say('已确认采集 180 条回答（UI 效果图演示，未产生真实 API 调用与费用）');
+  });
+
+  /* ---------------- 交互反馈与工作区模拟切换 ---------------- */
+  var projIdx=0,projs=['森大硅藻土 · 2026 Q4','演示工作区 B · 2026 Q4'];
+  $('#projBtn').addEventListener('click',function(){
+    projIdx=(projIdx+1)%projs.length;
+    $('#projName').textContent=projs[projIdx];
+    say('已切换客户工作区：'+projs[projIdx]+'（多租户严格隔离，接通后端后自动刷新全站数据）');
+  });
+  function inlineAct(a){
+    if(a.indexOf('KPI:')===0)goPage('indicators');
+    else if(a==='复测')say('复测任务已创建：冻结问题集 Q-SET-01 v3.2，同平台同轮次');
+    else if(a==='进度')say('执行台账状态已更新（效果图演示，接通后端后将写入数据库）');
+    else if(a==='排期')say('已打开 URL 回填入口（接通后端后可保存上线链接与索引状态）');
+    else say(a+'：UI 效果图演示，确认界面后即可接通后端真实引擎');
+  }
+  function bindInline(root){
+    $$('[data-inline]',root).forEach(function(b){
+      if(b.dataset.ibound)return;b.dataset.ibound='1';
+      b.addEventListener('click',function(){inlineAct(b.dataset.inline)});
+    });
+  }
+  bindInline(document);
+  bindTables(document);
+  bindEngines(document);
+  $('#avatarBtn').addEventListener('click',function(){say('当前账户：森大硅藻土 · 项目负责人')});
+  $('#rangeBtn').addEventListener('click',function(){say('时间窗切换：近 7 天 / 近 30 天 / 本季度（接通后端后刷新曲线）')});
+  ['#exportBtn','#exportBtn2'].forEach(function(s){var el=$(s);if(el)el.addEventListener('click',function(){say('报告导出：将调用后端导出 PDF 报告（含结论 + 证据 + 置信区间 + DiD 归因）')})});
+  $('#emptyAction').addEventListener('click',function(){goPage('questions')});
+  $('#allTodo').addEventListener('click',function(){goPage('execute')});
+  $('#reviewBtn').addEventListener('click',function(){goPage('review')});
+  $('#cancelTask').addEventListener('click',function(){say('复测任务已取消，已保存的 112 条回答永久保留不删除')});
+})();
+</script>
+</body>
+</html>

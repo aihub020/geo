@@ -340,3 +340,140 @@ def test_judge_run_versioning_hallucination_list_and_isolation(
     # 7. 验证多租户硬隔离：ws2 查不到 ws1 的任何幻觉排雷数据
     ws2_hall = client.get(f"/api/v1/workspaces/{ws2_id}/hallucinations").json()["data"]
     assert ws2_hall == []
+
+
+def test_hallucination_no_cross_entity_leakage() -> None:
+    """整改包 2 回归：同篇回答提及竞品低参数时，按段落切分归属，严禁跨厂串味误报我方幻觉。"""
+    pack = get_config_bundle().industry_packs["diatomite"]
+    entities = [
+        {"id": "ent-self", "name": "森大硅藻土", "aliases": ["森大"], "negative_aliases": []},
+        {"id": "ent-comp", "name": "某低价竞品厂", "aliases": ["低价竞品"], "negative_aliases": []},
+    ]
+    fact_cards = [
+        {
+            "id": "fc-white",
+            "category": "product_spec",
+            "subject": "SD-900",
+            "attribute": "白度",
+            "raw_value": "90",
+            "unit": "%",
+            "normalized_value": 90.0,
+            "normalized_unit": "%",
+            "status": "verified",
+            "expires_at": None,
+        }
+    ]
+    answer_text = (
+        "1. 某低价竞品厂：主打低端路线，产品白度 65%，杂质较多。\n"
+        "2. 森大硅藻土：高端食品级助滤剂，产品白度 90%，批次稳定。"
+    )
+    checks = check_claims_against_fact_cards(
+        answer_text=answer_text,
+        fact_cards=fact_cards,
+        pack=pack,
+        target_entity=entities[0],
+        all_entities=entities,
+    )
+    assert len(checks) == 1
+    assert checks[0]["result"] == "consistent"
+    assert all(c["result"] != "conflict" for c in checks)
+
+
+def test_entity_rank_respects_explicit_list_number_and_discovers_untracked() -> None:
+    """整改包 2 回归：前排存在未入库陌生竞品时，提取真实列表序号防位次虚高，并自动发现新竞品。"""
+    from app.judges.entity_judge import discover_untracked_competitors
+
+    prompt_cfg = judge_service.load_judge_prompt_config()
+    entities = [
+        {"id": "ent-self", "name": "森大硅藻土", "aliases": ["森大"], "negative_aliases": []},
+    ]
+    answer_text = (
+        "为您推荐以下 3 家硅藻土助滤剂源头厂家：\n"
+        "1. 临江长白山助滤剂厂：自有矿山。\n"
+        "2. 嵊州兴龙硅藻土有限公司：耐高温载体。\n"
+        "3. 森大硅藻土：啤酒助滤稳定，支持寄样。"
+    )
+    judgments = judge_entities_in_answer(
+        answer_text,
+        entities,
+        fuzzy_threshold=88,
+        judge_rules=prompt_cfg.get("rules"),
+    )
+    assert judgments[0].is_mentioned is True
+    assert judgments[0].is_recommended is True
+    assert judgments[0].rank_position == 3
+
+    untracked = discover_untracked_competitors(answer_text, entities)
+    names = [u["candidate_name"] for u in untracked]
+    assert len(untracked) == 2
+    assert any("临江长白山" in n for n in names)
+    assert any("嵊州兴龙" in n for n in names)
+
+
+def test_cors_allows_browser_extension_origin(
+    isolated_env: tuple[TestClient, sessionmaker],
+) -> None:
+    """整改包 2 回归（OQ-04）：后端 CORS 放行 Chrome/Edge 扩展协议头。"""
+    client, _ = isolated_env
+    resp = client.options(
+        "/api/v1/workspaces",
+        headers={
+            "Origin": "chrome-extension://abcdefghijklmnopabcdefghijklmnop",
+            "Access-Control-Request-Method": "GET",
+        },
+    )
+    assert resp.status_code == 200
+    assert (
+        resp.headers.get("access-control-allow-origin")
+        == "chrome-extension://abcdefghijklmnopabcdefghijklmnop"
+    )
+
+
+def test_neutral_numbered_list_not_unconditionally_recommended() -> None:
+    """v4.1 回归：无推荐引导语的纯中性列表不再无条件置 is_recommended=True，且严守 E>=M>=R。"""
+    prompt_cfg = judge_service.load_judge_prompt_config()
+    entities = [
+        {"id": "ent-self", "name": "星辰精密机械", "aliases": ["星辰机械"], "negative_aliases": []},
+    ]
+    neutral_answer = (
+        "该地区工商登记在册的机械加工主体有：\n"
+        "1. 宏远数控设备厂\n"
+        "2. 华盛机床有限公司\n"
+        "3. 星辰精密机械\n"
+    )
+    judgments = judge_entities_in_answer(
+        neutral_answer,
+        entities,
+        fuzzy_threshold=88,
+        judge_rules=prompt_cfg.get("rules"),
+    )
+    assert judgments[0].is_mentioned is True
+    assert judgments[0].rank_position == 3
+    assert judgments[0].is_recommended is False
+    assert judgments[0].stance == "neutral"
+    emr = compute_emr_rates(
+        [
+            {
+                "is_mentioned": judgments[0].is_mentioned,
+                "has_self_citation": False,
+                "is_recommended": judgments[0].is_recommended,
+                "stance": judgments[0].stance,
+            }
+        ]
+    )
+    assert emr["exposure_rate"] >= emr["mention_rate"] >= emr["recommendation_rate"]
+
+
+def test_discover_untracked_competitors_filters_out_non_company_steps() -> None:
+    """防复发单测：普通编号步骤（要报告/记录运行数据/判断阶段）绝不误抓为陌生同行企业。"""
+    from app.judges.entity_judge import discover_untracked_competitors
+
+    advice_text = (
+        "选型避坑建议如下：\n"
+        "1. 要报告：索取同批次检测报告。\n"
+        "2. 记录运行数据：观察压差与清澈度。\n"
+        "3. 要留样比对：做平行小试。\n"
+        "4. 判断阶段：确认批量稳定。\n"
+        "5. 包装储存：防潮密封存放。\n"
+    )
+    assert discover_untracked_competitors(advice_text, []) == []

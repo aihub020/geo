@@ -546,8 +546,9 @@ def update_opportunity_status(
     workspace_id: str,
     card_id: str,
     status: str,
+    dismiss_reason: str | None = None,
 ) -> dict[str, Any]:
-    """更新机会卡采纳/暂缓状态（强制校验 workspace_id 归属）。"""
+    """更新机会卡采纳/驳回状态（驳回时若附带原因，自动写入工作区人工纠偏记忆）。"""
     ws = workspace_service.get_workspace(db, workspace_id)
     card = db.scalar(
         select(OpportunityCard).where(
@@ -566,6 +567,16 @@ def update_opportunity_status(
     db.commit()
     db.refresh(card)
 
+    memory_created: dict[str, Any] | None = None
+    if card.status == OpportunityStatus.DISMISSED and dismiss_reason and dismiss_reason.strip():
+        memory_created = workspace_service.add_correction_memory(
+            db,
+            ws.id,
+            category="opportunity_reject",
+            content=f"驳回蓝海机会「{card.title}」：{dismiss_reason.strip()}",
+            source="蓝海雷达驳回自动沉淀",
+        )
+
     evs = list(
         db.scalars(
             select(EvidenceItem).where(
@@ -583,7 +594,10 @@ def update_opportunity_status(
         )
         or 0
     )
-    return _serialize_card(card, evs, int(q_cnt))
+    serialized = _serialize_card(card, evs, int(q_cnt))
+    if memory_created is not None:
+        serialized["correction_memory_added"] = memory_created
+    return serialized
 
 
 def promote_opportunity_to_questions(

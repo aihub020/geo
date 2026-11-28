@@ -112,6 +112,16 @@ export function runAudit(
   });
 }
 
+export function runAllAudits(
+  workspaceId: string,
+  websiteUrl?: string
+): Promise<{ workspace_id: string; audited_dimensions: string[]; overview: AuditOverviewResult }> {
+  const query = websiteUrl ? `?website_url=${encodeURIComponent(websiteUrl)}` : "";
+  return requestApiJson(`${API_ENDPOINTS.workspaceAudits(workspaceId)}/run-all${query}`, {
+    method: "POST",
+  });
+}
+
 export function fetchAudits(workspaceId: string): Promise<AuditOverviewResult> {
   return requestApiJson<AuditOverviewResult>(API_ENDPOINTS.workspaceAudits(workspaceId));
 }

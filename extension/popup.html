@@ -2,25 +2,26 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <title>GEO C 端校准采集助手</title>
+    <title>GEO 真机采集助手</title>
     <style>
       body {
-        width: 380px;
+        width: 400px;
         margin: 0;
         padding: 12px;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
         font-size: 13px;
         color: #1d2129;
         background: #f4f6f9;
       }
       h3 {
-        margin: 0 0 8px 0;
+        margin: 0 0 6px 0;
         font-size: 15px;
       }
       label {
         display: block;
         margin-top: 8px;
         font-weight: 600;
+        font-size: 12px;
       }
       input,
       select,
@@ -30,8 +31,9 @@
         margin-top: 4px;
         padding: 6px 8px;
         border: 1px solid #d9d9d9;
-        border-radius: 4px;
+        border-radius: 6px;
         font-size: 12px;
+        background: #fff;
       }
       .btn-row {
         display: flex;
@@ -40,9 +42,9 @@
       }
       button {
         flex: 1;
-        padding: 8px;
+        padding: 9px 10px;
         border: none;
-        border-radius: 4px;
+        border-radius: 6px;
         cursor: pointer;
         font-weight: 600;
         font-size: 12px;
@@ -58,52 +60,64 @@
       #status {
         margin-top: 8px;
         font-size: 12px;
-        line-height: 1.4;
+        line-height: 1.5;
+        font-weight: 500;
       }
       .hint {
         font-size: 11px;
         color: #4e5969;
-        margin-top: 4px;
+        margin-bottom: 6px;
+      }
+      .meta-count {
+        font-weight: 400;
+        color: #4e5969;
+        margin-left: 6px;
       }
     </style>
   </head>
   <body>
-    <h3>GEO · C 端校准助手（白帽手动触发）</h3>
-    <div class="hint">仅在点击按钮时读取当前标签页可见内容，支持先划选正文再提取。</div>
+    <h3>🧩 GEO 真机采集助手（免填 ID · 极简版）</h3>
+    <div class="hint">只需选企业 → 点「1. 提取」→ 点「2. 上报」，无需填任何批次或题目 ID。</div>
 
-    <label for="apiBase">工作台后端地址</label>
-    <input id="apiBase" type="text" value="http://localhost:8000" />
+    <label for="workspaceSelect">① 选择要入库的客户企业</label>
+    <div class="btn-row" style="margin-top: 4px">
+      <select id="workspaceSelect" style="flex: 3; margin-top: 0">
+        <option value="">正在连接本地工作台...</option>
+      </select>
+      <button id="btnRefreshWs" type="button" style="flex: 1; background: #edf2ff; color: #1b4d8f; padding: 6px">
+        🔄 刷新
+      </button>
+    </div>
 
-    <label for="workspaceId">Workspace ID（从校准台一键复制）</label>
-    <input id="workspaceId" type="text" placeholder="粘贴工作区 ID" />
-
-    <label for="runId">校准任务 Run ID</label>
-    <input id="runId" type="text" placeholder="粘贴校准批次 ID" />
-
-    <label for="questionId">当前题目 Question ID</label>
-    <input id="questionId" type="text" placeholder="粘贴当前题目 ID" />
-
-    <label for="platform">C 端平台</label>
+    <label for="platform">② 当前 AI 平台（自动识别）</label>
     <select id="platform">
-      <option value="doubao_web">豆包网页版 (doubao_web)</option>
       <option value="deepseek_web">DeepSeek 网页版 (deepseek_web)</option>
+      <option value="doubao_web">豆包网页版 (doubao_web)</option>
       <option value="yuanbao_web">腾讯元宝网页版 (yuanbao_web)</option>
       <option value="qianwen_web">通义千问网页版 (qianwen_web)</option>
     </select>
 
     <div class="btn-row">
-      <button id="btnExtract" type="button">1. 提取当前页回答</button>
-      <button id="btnSubmit" type="button">2. 截屏并上报工作台</button>
+      <button id="btnExtract" type="button">1. 提取当前页完整回答</button>
+      <button id="btnSubmit" type="button">2. 截屏并一键入库</button>
     </div>
 
-    <label for="answerText">回答正文预览（支持手动粘贴修正）</label>
-    <textarea id="answerText" rows="5" placeholder="点击「提取当前页回答」或直接粘贴 AI 回答..."></textarea>
+    <label for="questionText">提问内容（自动提取，可修改）</label>
+    <input id="questionText" type="text" placeholder="例如：氧化铝陶瓷滤芯哪家源头工厂靠谱？" />
 
-    <label for="citationsText">引用网址（每行一个 URL）</label>
-    <textarea id="citationsText" rows="3" placeholder="https://..."></textarea>
+    <label for="answerText">完整回答正文<span id="answerCount" class="meta-count"></span></label>
+    <textarea id="answerText" rows="6" placeholder="点击「1. 提取当前页完整回答」自动抓取全部段落（也支持先划选再点提取）..."></textarea>
 
-    <label for="followupsText">AI 推荐追问（每行一题，自动进问题库）</label>
+    <label for="citationsText">引用网址（每行一个 URL，点开网页“参考来源”可抓更多）<span id="citeCount" class="meta-count"></span></label>
+    <textarea id="citationsText" rows="4" placeholder="https://..."></textarea>
+
+    <label for="followupsText">AI 推荐追问（选填，每行一题，自动反哺商机词库）</label>
     <textarea id="followupsText" rows="2" placeholder="可选"></textarea>
+
+    <details style="margin-top: 8px; font-size: 11px; color: #64748b">
+      <summary style="cursor: pointer">高级设置（本地后端地址）</summary>
+      <input id="apiBase" type="text" value="http://localhost:8000" />
+    </details>
 
     <div id="status"></div>
     <script src="popup.js"></script>

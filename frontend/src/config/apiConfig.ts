@@ -6,9 +6,12 @@ export const API_PREFIX = import.meta.env.VITE_API_PREFIX || "/api/v1";
 
 export const API_ENDPOINTS = {
   HEALTH: `${API_PREFIX}/health`,
+  SYSTEM_ADMIN_OVERVIEW: `${API_PREFIX}/system/admin-overview`,
+  SYSTEM_BANNED_WORDS: `${API_PREFIX}/system/banned-words`,
   INDUSTRY_PACKS: `${API_PREFIX}/industry-packs`,
   WORKSPACES: `${API_PREFIX}/workspaces`,
   workspaceDetail: (workspaceId: string) => `${API_PREFIX}/workspaces/${workspaceId}`,
+  workspaceChannels: (workspaceId: string) => `${API_PREFIX}/workspaces/${workspaceId}/channels`,
   workspaceConflictCheck: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/conflict-check`,
   workspaceEntities: (workspaceId: string) =>
@@ -85,6 +88,8 @@ export const API_ENDPOINTS = {
     `${API_PREFIX}/workspaces/${workspaceId}/hallucinations`,
   workspaceMetricsOverview: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/metrics/overview`,
+  workspaceOaHome: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/oa-home`,
   workspaceMetricsDiff: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/metrics/diff`,
   workspaceMetricsTimeline: (workspaceId: string) =>
@@ -93,6 +98,8 @@ export const API_ENDPOINTS = {
     `${API_PREFIX}/workspaces/${workspaceId}/reports/visibility-audit`,
   workspaceMonthlyAssessmentReport: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/reports/monthly-assessment`,
+  workspaceWechatIcebreaker: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/reports/wechat-icebreaker`,
   SIGNAL_PROVIDERS: `${API_PREFIX}/signals/providers`,
   SIGNALS_FETCH: `${API_PREFIX}/signals/fetch`,
   SIGNALS_LIST: `${API_PREFIX}/signals`,
@@ -132,9 +139,43 @@ export const API_ENDPOINTS = {
     `${API_PREFIX}/workspaces/${workspaceId}/action-logs/${actionLogId}`,
   workspaceActionLogsSyncCitations: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/action-logs/sync-citations`,
+  // v4.1 新增核心端点
+  workspacePublishGate: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/publish-gate`,
+  workspaceMemories: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/memories`,
+  workspaceMemoryDetail: (workspaceId: string, memoryId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/memories/${memoryId}`,
+  workspaceCompetitorWatches: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/competitor-watches`,
+  workspaceCompetitorWatchDetail: (workspaceId: string, watchId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/competitor-watches/${watchId}`,
+  workspaceCompetitorWatchesSync: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/competitor-watches/sync`,
+  PRESALES_DIAGNOSIS: `${API_PREFIX}/workspaces/presales-diagnosis`,
+  workspacePresalesDiagnosis: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/presales-diagnosis`,
+  workspacePresalesDiagnosisHtml: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/presales-diagnosis/html`,
+  workspaceConvertOfficial: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/convert-official`,
+  workspaceQuestionFanout: (workspaceId: string, questionId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/questions/${questionId}/fanout`,
+  workspaceWhiteboxGeoAudit: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/audits/whitebox-geo`,
+  PLATFORM_RECIPES: `${API_PREFIX}/assets/platform-recipes`,
+  workspaceCompilePlatformAsset: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/assets/compile-platform`,
+  workspaceDirectoryIngestBotLogs: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/directory/ingest-bot-logs`,
+  workspaceQuickMockRun: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/runs/quick-mock-test`,
+  workspaceAutoLiveRun: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/runs/auto-live-test`,
 } as const;
 
 export const REQUEST_CONFIG = {
   HEALTH_TIMEOUT_MS: 6000,
   DEFAULT_TIMEOUT_MS: 10000,
+  LIVE_AI_TIMEOUT_MS: 120000,
 } as const;

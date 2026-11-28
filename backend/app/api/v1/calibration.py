@@ -113,6 +113,32 @@ def capture_calibration(
     return ApiResponse(data=data)
 
 
+class QuickCalibrationCaptureRequest(BaseModel):
+    workspace_id: str = Field(min_length=1)
+    platform: str = Field(default="deepseek_web", max_length=64)
+    question_text: str = Field(default="网页真机实测提问", max_length=500)
+    captured_at: str | None = None
+    page_url: str | None = None
+    answer_text: str = Field(min_length=1)
+    citations: list[CalibrationCitationInput] = Field(default_factory=list)
+    followup_questions: list[str] = Field(default_factory=list)
+    screenshot_base64: str | None = None
+
+
+@router.post(
+    "/calibration/quick-capture",
+    status_code=status.HTTP_201_CREATED,
+    response_model=ApiResponse[dict[str, Any]],
+)
+def quick_capture_calibration(
+    payload: QuickCalibrationCaptureRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """v4.1 插件免填 ID 一键真机采集上报接口（自动建题、建批次、存证与自动判定）。"""
+    data = calibration_service.quick_capture_calibration_answer(db, payload.model_dump())
+    return ApiResponse(data=data)
+
+
 @router.get("/workspaces/{workspace_id}/calibration/screenshots/{filename}")
 def get_calibration_screenshot(workspace_id: str, filename: str) -> FileResponse:
     """安全读取归属当前工作区的 C 端校准截图。"""

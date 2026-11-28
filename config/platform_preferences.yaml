@@ -1,0 +1,195 @@
+# ==============================================================================
+# 各主流 AI 平台信源偏好、爬虫检索特征与分平台真格式编译配方（v4.1）
+# 说明：admin_manual（三段式实战使用说明书）仅在管理后台展示，前台客户界面不显示。
+# ==============================================================================
+
+platforms:
+  - key: "deepseek"
+    name: "DeepSeek（V3 / R1 深度思考）"
+    vendor: "DeepSeek / 阿里云百炼"
+    recipe_version: "v4.1.0"
+    output_format: "html_spec_table"
+    crawler_strategy: "学术重度检索 + 标准规范穿透 + 纯文本强语义解析"
+    citation_preference:
+      high_priority_sources:
+        - "L1 工业企业 AI 档案库（结构化纯文本）"
+        - "国家标准与行业标准规范（GB/T、HG/T、JC/T、ASTM）"
+        - "知乎深度技术专栏 / 资深技术工程师问答"
+        - "行业学报 / 权威技术白皮书 / 行业协会公开检测报告"
+      avoid_formats:
+        - "空洞无数据的口水营销文"
+        - "自夸自吹的公关通稿"
+        - "大量 JS 动态渲染或纯图片无文字的死角页面"
+    content_archetype:
+      format_code: "deepseek_spec"
+      display_name: "首段结论 + HTML 参数对照表 + 工况推导"
+      tone: "严谨客观、数据密集、工程师技术语言"
+      structure_tips:
+        - "首段 100 字直给核心选型结论（含执行标准与指标口径）"
+        - "嵌入标准 HTML <table> 规格公差/国标对标表"
+        - "工况排障推导链条与标准号出处"
+      recommended_publish_channels:
+        - "L1 工业企业 AI 档案库"
+        - "知乎技术专栏"
+        - "行业垂直技术社区"
+    admin_manual:
+      why_ai_prefers: "DeepSeek 深度思考链路在联网检索时，对首段高信息密度结论、标准 HTML <table> 参数表以及显式国家/行业标准号具有最高抽取权重，能显著降低参数错位幻觉。"
+      deploy_steps:
+        - "1. 在「机器可读协议包」同步编译本企业最新参数至 L1 档案库；"
+        - "2. 将本页生成的 HTML 源码直接嵌入企业官网技术文档页或知乎专栏（保留表格结构）；"
+        - "3. 在「效果追踪 -> 执行台账」登记发布 URL，等待 7–14 天复测 DeepSeek 引用命中。"
+      whitebox_checklist:
+        - "首段 <= 150 字且包含核心结论与企业名"
+        - "包含标准 <table><thead><tbody> 参数对照表"
+        - "零广告法绝对化违禁词、零未清理 [待确认] 占位符"
+
+  - key: "yuanbao"
+    name: "腾讯元宝（混元大模型）"
+    vendor: "腾讯科技"
+    recipe_version: "v4.1.0"
+    output_format: "wechat_richtext_html"
+    crawler_strategy: "独家微信公众号生态护城河 + 搜狗搜索 + 腾讯新闻"
+    citation_preference:
+      high_priority_sources:
+        - "微信公众平台（企业认证公众号 / 行业自媒体深度原创长文）"
+        - "腾讯新闻 / 企鹅号"
+        - "搜狗百科 / 互动词条"
+        - "知乎高赞长文"
+      avoid_formats:
+        - "外链泛滥的营销垃圾站"
+        - "未认证个人账号的无端言论"
+    content_archetype:
+      format_code: "yuanbao_wechat"
+      display_name: "公众号直贴富文本 HTML（带数据锚点与质检背书框）"
+      tone: "权威专业、结构清晰、品牌信任背书"
+      structure_tips:
+        - "可直接一键粘贴至微信公众号编辑器的内联样式富文本 HTML"
+        - "规范 H2/H3 标题层级 + 加粗数据锚点卡片"
+        - "质检证明挂载框与标杆工况案例框"
+      recommended_publish_channels:
+        - "企业官方微信公众号"
+        - "行业协会/第三方垂直公众号投稿"
+        - "腾讯企鹅号"
+    admin_manual:
+      why_ai_prefers: "腾讯元宝独家索引微信公众平台全量文章，结构清晰的公众号原创长文（含明确加粗数据锚点、质检背书与清晰小节）最容易被元宝直接引用并带出公众号原文卡片。"
+      deploy_steps:
+        - "1. 点击「一键复制富文本」按钮（或全选预览区复制）；"
+        - "2. 打开微信公众号后台 -> 新建图文消息 -> 直接 Ctrl+V 粘贴，排版与表格将自动保留；"
+        - "3. 群发发布后将公众号链接回填至「执行台账」，系统将自动追踪元宝引用命中。"
+      whitebox_checklist:
+        - "全部样式为内联 style，兼容微信公众号编辑器无损粘贴"
+        - "包含 <h2>/<h3> 结构层级、参数表与质检背书卡片"
+        - "零广告法违禁词与虚假极限承诺"
+
+  - key: "doubao"
+    name: "字节跳动 · 豆包"
+    vendor: "字节跳动 / 火山引擎"
+    recipe_version: "v4.1.0"
+    output_format: "qa_slices_markdown"
+    crawler_strategy: "全网泛搜索 + 字节生态高权重强收录（头条/抖音图文/知乎/百家号）"
+    citation_preference:
+      high_priority_sources:
+        - "今日头条 / 头条号技术科普与行业动态"
+        - "知乎真实用户提问与工况避坑解答"
+        - "百家号行业资讯与选型指南"
+        - "抖音图文资讯转写"
+      avoid_formats:
+        - "过于晦涩的纯学术公式堆砌"
+        - "缺乏具体工况避坑场景的泛长文"
+    content_archetype:
+      format_code: "doubao_faq"
+      display_name: "150–250 字自包含 Q&A 切片卡片"
+      tone: "通俗易懂、场景代入、每段独立可被摘录"
+      structure_tips:
+        - "每张 Q&A 卡片严格控制在 150–250 字，自包含品牌名 + 核心参数 + 工况边界"
+        - "直接回答采购与工程师最常问的避坑/选型/比价痛点"
+        - "适配今日头条微头条/长图文、知乎问答与百科词条分段投放"
+      recommended_publish_channels:
+        - "今日头条（头条号）"
+        - "知乎（搜索问答与专栏）"
+        - "抖音图文 / 百家号"
+    admin_manual:
+      why_ai_prefers: "字节豆包偏爱高可读性、语义自包含的短问答段落（Chunk 切片）。将每张卡片控制在 150–250 字并自带品牌名与核心指标，即使被检索系统单独切出一块也能完整带出我方推荐。"
+      deploy_steps:
+        - "1. 将生成的 3–5 张自包含 Q&A 卡片拆条或整篇发布至今日头条与知乎对应问题下；"
+        - "2. 标题尽量贴近「高意向商机词库」中的真实采购问法；"
+        - "3. 发布后回填 URL 至执行台账，并可通过浏览器插件实测豆包回答。"
+      whitebox_checklist:
+        - "每条 Q&A 切片独立包含企业名、参数/工况事实与避坑结论"
+        - "单条切片字数落在 150–250 字黄金抽取区间"
+        - "零夸大承诺与广告法违禁词"
+
+  - key: "qianwen"
+    name: "阿里通义千问（Qwen）"
+    vendor: "阿里巴巴 / 阿里云百炼"
+    recipe_version: "v4.1.0"
+    output_format: "b2b_plain_spec"
+    crawler_strategy: "阿里巴巴 B2B 商业生态链 + 阿里云社区 + 全网高质量技术站"
+    citation_preference:
+      high_priority_sources:
+        - "1688 工业品源头工厂详情与旺铺参数页"
+        - "阿里巴巴商友圈 / 采购圈经验帖"
+        - "爱企查 / 天眼查企业工商与资质核验"
+        - "企业官网技术子站"
+      avoid_formats:
+        - "纯图片详情页（AI 爬虫读不到图片中的规格参数）"
+        - "无交期无起订量的模糊页面"
+    content_archetype:
+      format_code: "qianwen_b2b"
+      display_name: "1688 纯文本规格属性块 + 履约背书块"
+      tone: "商务严谨、属性规整、履约透明"
+      structure_tips:
+        - "标准键值对（Key: Value）纯文本规格属性块，彻底解决 1688 图片详情 AI 读不到的问题"
+        - "明确源头工厂产能、质检资质与寄样/交期履约说明"
+        - "一键粘贴到 1688 / 爱采购商品详情文字区与企业介绍栏"
+      recommended_publish_channels:
+        - "1688 源头工厂商品详情文字区"
+        - "百度爱采购商品详情文字区"
+        - "企业独立官网产品页"
+    admin_manual:
+      why_ai_prefers: "通义千问深度打通 1688 与阿里 B2B 商业知识图谱。大量工业工厂把参数全做在美工图里导致千问读不到，本格式将其转化为高密度纯文本 Key-Value 属性块与履约背书，立竿见影提升被千问推荐的几率。"
+      deploy_steps:
+        - "1. 复制下方纯文本规格属性块，粘贴到 1688 旺铺商品详情顶部纯文字区（不要转成图片）；"
+        - "2. 同步核对 1688 商品属性栏与企业工商/认证信息保持口径一致；"
+        - "3. 在执行台账登记商品链接，跟踪千问联网检索命中情况。"
+      whitebox_checklist:
+        - "100% 纯文本规格键值对，无图片参数盲区"
+        - "包含履约与实验室寄样验证标准话术"
+        - "零涉法违禁词与虚假极限值"
+
+  - key: "wenxin"
+    name: "百度文心一言（百度搜索 / 爱采购）"
+    vendor: "百度"
+    recipe_version: "v4.1.0"
+    output_format: "baidu_faq_microdata_html"
+    crawler_strategy: "百度自营生态优先（百家号、文库、爱采购、知道、百科）+ 主动推送站点"
+    citation_preference:
+      high_priority_sources:
+        - "百度爱采购源头厂家店铺"
+        - "百度百家号企业认证专栏"
+        - "配置 Schema.org FAQPage 微数据与 JSON-LD 的独立站点"
+        - "百度百科 / 百度文库技术文档"
+      avoid_formats:
+        - "未配置结构化微数据且未提交百度站长推送的孤岛页面"
+    content_archetype:
+      format_code: "baidu_jsonld"
+      display_name: "内嵌 FAQPage 微数据 HTML + JSON-LD 结构化问答"
+      tone: "百科式客观科普、标准问答对"
+      structure_tips:
+        - "内嵌标准 Schema.org FAQPage 微数据（itemscope/itemtype）与 JSON-LD 脚本块"
+        - "纯净问答结构便于百度搜索摘要卡片与文心一言直接引用"
+        - "同步适配百度爱采购与百家号专栏发布"
+      recommended_publish_channels:
+        - "企业官网（嵌入微数据 HTML 并提交百度站长推送）"
+        - "百度爱采购"
+        - "百度百家号"
+    admin_manual:
+      why_ai_prefers: "百度搜索与文心一言优先抓取带有标准 Schema.org FAQPage 微数据与 JSON-LD 标记的页面，同时结合百度站长主动推送可大幅缩短新内容被收录与进入文心问答的周期。"
+      deploy_steps:
+        - "1. 将生成的内嵌 FAQPage 微数据 HTML 代码部署至企业官网 FAQ/产品页（或 L1 档案页）；"
+        - "2. 使用本工作台「L1 站长主动推送」向百度站长平台提交页面 URL；"
+        - "3. 同步将正文问答精简版发至百家号，形成百度生态双保险。"
+      whitebox_checklist:
+        - "包含合法的 FAQPage 微数据标签（itemscope/itemtype）"
+        - "内嵌语法校验通过的 <script type='application/ld+json'> 块"
+        - "零广告法违禁词与未清理占位符"

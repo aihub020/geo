@@ -1,114 +1,131 @@
 /**
- * 7 栏标准导航配置中心（严格对应 docs/SPEC.md 6.1 节）。
+ * v4.1 前台 6 页闭环真作业台导航定义 + 后台 4 大控制塔配置。
+ * 严格遵循《GEO工作台_v4.1掌舵定调与瘦身规范》：
+ * - 隐藏冻结询盘脱敏、销售 SOP、重型 OA 每周打卡、微信 1 页长图与前台统计学黑话；
+ * - 保留 6 个高密度实战页面，全局采用「列表 + 右侧滑出详情/编辑抽屉」。
  */
+
+export type ViewMode = "client" | "admin";
 
 export type NavKey =
   | "overview"
-  | "blue_ocean"
-  | "question_bank"
-  | "audit_and_run"
-  | "facts_and_assets"
-  | "action_ledger"
-  | "retest_and_report";
+  | "brain"
+  | "keywords_monitor"
+  | "competitors_radar"
+  | "geo_assets"
+  | "tracking";
 
-export interface NavModuleItem {
+export type DateRangeKey = "7d" | "30d" | "90d" | "all";
+
+export const DATE_RANGE_OPTIONS: readonly { key: DateRangeKey; label: string; days: number | null }[] = [
+  { key: "7d", label: "近 7 天", days: 7 },
+  { key: "30d", label: "近 30 天", days: 30 },
+  { key: "90d", label: "近 90 天", days: 90 },
+  { key: "all", label: "全部周期", days: null },
+] as const;
+
+export interface NavItemConfig {
   key: NavKey;
+  code: string;
   label: string;
-  deliverable: string;
-  summary: string;
-  plannedFeatures: string[];
-  milestoneCards: string;
+  eyebrow: string;
+  desc: string;
 }
 
-export const WORKBENCH_NAV_ITEMS: readonly NavModuleItem[] = [
+export const NAV_ITEMS: readonly NavItemConfig[] = [
   {
     key: "overview",
-    label: "1. 总览",
-    deliverable: "经营与风险驾驶舱",
-    summary: "客户工作区切换、月度 API 成本与预算进度、同品类排他冲突红色告警、证书到期预警与通道健康灯。",
-    plannedFeatures: [
-      "客户工作区快速切换与月度预算使用率监控",
-      "同行业核心品类/地域排他冲突自动扫描横幅",
-      "资质证书（ISO / 涉水批件等）30 天到期预警",
-      "各采集通道成功率与联网触发率健康状态灯",
-    ],
-    milestoneCards: "T-03 / T-07",
+    code: "01",
+    label: "总览 & 企业诊断书",
+    eyebrow: "01 总览 · 审核发布后的真实数据与企业诊断书",
+    desc: "查看审核发布的 6 模块诊断书、红黄绿问题清单与 AI 可见度总盘",
   },
   {
-    key: "blue_ocean",
-    label: "2. 蓝海情报",
-    deliverable: "《蓝海机会卡》与《行业机会月报》",
-    summary: "聚合政策、OpenAlex 论文、扩产公告与竞品 AI 声量异动，计算趋势加速度与企业能力匹配度。",
-    plannedFeatures: [
-      "RSSHub / changedetection.io / OpenAlex 公开信号拉取",
-      "动态主题聚类与近 8 周趋势加速度曲线（ECharts）",
-      "双类独立证据研判与《蓝海机会卡》筛选",
-      "一键将高潜机会转入 GEO 问题库 & 导出无私数据行业月报",
-    ],
-    milestoneCards: "T-11 ~ T-13",
+    key: "brain",
+    code: "02",
+    label: "企业知识大脑",
+    eyebrow: "02 知识大脑 · 通用可编辑参数表与人工纠偏记忆",
+    desc: "自由增删改企业档案、产品参数/工况/认证及人工纠偏业务边界",
   },
   {
-    key: "question_bank",
-    label: "3. 问题库",
-    deliverable: "商机四象限矩阵与冻结考核题库",
-    summary: "脱敏询盘抽取真实提问，按工况裂变去重，自动划分商机四象限并冻结实验组与对照组。",
-    plannedFeatures: [
-      "客户询盘导入自动脱敏预览（屏蔽手机号/邮箱/人名/公司名）",
-      "按「品类 × 意图 × 角色 × 地域 × 工况」智能裂变与同义聚类",
-      "商机四象限视图（蓝海区 / 同行偷家区 / 红海区 / 放弃区）",
-      "实验组与对照组比例实时校验（强制 >= 30%）及题库不可变冻结",
-    ],
-    milestoneCards: "T-06",
+    key: "keywords_monitor",
+    code: "03",
+    label: "商机词库 & AI 监测排雷",
+    eyebrow: "03 词库与监测 · 高意向词库、Query Fan-Out 与错参排雷",
+    desc: "管理高意向采购词库，查看 AI 实测原文、祸首 URL 与真机插件回传",
   },
   {
-    key: "audit_and_run",
-    label: "4. 摸底与体检",
-    deliverable: "《网络营销体检与流程诊断清单》",
-    summary: "全网 6 维体检、内部获客流程诊断、带预算与 MDE 闸门的批量实测及 AI 幻觉负面排雷。",
-    plannedFeatures: [
-      "官网（TDK / JSON-LD / AI 爬虫 robots）及 B2B/百科/自媒体 6 维体检",
-      "历史询盘响应时效与 AI 渠道占比诊断",
-      "批量实测发起弹窗（强制展示预估费用与最小可检测变化 MDE）",
-      "AI 幻觉参数冲突排雷（直达误导信源 URL）与 C 端 10 题校准台",
-    ],
-    milestoneCards: "T-05 / T-07 ~ T-09",
+    key: "competitors_radar",
+    code: "04",
+    label: "同行监控与蓝海雷达",
+    eyebrow: "04 竞品与蓝海 · 同行每周变动 Diff 与双证据链蓝海机会",
+    desc: "对比同行 AI 声量、跟踪页面每周 Diff 异动，采纳或驳回蓝海机会卡",
   },
   {
-    key: "facts_and_assets",
-    label: "5. 事实与资产",
-    deliverable: "《客户事实确认单》、L1 档案页与合规稿件",
-    summary: "企业画册与检测报告结构化解析、左右对照核验签收、广告法/AIGC 合规闸门及自有档案库静态编译。",
-    plannedFeatures: [
-      "PDF 画册与扫描证书异步解析（Docling + RapidOCR 精确到页码）",
-      "事实卡左右对照核验台与《客户事实确认单》导出",
-      "强制合规闸门（拦截广告法禁用词与 [待确认] 未核验占位符）",
-      "L1 工业企业 AI 档案库编译（含 JSON-LD / catalog.json / 停费一键降级）",
-    ],
-    milestoneCards: "T-04 / T-14 ~ T-16",
+    key: "geo_assets",
+    code: "05",
+    label: "AI 机器规范与资产中心",
+    eyebrow: "05 机器规范与资产 · GEO 白盒体检、协议包与分平台真格式",
+    desc: "10 秒白盒体检打分、一键重编译协议包、生成各 AI 平台可用格式",
   },
   {
-    key: "action_ledger",
-    label: "6. 执行台账",
-    deliverable: "可溯源发布执行台账",
-    summary: "管理人工发布队列，登记真实上线 URL、平台与关联问题，跟踪主流搜索引擎索引提交状态。",
-    plannedFeatures: [
-      "待发布合规资产队列（一键复制正文与跳转目标平台）",
-      "回填真实发布 URL、发布日期并绑定考核问题簇",
-      "百度 / 头条 / 搜狗 / 360 / IndexNow 索引提交状态清单",
-    ],
-    milestoneCards: "T-17",
-  },
-  {
-    key: "retest_and_report",
-    label: "7. 复测与报告",
-    deliverable: "《AI 可见度体检报告》与《月度考核报告》",
-    summary: "冻结题库同通道复测，叠加执行动作时间轴标线、引用命中铁证、对照组双重差分（DiD）与原文并排对比。",
-    plannedFeatures: [
-      "通道指纹漂移检测（模型升级自动标红置灰告警）",
-      "曝光率 E / 提及率 M / 推荐率 R 与问题级 Bootstrap 95% 置信区间",
-      "趋势图叠加执行动作时间轴标线 + 我方发布 URL 引用命中明细",
-      "同一问题优化前后回答并排高亮对比与高颜值 PDF 报告一键导出",
-    ],
-    milestoneCards: "T-10 / T-18 / T-19",
+    key: "tracking",
+    code: "06",
+    label: "优化效果对比与追踪",
+    eyebrow: "06 效果追踪 · 改前改后高亮 Diff、爬虫日志与衰减预警",
+    desc: "并排对比优化前后 AI 原文、追踪 URL 引用命中、AI 爬虫与衰减预警",
   },
 ] as const;
+
+export interface ChannelCatalogItem {
+  id: string;
+  name: string;
+  desc: string;
+  auditDimension?: string;
+}
+
+export const CHANNEL_CATALOG: readonly ChannelCatalogItem[] = [
+  { id: "website", name: "企业官网", desc: "GEO 白盒可读性、Schema.org JSON-LD 与移动端适配", auditDimension: "website" },
+  { id: "ai_platforms", name: "国内主流 AI", desc: "DeepSeek、豆包、元宝、通义千问、文心一言推荐表现" },
+  { id: "search_engine", name: "百度 / 搜狗搜索", desc: "核心品类词与品牌词首页占位及快照收录检测", auditDimension: "seo" },
+  { id: "b2b", name: "1688 / 爱采购", desc: "源头工厂店铺认证、型号参数纯文本化与履约说明", auditDimension: "b2b" },
+  { id: "wiki_registry", name: "百科 / 工商信息", desc: "企业百科词条与工商沿革口径一致性", auditDimension: "wiki" },
+  { id: "wechat", name: "公众号 / 视频号", desc: "微信生态深度原创富文本与腾讯元宝引用命中", auditDimension: "social" },
+  { id: "zhihu", name: "知乎 / 头条问答", desc: "专业选型对比回答与豆包/DeepSeek 高权引用源", auditDimension: "social" },
+  { id: "subsite", name: "L1 AI 机器档案包", desc: "schema.jsonld / llms.txt / catalog.json / profile.md" },
+] as const;
+
+export type AdminTabKey = "gate" | "tenants" | "nodes" | "recipes";
+
+export interface AdminNavItem {
+  key: AdminTabKey;
+  label: string;
+  desc: string;
+}
+
+export const ADMIN_NAV_ITEMS: readonly AdminNavItem[] = [
+  {
+    key: "gate",
+    label: "1. 数据审核与发布闸门",
+    desc: "草稿态核验确认无误后一键发布至客户前台，确保客户只看到 100% 真实数据",
+  },
+  {
+    key: "tenants",
+    label: "2. 工作区、售前诊断与渠道",
+    desc: "发起售前一键诊断书与签约转正、管理多租户企业与按客户勾选启用渠道",
+  },
+  {
+    key: "nodes",
+    label: "3. 抓取节点、插件与算力预算",
+    desc: "查看 Crawl4AI / SearXNG / MinerU / changedetection.io、浏览器插件配对与预算上限",
+  },
+  {
+    key: "recipes",
+    label: "4. AI 平台配方、说明书与红线",
+    desc: "查看分平台三段式实战使用说明书（仅后台可见）、白盒自检清单与广告法禁用词库",
+  },
+] as const;
+
+export function findNavItem(key: NavKey): NavItemConfig {
+  return NAV_ITEMS.find((item) => item.key === key) ?? NAV_ITEMS[0];
+}

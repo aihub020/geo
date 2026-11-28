@@ -559,3 +559,94 @@ def get_calibration_task_board(
         },
         "tasks": tasks,
     }
+
+
+def quick_capture_calibration_answer(db: Session, payload: dict[str, Any]) -> dict[str, Any]:
+    """插件免填 ID 一键真机入库：自动匹配/新建问题、自动复用/新建校准批次、入库存证并自动跑判定。"""
+    from app.db.models import BuyerRole, Question, QuestionIntent, QuestionQuadrant, QuestionSourceType
+    from app.services import judge_service
+
+    workspace_id = str(payload["workspace_id"]).strip()
+    platform = str(payload.get("platform") or "deepseek_web").strip()
+    question_text = str(payload.get("question_text") or "").strip() or "网页真机实测提问"
+    answer_text = str(payload.get("answer_text") or "").strip()
+    citations_in = payload.get("citations") or []
+    followups_in = payload.get("followup_questions") or []
+
+    ws = workspace_service.get_workspace(db, workspace_id)
+
+    # 1. 查找或新建对应问题
+    q_obj = db.scalar(
+        select(Question).where(
+            Question.workspace_id == ws.id,
+            Question.text == question_text,
+        )
+    )
+    if q_obj is None:
+        q_obj = Question(
+            workspace_id=ws.id,
+            text=question_text,
+            intent=QuestionIntent.SELECTION,
+            buyer_role=BuyerRole.PROCUREMENT,
+            is_branded=(ws.name in question_text),
+            quadrant=QuestionQuadrant.UNCLASSIFIED,
+            source_type=QuestionSourceType.AI_FOLLOWUP,
+        )
+        db.add(q_obj)
+        db.flush()
+
+    # 2. 创建一条独立的不可变题库快照供该次真机校准关联（符合冻结题库规范）
+    qs = QuestionSet(
+        workspace_id=ws.id,
+        version_tag=f"plugin-{datetime.now(timezone.utc).strftime('%m%d%H%M%S')}",
+        is_frozen=True,
+        frozen_at=datetime.now(timezone.utc),
+        items_snapshot=[
+            {
+                "question_id": q_obj.id,
+                "text": q_obj.text,
+                "group": "explore",
+                "intent": q_obj.intent.value,
+            }
+        ],
+    )
+    db.add(qs)
+    db.flush()
+
+    # 3. 复用标准 create_calibration_run 创建校准批次
+    db.commit()
+    db.refresh(qs)
+    run = create_calibration_run(
+        db=db,
+        workspace_id=ws.id,
+        question_set_id=qs.id,
+        platform=platform,
+        questions_count=1,
+    )
+
+    # 4. 复用标准 capture_calibration_answer 落库（含截图、URL 归因与追问反哺）
+    capture_res = capture_calibration_answer(
+        db,
+        {
+            "workspace_id": ws.id,
+            "run_id": run.id,
+            "question_id": q_obj.id,
+            "platform": platform,
+            "captured_at": payload.get("captured_at"),
+            "page_url": payload.get("page_url"),
+            "answer_text": answer_text,
+            "citations": citations_in,
+            "followup_questions": followups_in,
+            "screenshot_base64": payload.get("screenshot_base64"),
+        },
+    )
+
+    # 5. 自动触发判定器（让错参排雷与推荐率即时生效）
+    try:
+        judge_service.judge_monitoring_run(db, run.id, workspace_id=ws.id)
+    except Exception:
+        pass
+
+    capture_res["question_text"] = q_obj.text
+    capture_res["citation_count"] = len(citations_in)
+    return capture_res

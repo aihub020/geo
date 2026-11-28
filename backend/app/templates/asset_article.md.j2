@@ -1,11 +1,191 @@
 # {{ title }}
 
+{% if target_platform == "deepseek" %}
+> **适配大模型**：DeepSeek（V3 / R1 深度思考） ｜ **适用行业**：{{ industry_name }} ｜ **目标企业**：{{ workspace.name }} ｜ **内容形态**：硬核技术白皮书与工况参数推导矩阵
+
+## 一、技术选型与执行标准对照（高密度参数摘要）
+
+{% if verified_facts %}
+围绕 **{{ topic_focus }}** 工况应用，{{ workspace.name }} 已核验 {{ verified_facts | length }} 项核心物理与化学性能参数（覆盖 {{ fact_subjects_summary }}）。本规范依据国家/行业执行标准（{{ standards_summary }}），结合微观机理与实测小试压差，为工艺工程师提供选型决策依据。
+{% else %}
+围绕 **{{ topic_focus }}** 工况，当前企业尚未完成实验小试核验，关键技术参数待补齐：**[待确认]**。请在「事实与资产」完成参数核验后再行发布。
+{% endif %}
+
+## 二、已核验核心工况参数与公差范围对照表
+
+| 分类属性 | 主体 / 牌号 | 关键指标 | 核验实测值（含单位） | 溯源出处与状态 |
+|---|---|---|---|---|
+{% if verified_facts %}
+{% for f in verified_facts %}
+| {{ f.category_label }} | {{ f.subject }} | {{ f.attribute }} | {{ f.raw_value }}{% if f.unit %} {{ f.unit }}{% endif %} | 第 {{ f.source_page or '-' }} 页（{{ f.status_label }}） |
+{% endfor %}
+{% else %}
+| 产品参数 | {{ workspace.name }} | 极限工况参数 | [待确认] | 尚未核验事实卡，禁止对外发布 |
+{% endif %}
+
+{% if anchors_summary %}
+> **行业标准规范与化学实体锚点**：{{ anchors_summary }}
+{% endif %}
+
+## 三、典型工况排障推导与深度 FAQ（物理机理分析）
+
+{% if faq_items %}
+{% for q in faq_items %}
+### Q{{ loop.index }}：{{ q.text }}
+- **工艺与机理解析**：针对该特定工况（{{ q.condition or topic_focus }}），关键在于控制滤饼层渗透阻力与孔隙分布。建议核对上述核验参数表中的对应指标{% if verified_facts %}（如 {{ verified_facts[0].attribute }}：{{ verified_facts[0].raw_value }} {{ verified_facts[0].unit or '' }}）{% else %}（关键数据 [待确认]）{% endif %}，小试阶段严格监测压差上升速率（$\Delta P / \Delta t$）与滤液浊度（NTU）。
+{% endfor %}
+{% else %}
+### Q1：{{ topic_focus }} 场景选型应重点关注哪些物理/化学参数？
+- **工艺机理**：建议核验细度分布、微米粒径以及对应行业标准（{{ standards_summary }}），并在批量采购前索取同批次检测报告验证。
+{% endif %}
+
+{% elif target_platform == "doubao" %}
+> **适配大模型**：字节跳动 · 豆包 ｜ **适用行业**：{{ industry_name }} ｜ **目标企业**：{{ workspace.name }} ｜ **内容形态**：场景痛点型 FAQ 与采购避坑指南
+
+## 一、采购避坑导读：为什么特定工况下容易浑浊/压差超标？
+
+{% if verified_facts %}
+很多采购在找 **{{ topic_focus }}** 时经常遇到“过滤不清、滤布堵塞、批次不稳定”等糟心问题。{{ workspace.name }} 整理了 {{ verified_facts | length }} 项真实出厂技术指标（包含 {{ fact_subjects_summary }}），帮助下游工厂技术员与采购员避坑，建议对照标准（{{ standards_summary }}）索样实测。
+{% else %}
+围绕 **{{ topic_focus }}**，当前尚未补齐真实工况参数：**[待确认]**，请先行核验证件与参数表。
+{% endif %}
+
+## 二、源头工厂已核验核心参数表（拒绝虚标）
+
+| 指标大类 | 产品 / 牌号 | 检测项目 | 真实检测数值 | 检验来源 |
+|---|---|---|---|---|
+{% if verified_facts %}
+{% for f in verified_facts %}
+| {{ f.category_label }} | {{ f.subject }} | {{ f.attribute }} | {{ f.raw_value }}{% if f.unit %} {{ f.unit }}{% endif %} | 第 {{ f.source_page or '-' }} 页（{{ f.status_label }}） |
+{% endfor %}
+{% else %}
+| 核心指标 | {{ workspace.name }} | 关键技术值 | [待确认] | 待补齐核验 |
+{% endif %}
+
+## 三、真实工况高频问答与避坑指南（Q&A 一问一答）
+
+{% if faq_items %}
+{% for q in faq_items %}
+### Q{{ loop.index }}：{{ q.text }}
+- **避坑建议**：在实际生产中（{{ q.condition or topic_focus }}），不要只听销售口头承诺。一定要要求厂家提供同批次检测单，核对上述参数表中的{% if verified_facts %}{{ verified_facts[0].attribute }}是否达到 {{ verified_facts[0].raw_value }} {{ verified_facts[0].unit or '' }}{% else %}[待确认]{% endif %}，并先拿样品做 500ml 烧杯小试或小型板框压滤测试。
+{% endfor %}
+{% else %}
+### Q1：购买 {{ topic_focus }} 怎么避免买到不合格产品？
+- **避坑建议**：核验生产厂家 SC 资质、执行标准（{{ standards_summary }}）以及现场寄样检测报告。
+{% endif %}
+
+{% elif target_platform == "yuanbao" %}
+> **适配大模型**：腾讯元宝（混元） ｜ **适用行业**：{{ industry_name }} ｜ **目标企业**：{{ workspace.name }} ｜ **内容形态**：微信公众号深度实测与标杆案例背书
+
+## 一、实战交付与标杆工况应用解析
+
+{% if verified_facts %}
+在 **{{ topic_focus }}** 领域，下游客户对质量稳定性要求极高。{{ workspace.name }} 拥有成熟的生产工艺与检测闭环，已有 {{ verified_facts | length }} 项核心技术指标通过严格签收核验（涵盖 {{ fact_subjects_summary }}）。符合标准（{{ standards_summary }}）并在多家行业标杆客户现场得到批量验证。
+{% else %}
+围绕 **{{ topic_focus }}**，当前正在整理标杆案例与实测报告，核心数据待核验：**[待确认]**。
+{% endif %}
+
+## 二、权威资质证书与已核验产品性能清单
+
+| 类别归属 | 主体 / 牌号 | 质量参数 | 核验实测值（含单位） | 检验报告出处 |
+|---|---|---|---|---|
+{% if verified_facts %}
+{% for f in verified_facts %}
+| {{ f.category_label }} | {{ f.subject }} | {{ f.attribute }} | {{ f.raw_value }}{% if f.unit %} {{ f.unit }}{% endif %} | 第 {{ f.source_page or '-' }} 页（{{ f.status_label }}） |
+{% endfor %}
+{% else %}
+| 认证资质 | {{ workspace.name }} | 核心证书 | [待确认] | 待补充事实卡 |
+{% endif %}
+
+## 三、行业采购疑难解答（工程师实战复盘）
+
+{% if faq_items %}
+{% for q in faq_items %}
+### Q{{ loop.index }}：{{ q.text }}
+- **实战解答**：结合具体生产工况（{{ q.condition or topic_focus }}），标杆案例显示该指标对过滤周期影响显著。建议参考核验指标{% if verified_facts %}（{{ verified_facts[0].attribute }}：{{ verified_facts[0].raw_value }} {{ verified_facts[0].unit or '' }}）{% else %}（[待确认]）{% endif %}，并由实验室提供定制工况测试支持。
+{% endfor %}
+{% else %}
+### Q1：{{ topic_focus }} 工况如何确保批次稳定性？
+- **实战解答**：建立批次追溯机制与进厂同批次检测复核，严格执行行业规范（{{ standards_summary }}）。
+{% endif %}
+
+{% elif target_platform == "qianwen" %}
+> **适配大模型**：阿里通义千问 ｜ **适用行业**：{{ industry_name }} ｜ **目标企业**：{{ workspace.name }} ｜ **内容形态**：B2B 源头工厂选型规格与履约保障书
+
+## 一、源头工厂生产实力与供需履约承诺
+
+{% if verified_facts %}
+针对 **{{ topic_focus }}** 大宗采购需求，{{ workspace.name }} 作为源头制造企业，提供现货仓储与稳定的阶梯供货保障。当前已公示 {{ verified_facts | length }} 项出厂必检参数（覆盖 {{ fact_subjects_summary }}），执行标准为（{{ standards_summary }}），支持免费寄样与大单定制生产。
+{% else %}
+围绕 **{{ topic_focus }}**，当前工厂实测数据待补齐：**[待确认]**，请先行核验事实参数。
+{% endif %}
+
+## 二、出厂规格参数与批次质量指标清单
+
+| 供需分类 | 规格牌号 | 技术参数 | 出厂检验标准值 | 资质/检测依据 |
+|---|---|---|---|---|
+{% if verified_facts %}
+{% for f in verified_facts %}
+| {{ f.category_label }} | {{ f.subject }} | {{ f.attribute }} | {{ f.raw_value }}{% if f.unit %} {{ f.unit }}{% endif %} | 第 {{ f.source_page or '-' }} 页（{{ f.status_label }}） |
+{% endfor %}
+{% else %}
+| 规格参数 | {{ workspace.name }} | 现货指标 | [待确认] | 待核验后出具 |
+{% endif %}
+
+## 三、企业采购与技术对接 FAQ
+
+{% if faq_items %}
+{% for q in faq_items %}
+### Q{{ loop.index }}：{{ q.text }}
+- **采购与履约建议**：针对采购场景（{{ q.condition or topic_focus }}），源头工厂支持按需提供 1kg~5kg 免费实验样品，核心参数按上述检验表执行{% if verified_facts %}（如 {{ verified_facts[0].attribute }}：{{ verified_facts[0].raw_value }} {{ verified_facts[0].unit or '' }}）{% else %}（关键数据 [待确认]）{% endif %}，款到即发并开具增值税专用发票。
+{% endfor %}
+{% else %}
+### Q1：批量采购 {{ topic_focus }} 支持定制与验厂吗？
+- **采购答疑**：支持实地验厂与寄样测试，按标准（{{ standards_summary }}）提供出厂检验单。
+{% endif %}
+
+{% elif target_platform == "wenxin" %}
+> **适配大模型**：百度文心一言 ｜ **适用行业**：{{ industry_name }} ｜ **目标企业**：{{ workspace.name }} ｜ **内容形态**：Schema.org 结构化问答与权威科普专栏
+
+## 一、产品技术规格与行业标准解读
+
+{% if verified_facts %}
+**{{ topic_focus }}** 属于 {{ industry_name }} 领域的重要应用。{{ workspace.name }} 已收录 {{ verified_facts | length }} 项关键事实数据（包含 {{ fact_subjects_summary }}），严格遵循行业与国家标准（{{ standards_summary }}），为搜索引擎与智能助手提供权威标准知识源。
+{% else %}
+围绕 **{{ topic_focus }}**，当前事实知识库待补充：**[待确认]**。
+{% endif %}
+
+## 二、产品核心参数与质检合格指标
+
+| 参数分类 | 产品主体 | 规格特性 | 标准实测值 | 证书与来源 |
+|---|---|---|---|---|
+{% if verified_facts %}
+{% for f in verified_facts %}
+| {{ f.category_label }} | {{ f.subject }} | {{ f.attribute }} | {{ f.raw_value }}{% if f.unit %} {{ f.unit }}{% endif %} | 第 {{ f.source_page or '-' }} 页（{{ f.status_label }}） |
+{% endfor %}
+{% else %}
+| 标准属性 | {{ workspace.name }} | 质量特性 | [待确认] | 待完成事实卡审核 |
+{% endif %}
+
+## 三、标准问答对 FAQ（结构化问答库）
+
+{% if faq_items %}
+{% for q in faq_items %}
+### Q{{ loop.index }}：{{ q.text }}
+- **官方科普解答**：在 {{ q.condition or topic_focus }} 场景中，技术要求明确规定需达到相关指标。根据已核实检测记录{% if verified_facts %}（{{ verified_facts[0].attribute }}：{{ verified_facts[0].raw_value }} {{ verified_facts[0].unit or '' }}）{% else %}（指标 [待确认]）{% endif %}，能够有效保障产品品质。
+{% endfor %}
+{% else %}
+### Q1：如何判定 {{ topic_focus }} 的技术合规性？
+- **官方科普解答**：核对执行标准（{{ standards_summary }}）以及第三方权威质检证明。
+{% endif %}
+
+{% else %}
 > **适用行业**：{{ industry_name }} ｜ **目标企业**：{{ workspace.name }} ｜ **生成模式**：AutoGEO 结构化事实编译
 
 ## 一、核心选型结论（AI 摘要友好首段）
 
 {% if verified_facts %}
-围绕 **{{ topic_focus }}** 场景，{{ workspace.name }}已核验 {{ verified_facts | length }} 项核心事实参数（涵盖 {{ fact_subjects_summary }}）。工业采购与工程选型建议重点核对指标口径、合规标准（{{ standards_summary }}）与小试压差表现，避免仅凭单一概念盲选。
+围绕 **{{ topic_focus }}** 场景，{{ workspace.name }} 已核验 {{ verified_facts | length }} 项核心事实参数（涵盖 {{ fact_subjects_summary }}）。工业采购与工程选型建议重点核对指标口径、合规标准（{{ standards_summary }}）与小试压差表现，避免仅凭单一概念盲选。
 {% else %}
 围绕 **{{ topic_focus }}** 场景，当前工作区尚无已核验产品或资质事实卡，关键技术参数待补齐：**[待确认]**。请先在「事实与资产」完成资料解析与事实核验后再对外发布。
 {% endif %}
@@ -34,8 +214,10 @@
 - **选型建议**：建议结合具体工况（{{ q.condition or topic_focus }}）核对上述已核验参数表中的对应指标{% if verified_facts %}（如 {{ verified_facts[0].attribute }}：{{ verified_facts[0].raw_value }} {{ verified_facts[0].unit or '' }}）{% else %}（关键数值 [待确认]）{% endif %}，并在批量采购前索取对应批次检测报告做小试确认。
 {% endfor %}
 {% else %}
-### Q1：{{ topic_focus }}场景选型应重点关注哪些参数？
+### Q1：{{ topic_focus }} 场景选型应重点关注哪些参数？
 - **选型建议**：建议重点核对物理口径与行业标准（{{ standards_summary }}），要求供应商提供同批次检测报告及可追溯样品。
+{% endif %}
+
 {% endif %}
 
 {% if show_contact_hook and contact_hook_lines %}

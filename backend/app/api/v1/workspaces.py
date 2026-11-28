@@ -33,6 +33,8 @@ class ContactHookSchema(BaseModel):
     email: str = ""
     website: str = ""
     cta_text: str = ""
+    sample_code: str = ""
+    condition_codes: dict[str, str] = Field(default_factory=dict)
 
 
 class WorkspaceCreate(BaseModel):
@@ -131,6 +133,10 @@ class BootstrapBenchmarkOut(BaseModel):
     created_count: int
     skipped_count: int
     entities: list[EntityOut]
+
+
+class WorkspaceChannelsUpdate(BaseModel):
+    enabled_channels: list[str] = Field(min_length=1)
 
 
 # ==============================================================================
@@ -301,3 +307,278 @@ def bootstrap_benchmark_endpoint(
             entities=[EntityOut.model_validate(e) for e in result["entities"]],
         )
     )
+
+
+@router.patch(
+    "/workspaces/{workspace_id}/channels",
+    response_model=ApiResponse[WorkspaceOut],
+)
+def update_workspace_channels_endpoint(
+    workspace_id: str,
+    body: WorkspaceChannelsUpdate,
+    db: Session = Depends(get_db),
+) -> ApiResponse[WorkspaceOut]:
+    """按企业动态更新启用的弹性全渠道模块开关。"""
+    updated = workspace_service.update_workspace_channels(
+        db=db,
+        workspace_id=workspace_id,
+        enabled_channels=body.enabled_channels,
+    )
+    return ApiResponse(data=WorkspaceOut.model_validate(updated))
+
+
+# ==============================================================================
+# 4. v4.1 后台审核发布闸门 / 企业纠偏记忆 / 同行监控 / 售前一键诊断与转正
+# ==============================================================================
+
+
+class PublishGateUpdate(BaseModel):
+    published_to_client: bool
+    published_by: str = "顾问操盘手"
+    audit_note: str = ""
+
+
+class CorrectionMemoryCreate(BaseModel):
+    category: str = Field(default="boundary", max_length=64)
+    content: str = Field(min_length=1, max_length=1000)
+    source: str = Field(default="人工维护", max_length=64)
+
+
+class CorrectionMemoryUpdate(BaseModel):
+    category: str | None = Field(default=None, max_length=64)
+    content: str | None = Field(default=None, min_length=1, max_length=1000)
+
+
+class CompetitorWatchCreate(BaseModel):
+    entity_name: str = Field(min_length=1, max_length=128)
+    url: str = Field(min_length=3, max_length=1024)
+    note: str = Field(default="", max_length=256)
+
+
+class CompetitorWatchSyncRequest(BaseModel):
+    mode: str = Field(default="mock")
+
+
+class PresalesDiagnosisCreate(BaseModel):
+    company_name: str = Field(min_length=1, max_length=128)
+    website_url: str = Field(default="", max_length=512)
+    shop_url: str = Field(default="", max_length=512)
+    industry_label: str = Field(default="", max_length=128)
+    industry_pack: str | None = None
+    main_products: list[str] = Field(default_factory=list)
+    selling_points: list[str] = Field(default_factory=list)
+    competitors: list[dict[str, str]] = Field(default_factory=list)
+    offline_mock: bool = False
+
+
+@router.patch(
+    "/workspaces/{workspace_id}/publish-gate",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def update_publish_gate_endpoint(
+    workspace_id: str,
+    body: PublishGateUpdate,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """后台「草稿态 -> 审核发布到客户前台」闸门开关。"""
+    return ApiResponse(
+        data=workspace_service.update_publish_gate(
+            db,
+            workspace_id,
+            published_to_client=body.published_to_client,
+            published_by=body.published_by,
+            audit_note=body.audit_note,
+        )
+    )
+
+
+@router.get(
+    "/workspaces/{workspace_id}/memories",
+    response_model=ApiResponse[list[dict[str, Any]]],
+)
+def list_memories_endpoint(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[list[dict[str, Any]]]:
+    """查询企业业务边界与人工纠偏记忆列表。"""
+    return ApiResponse(data=workspace_service.list_correction_memories(db, workspace_id))
+
+
+@router.post(
+    "/workspaces/{workspace_id}/memories",
+    response_model=ApiResponse[dict[str, Any]],
+    status_code=status.HTTP_201_CREATED,
+)
+def create_memory_endpoint(
+    workspace_id: str,
+    body: CorrectionMemoryCreate,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """新增企业业务边界或人工纠偏记忆。"""
+    return ApiResponse(
+        data=workspace_service.add_correction_memory(
+            db, workspace_id, category=body.category, content=body.content, source=body.source
+        )
+    )
+
+
+@router.patch(
+    "/workspaces/{workspace_id}/memories/{memory_id}",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def update_memory_endpoint(
+    workspace_id: str,
+    memory_id: str,
+    body: CorrectionMemoryUpdate,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """修改指定业务边界/人工纠偏记忆。"""
+    return ApiResponse(
+        data=workspace_service.update_correction_memory(
+            db, workspace_id, memory_id, category=body.category, content=body.content
+        )
+    )
+
+
+@router.delete(
+    "/workspaces/{workspace_id}/memories/{memory_id}",
+    response_model=ApiResponse[dict[str, str]],
+)
+def delete_memory_endpoint(
+    workspace_id: str,
+    memory_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, str]]:
+    """删除指定业务边界/人工纠偏记忆。"""
+    deleted = workspace_service.delete_correction_memory(db, workspace_id, memory_id)
+    return ApiResponse(data={"deleted_id": deleted})
+
+
+@router.get(
+    "/workspaces/{workspace_id}/competitor-watches",
+    response_model=ApiResponse[list[dict[str, Any]]],
+)
+def list_competitor_watches_endpoint(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[list[dict[str, Any]]]:
+    """查询同行关键页监控清单（changedetection.io）。"""
+    return ApiResponse(data=workspace_service.list_competitor_watches(db, workspace_id))
+
+
+@router.post(
+    "/workspaces/{workspace_id}/competitor-watches",
+    response_model=ApiResponse[dict[str, Any]],
+    status_code=status.HTTP_201_CREATED,
+)
+def create_competitor_watch_endpoint(
+    workspace_id: str,
+    body: CompetitorWatchCreate,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """新增同行关键页监控 URL。"""
+    return ApiResponse(
+        data=workspace_service.add_competitor_watch(
+            db, workspace_id, entity_name=body.entity_name, url=body.url, note=body.note
+        )
+    )
+
+
+@router.delete(
+    "/workspaces/{workspace_id}/competitor-watches/{watch_id}",
+    response_model=ApiResponse[dict[str, str]],
+)
+def delete_competitor_watch_endpoint(
+    workspace_id: str,
+    watch_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, str]]:
+    """删除同行关键页监控条目。"""
+    deleted = workspace_service.delete_competitor_watch(db, workspace_id, watch_id)
+    return ApiResponse(data={"deleted_id": deleted})
+
+
+@router.post(
+    "/workspaces/{workspace_id}/competitor-watches/sync",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def sync_competitor_watches_endpoint(
+    workspace_id: str,
+    body: CompetitorWatchSyncRequest | None = None,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """同步 changedetection.io 同行页面每周变动 Diff。"""
+    req = body or CompetitorWatchSyncRequest()
+    return ApiResponse(
+        data=workspace_service.sync_competitor_watches(db, workspace_id, mode=req.mode)
+    )
+
+
+@router.post(
+    "/workspaces/presales-diagnosis",
+    response_model=ApiResponse[dict[str, Any]],
+    status_code=status.HTTP_201_CREATED,
+)
+def create_presales_diagnosis_endpoint(
+    body: PresalesDiagnosisCreate,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """后台「⚡ 新建售前企业诊断」：极简建档 + 绿灯白盒体检 + 生成 6 模块高密度《企业诊断书》。"""
+    from app.services import presales_service
+
+    return ApiResponse(
+        data=presales_service.create_presales_diagnosis(
+            db,
+            company_name=body.company_name,
+            website_url=body.website_url,
+            shop_url=body.shop_url,
+            industry_label=body.industry_label,
+            industry_pack=body.industry_pack,
+            main_products=body.main_products,
+            selling_points=body.selling_points,
+            competitors=body.competitors,
+            offline_mock=body.offline_mock,
+        )
+    )
+
+
+@router.get(
+    "/workspaces/{workspace_id}/presales-diagnosis",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def get_presales_diagnosis_endpoint(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """获取当前工作区最新 6 模块《企业诊断书》。"""
+    from app.services import presales_service
+
+    return ApiResponse(data=presales_service.get_presales_diagnosis(db, workspace_id))
+
+
+@router.get("/workspaces/{workspace_id}/presales-diagnosis/html")
+def get_presales_diagnosis_html_endpoint(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+):
+    """独立完整网页版《企业诊断书》（新标签页打开，支持完美 Ctrl+P 打印导出 PDF 零截断）。"""
+    from fastapi.responses import HTMLResponse
+    from app.services import presales_service
+
+    book = presales_service.get_presales_diagnosis(db, workspace_id)
+    html_str = presales_service._render_diagnosis_html(book)
+    return HTMLResponse(content=html_str)
+
+
+@router.post(
+    "/workspaces/{workspace_id}/convert-official",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def convert_presales_to_official_endpoint(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """售前诊断一键转正为正式客户工作区。"""
+    from app.services import presales_service
+
+    return ApiResponse(data=presales_service.convert_presales_to_official(db, workspace_id))

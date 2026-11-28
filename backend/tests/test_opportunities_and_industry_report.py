@@ -306,7 +306,7 @@ def test_multitenant_isolation_and_industry_report_zero_private_data(
     assert "{{" not in html and "}}" not in html
     assert "人工智能生成合成内容标识办法" in html
     assert "信号显示" in html
-    assert report_data["public_signal_count"] == 11
+    assert report_data["public_signal_count"] == 15
     assert secret_ws_name not in html
     assert secret_inquiry not in html
     assert secret_spike not in html

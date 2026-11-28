@@ -1,0 +1,1389 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GEO 工作台 · 企业版 UI 设计原型 V3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ==========================================================
+   GEO 工作台 · Design Tokens（唯一定义处）
+   浅色企业商务 / 左侧固定功能区 + 右侧独立页面 / 大字号 / 大留白
+   交互原则：所有内容在右侧主区内呈现，无任何右侧滑出浮层
+   ========================================================== */
+:root{
+  --brand:#1B4D8F; --brand-bright:#3B72D9; --brand-deep:#143A6C;
+  --brand-tint:#EEF3FC; --brand-soft:#DCE8F9;
+  --bg:#F6F8FB; --card:#FFFFFF; --card-sub:#FAFBFD;
+  --line:#E6EBF2; --line-strong:#CBD5E3;
+  --t1:#14202F; --t2:#4A5768; --t3:#5F6B7E;
+  --ok:#0B7A57; --ok-soft:#E8F5EF; --warn:#9A6316; --warn-soft:#FDF4E6;
+  --danger:#B43427; --danger-soft:#FBECEA;
+  --c1:#1B4D8F; --c2:#5B8DEF; --c3:#9FBFEF; --c4:#C9DCF6; --c-comp:#94A3B8;
+  --f-xs:13px; --f-xs-lh:20px; --f-sm:15px; --f-sm-lh:23px;
+  --f-base:15px; --f-base-lh:24px; --f-md:18px; --f-md-lh:26px;
+  --f-lg:20px; --f-lg-lh:28px; --f-xl:30px; --f-xl-lh:38px;
+  --f-num:42px; --f-num-lh:50px;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s8:32px; --s10:40px;
+  --r-sm:8px; --r-md:12px; --r-lg:16px;
+  --shadow:0 1px 2px rgba(20,42,80,.04), 0 6px 20px rgba(20,42,80,.045);
+  --shadow-hover:0 3px 8px rgba(20,42,80,.06), 0 16px 36px rgba(20,42,80,.10);
+  --shadow-side:6px 0 28px rgba(20,42,80,.075), 1px 0 0 rgba(230,235,242,.9);
+  --ease:cubic-bezier(.25,1,.5,1); --dur:180ms; --dur-pop:240ms;
+  --z-side:30; --z-top:20; --z-toast:500;
+  --font:'Plus Jakarta Sans','PingFang SC','Microsoft YaHei','Noto Sans SC',system-ui,sans-serif;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--t1);font-family:var(--font);
+  font-size:var(--f-base);line-height:var(--f-base-lh);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0;text-align:left}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--brand-bright);outline-offset:2px;border-radius:var(--r-sm)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+[hidden]{display:none !important}
+.num{font-variant-numeric:tabular-nums lining-nums}
+.skip{position:absolute;left:-9999px;top:0;background:var(--brand);color:#fff;padding:12px 18px;z-index:900;border-radius:var(--r-sm)}
+.skip:focus{left:8px;top:8px}
+
+/* ================= 框架：左侧功能区 / 右侧页面 ================= */
+.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
+.sidebar{background:linear-gradient(180deg,#FFFFFF 0%,#FCFDFE 58%,#F8FAFD 100%);
+  box-shadow:var(--shadow-side);display:flex;flex-direction:column;
+  position:sticky;top:0;height:100vh;overflow-y:auto;z-index:var(--z-side)}
+.sidebar::-webkit-scrollbar{width:6px}.sidebar::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}
+.sb-brand{padding:var(--s6) var(--s5) var(--s4);position:relative}
+.sb-brand::before{content:"";position:absolute;left:0;top:0;right:0;height:3px;
+  background:linear-gradient(90deg,var(--brand-deep),var(--brand-bright) 62%,transparent)}
+.sb-title{font-size:22px;line-height:28px;font-weight:700;letter-spacing:-.02em;margin:0;display:flex;align-items:center;gap:9px}
+.sb-mark{width:26px;height:26px;border-radius:7px;flex:none;
+  background:linear-gradient(140deg,var(--brand-deep),var(--brand-bright));
+  box-shadow:0 3px 9px rgba(27,77,143,.26);display:grid;place-items:center;color:#fff;font-size:13px;font-weight:700}
+.sb-sub{font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t3);margin:7px 0 0 35px;letter-spacing:.02em}
+.sb-proj{margin:0 var(--s4) var(--s4);padding:var(--s3) var(--s4);width:calc(100% - 32px);
+  background:linear-gradient(135deg,#F2F7FE,#E9F1FC);border:1px solid #DCE8F9;border-radius:var(--r-sm);
+  box-shadow:0 2px 8px rgba(27,77,143,.06),inset 0 1px 0 rgba(255,255,255,.9);
+  transition:box-shadow var(--dur) var(--ease),transform var(--dur) var(--ease),border-color var(--dur)}
+.sb-proj:hover{box-shadow:0 5px 16px rgba(27,77,143,.14);transform:translateY(-1px);border-color:#C6DBF5}
+.sb-proj .k{font-size:var(--f-xs);color:var(--t3);display:block;margin-bottom:4px}
+.sb-proj .v{font-size:var(--f-sm);font-weight:700;color:var(--brand);display:flex;justify-content:space-between;align-items:center;gap:6px}
+.sb-proj .v em{font-style:normal;transition:transform var(--dur) var(--ease)}
+.sb-proj:hover .v em{transform:translateY(2px)}
+
+.nav{padding:0 var(--s3) var(--s4);flex:1}
+.nav-group{background:rgba(255,255,255,.72);border:1px solid #EDF1F7;border-radius:var(--r-md);
+  padding:6px 6px 8px;margin-bottom:10px;
+  box-shadow:0 1px 3px rgba(20,42,80,.035),0 5px 14px rgba(20,42,80,.035);
+  transition:box-shadow var(--dur) var(--ease)}
+.nav-group:hover{box-shadow:0 2px 5px rgba(20,42,80,.05),0 8px 20px rgba(20,42,80,.06)}
+.nav-label{font-size:var(--f-xs);line-height:18px;font-weight:700;color:var(--t3);
+  letter-spacing:.06em;padding:6px 10px 8px;display:flex;align-items:center;gap:8px}
+.gno{font-size:11px;font-weight:700;letter-spacing:.04em;color:var(--brand);background:var(--brand-tint);
+  border-radius:5px;padding:1px 6px;font-variant-numeric:tabular-nums}
+.nav-item{display:flex;align-items:center;gap:11px;width:100%;min-height:42px;
+  padding:0 10px;border-radius:var(--r-sm);color:var(--t2);font-size:var(--f-sm);
+  font-weight:500;margin-bottom:2px;position:relative;
+  transition:background var(--dur) var(--ease),color var(--dur) var(--ease),
+             box-shadow var(--dur) var(--ease),transform var(--dur) var(--ease)}
+.nav-item:last-child{margin-bottom:0}
+.ic-box{width:30px;height:30px;border-radius:8px;background:#F2F5FA;display:grid;place-items:center;flex:none;
+  color:var(--t3);transition:background var(--dur) var(--ease),color var(--dur) var(--ease),transform var(--dur) var(--ease)}
+.nav-item .ic{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;
+  stroke-linecap:round;stroke-linejoin:round}
+.nav-txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-item:hover{background:#F4F8FE;color:var(--t1);transform:translateX(3px);
+  box-shadow:0 3px 10px rgba(27,77,143,.09)}
+.nav-item:hover .ic-box{background:#E4EEFC;color:var(--brand);transform:scale(1.06)}
+.nav-item.active{background:linear-gradient(90deg,#E8F0FD 0%,#F3F7FE 100%);color:var(--brand);
+  font-weight:700;box-shadow:0 4px 14px rgba(27,77,143,.13),inset 0 0 0 1px rgba(27,77,143,.07)}
+.nav-item.active::before{content:"";position:absolute;left:0;top:9px;bottom:9px;width:3px;
+  background:var(--brand);border-radius:0 3px 3px 0;box-shadow:0 0 10px rgba(59,114,217,.75)}
+.nav-item.active .ic-box{background:var(--brand);color:#fff;box-shadow:0 3px 9px rgba(27,77,143,.28)}
+.nav-item .dot{margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--danger);flex:none;
+  box-shadow:0 0 0 3px var(--danger-soft)}
+.nav-item .count{margin-left:auto;font-size:var(--f-xs);font-weight:700;color:var(--brand);
+  background:#DCE8F9;border-radius:10px;padding:1px 7px;flex:none}
+.sb-foot{padding:var(--s4);border-top:1px solid var(--line)}
+.status-card{background:var(--card);border:1px solid #E9EEF6;border-radius:var(--r-sm);
+  padding:var(--s3) var(--s4);box-shadow:0 2px 8px rgba(20,42,80,.05);font-size:var(--f-xs);line-height:20px;color:var(--t3)}
+.status-card .row{display:flex;align-items:center;gap:8px;margin-bottom:6px;color:var(--t2);font-weight:600}
+.pulse{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none;position:relative}
+.pulse::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--ok);
+  animation:pulse 2.4s var(--ease) infinite;opacity:0}
+@keyframes pulse{0%{transform:scale(.6);opacity:.55}80%,100%{transform:scale(1.5);opacity:0}}
+
+.main-wrap{min-width:0;display:flex;flex-direction:column;position:relative}
+.topbar{height:66px;background:rgba(255,255,255,.94);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line);box-shadow:0 1px 0 var(--line),0 6px 22px rgba(20,42,80,.035);
+  display:flex;align-items:center;gap:var(--s4);padding:0 var(--s8);position:sticky;top:0;z-index:var(--z-top)}
+.crumb{font-size:var(--f-sm);color:var(--t3);display:flex;align-items:center;gap:9px}
+.crumb b{color:var(--t1);font-weight:700}
+.crumb .sep{color:#C3CDDA}
+.crumb button{color:var(--brand);font-weight:600;font-size:var(--f-sm)}
+.crumb button:hover{text-decoration:underline;text-underline-offset:3px}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:var(--s4)}
+.demo{display:inline-flex;align-items:center;gap:7px;font-size:var(--f-xs);font-weight:700;
+  color:var(--brand);background:var(--brand-tint);border:1px solid #DCE8F9;
+  padding:6px 12px;border-radius:20px;white-space:nowrap}
+.demo i{width:6px;height:6px;border-radius:50%;background:var(--brand-bright)}
+.stamp{font-size:var(--f-xs);color:var(--t3);white-space:nowrap}
+.avatar{width:36px;height:36px;border-radius:50%;background:linear-gradient(140deg,var(--brand-deep),var(--brand));
+  color:#fff;display:grid;place-items:center;font-size:var(--f-sm);font-weight:700;flex:none;
+  box-shadow:0 3px 9px rgba(27,77,143,.24);transition:transform var(--dur) var(--ease)}
+.avatar:hover{transform:scale(1.06)}
+.menu-btn{display:none;width:36px;height:36px;border:1px solid var(--line);border-radius:var(--r-sm);
+  place-items:center;color:var(--t2);font-size:18px}
+
+main{position:relative;flex:1;width:100%;max-width:1560px;padding:var(--s8) var(--s8) var(--s10);margin:0 auto}
+main::before{content:"";position:absolute;top:0;left:0;right:0;height:340px;pointer-events:none;z-index:0;
+  background:radial-gradient(880px 250px at 22% -70px,rgba(59,114,217,.085),transparent 72%)}
+main>*{position:relative;z-index:1}
+.view{display:none}.view.active{display:block;animation:rise var(--dur-pop) var(--ease)}
+@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* ================= 页面头 / 节奏 ================= */
+.eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:var(--f-xs);font-weight:700;
+  letter-spacing:.13em;color:var(--brand);text-transform:uppercase;margin-bottom:11px}
+.eyebrow::before{content:"";width:20px;height:2px;background:var(--brand);border-radius:2px}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s8);margin-bottom:var(--s8)}
+h1{font-size:var(--f-xl);line-height:var(--f-xl-lh);font-weight:700;letter-spacing:-.025em;margin:0}
+.lede{font-size:var(--f-base);line-height:var(--f-base-lh);color:var(--t2);margin:9px 0 0;max-width:74ch}
+.actions{display:flex;align-items:center;gap:var(--s2);flex:none}
+.sec-title{display:flex;align-items:center;gap:12px;font-size:var(--f-sm);font-weight:700;
+  color:var(--t1);margin:0 0 var(--s5)}
+.sec-title::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
+.sec-title .n{font-size:var(--f-xs);color:var(--brand);font-weight:700;letter-spacing:.08em;
+  background:var(--brand-tint);border-radius:5px;padding:2px 8px}
+.sec-gap{margin-top:var(--s8)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;
+  padding:0 17px;border-radius:var(--r-sm);font-size:var(--f-sm);font-weight:600;
+  border:1px solid var(--line-strong);background:var(--card);color:var(--t1);white-space:nowrap;
+  box-shadow:0 1px 2px rgba(20,42,80,.035);
+  transition:background var(--dur) var(--ease),border-color var(--dur) var(--ease),
+             transform var(--dur) var(--ease),box-shadow var(--dur) var(--ease)}
+.btn:hover{background:var(--card-sub);border-color:var(--brand-soft);transform:translateY(-1px);
+  box-shadow:0 4px 12px rgba(20,42,80,.08)}
+.btn.primary{background:linear-gradient(135deg,var(--brand),#225CA6);border-color:var(--brand);color:#fff;
+  box-shadow:0 3px 10px rgba(27,77,143,.24)}
+.btn.primary:hover{background:var(--brand-deep);border-color:var(--brand-deep);box-shadow:0 6px 18px rgba(27,77,143,.30)}
+.btn.ghost{border-color:transparent;color:var(--brand);font-weight:700;box-shadow:none;background:transparent}
+.btn.ghost:hover{background:var(--brand-tint)}
+.btn.sm{min-height:36px;padding:0 13px;font-size:var(--f-xs)}
+.range{display:inline-flex;align-items:center;gap:9px;min-height:42px;padding:0 15px;
+  border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--card);
+  font-size:var(--f-sm);font-weight:600;white-space:nowrap;box-shadow:0 1px 2px rgba(20,42,80,.035)}
+.range:hover{border-color:var(--brand-soft)}
+.link{color:var(--brand);font-size:var(--f-sm);font-weight:700;white-space:nowrap}
+.link:hover{text-decoration:underline;text-underline-offset:3px}
+.back-btn{display:inline-flex;align-items:center;gap:9px;font-size:var(--f-sm);font-weight:700;
+  color:var(--brand);background:var(--brand-tint);border:1px solid #DCE8F9;
+  padding:9px 15px;border-radius:var(--r-sm);margin-bottom:var(--s6)}
+.back-btn:hover{background:#E2EDFB}
+
+/* ================= 卡片 ================= */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);
+  box-shadow:var(--shadow);padding:var(--s6);min-width:0;position:relative;overflow:hidden;
+  transition:box-shadow var(--dur) var(--ease),transform var(--dur) var(--ease),border-color var(--dur) var(--ease)}
+.card::before{content:"";position:absolute;left:0;right:0;top:0;height:3px;
+  background:linear-gradient(90deg,var(--brand),var(--brand-bright) 55%,transparent);
+  opacity:0;transition:opacity var(--dur) var(--ease)}
+.card:hover::before{opacity:.7}
+.card.clickable{cursor:pointer}
+.card.clickable:hover{box-shadow:var(--shadow-hover);border-color:var(--brand-soft);transform:translateY(-2px)}
+.card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--s4);margin-bottom:var(--s5)}
+.card-head h2{font-size:var(--f-md);line-height:var(--f-md-lh);font-weight:700;margin:0;letter-spacing:-.015em}
+.card-head .sub{font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t3);margin:6px 0 0}
+.card-foot{border-top:1px solid var(--line);padding-top:var(--s4);margin-top:var(--s5);
+  font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t3)}
+.card-foot strong{color:var(--t1)}
+
+/* ================= 首页 ================= */
+.kpi-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--s5);margin-bottom:var(--s5)}
+.kpi-row.k3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r-md);
+  box-shadow:var(--shadow);padding:var(--s5) var(--s6) var(--s5);cursor:pointer;min-width:0;
+  position:relative;overflow:hidden;
+  transition:box-shadow var(--dur) var(--ease),transform var(--dur) var(--ease),border-color var(--dur) var(--ease)}
+.kpi::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;
+  background:linear-gradient(180deg,var(--brand),var(--brand-bright))}
+.kpi:nth-child(2)::before{background:linear-gradient(180deg,#3B72D9,#7BA5F0)}
+.kpi:nth-child(3)::before{background:linear-gradient(180deg,#7BA5F0,#AFCBF3)}
+.kpi:nth-child(4)::before{background:linear-gradient(180deg,#AFCBF3,#D9E7F8)}
+.kpi:hover{box-shadow:var(--shadow-hover);border-color:var(--brand-soft);transform:translateY(-3px)}
+.kpi-top{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s4)}
+.kpi-label{font-size:var(--f-sm);font-weight:700;color:var(--t2);display:flex;align-items:center;gap:8px}
+.info{width:19px;height:19px;border-radius:50%;border:1.5px solid var(--line-strong);
+  color:var(--t3);font-size:11px;font-weight:700;display:grid;place-items:center;flex:none}
+.kpi-main{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s3)}
+.kpi-val{font-size:var(--f-num);line-height:var(--f-num-lh);font-weight:700;letter-spacing:-.035em;
+  font-variant-numeric:tabular-nums lining-nums;display:inline-flex;align-items:baseline}
+.kpi-val small{font-size:var(--f-md);font-weight:600;margin-left:4px;color:var(--t2)}
+.spark{width:100px;height:40px;flex:none;margin-bottom:5px}
+.kpi-delta{display:flex;align-items:center;gap:7px;font-size:var(--f-xs);line-height:var(--f-xs-lh);
+  margin-top:var(--s3);color:var(--t2);font-weight:600}
+.kpi-delta .up{color:var(--ok);font-weight:700;display:inline-flex;align-items:center;gap:3px}
+.kpi-delta .down{color:var(--danger);font-weight:700;display:inline-flex;align-items:center;gap:3px}
+.kpi-meta{font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t3);margin:var(--s3) 0 0;
+  padding-top:var(--s3);border-top:1px solid var(--line)}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:var(--f-xs);font-weight:700;
+  padding:4px 10px;border-radius:6px;white-space:nowrap}
+.tag.ok{color:var(--ok);background:var(--ok-soft)}
+.tag.warn{color:var(--warn);background:var(--warn-soft)}
+.tag.danger{color:var(--danger);background:var(--danger-soft)}
+.tag.brand{color:var(--brand);background:var(--brand-tint)}
+.tag.neutral{color:var(--t2);background:var(--card-sub);border:1px solid var(--line)}
+
+.dash{display:grid;grid-template-columns:minmax(0,1.62fr) minmax(310px,1fr);gap:var(--s5);align-items:start}
+.col{display:grid;gap:var(--s5);min-width:0}
+
+.chart-area{position:relative;width:100%}
+.chart-area svg{display:block;width:100%;height:auto}
+.chart-area svg text{font-family:var(--font)}
+.chart-legend{display:flex;flex-wrap:wrap;gap:var(--s3) var(--s5);margin-top:var(--s3)}
+.chart-legend span{display:inline-flex;align-items:center;gap:8px;font-size:var(--f-xs);color:var(--t2);font-weight:600}
+.chart-legend i{width:20px;height:0;border-top:3px solid var(--c1);display:inline-block;border-radius:2px}
+.chart-legend i.dash{border-top:2px dashed var(--c-comp)}
+.chart-legend i.sq{width:10px;height:10px;border:0;border-radius:3px;background:var(--c2)}
+.foot-note{display:flex;flex-wrap:wrap;gap:7px var(--s5);font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t3)}
+.foot-note b{color:var(--t2);font-weight:700}
+.donut-wrap{display:flex;align-items:center;gap:var(--s5);flex-wrap:wrap}
+.donut-wrap svg{width:230px;flex:none}
+.donut-legend{flex:1;min-width:160px;display:grid;gap:10px}
+.donut-legend div{display:flex;align-items:center;gap:9px;font-size:var(--f-sm);color:var(--t2);font-weight:600}
+.donut-legend i{width:11px;height:11px;border-radius:3px;flex:none}
+.donut-legend b{margin-left:auto;color:var(--t1);font-variant-numeric:tabular-nums}
+
+.funnel-item{margin-bottom:var(--s5)}
+.funnel-item:last-child{margin-bottom:0}
+.funnel-top{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);margin-bottom:10px}
+.funnel-name{font-size:var(--f-sm);font-weight:700}
+.funnel-val{font-size:var(--f-lg);font-weight:700;font-variant-numeric:tabular-nums}
+.track{height:11px;background:#EFF3F8;border-radius:6px;overflow:hidden}
+.track i{display:block;height:100%;border-radius:6px}
+.funnel-sub{font-size:var(--f-xs);color:var(--t3);margin-top:8px}
+
+.notice{display:flex;gap:11px;align-items:flex-start;background:var(--warn-soft);
+  border:1px solid #F2E2C4;border-radius:var(--r-sm);padding:var(--s3) var(--s4);
+  font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t2);margin-bottom:var(--s4)}
+.notice .mk{width:18px;height:18px;border-radius:50%;background:var(--warn);color:#fff;
+  font-size:11px;font-weight:700;display:grid;place-items:center;flex:none;margin-top:1px}
+.notice b{color:var(--t1)}
+.todo{display:flex;gap:var(--s3);align-items:flex-start;padding:var(--s3) 0;border-bottom:1px solid var(--line)}
+.todo:last-of-type{border-bottom:0}
+.todo .pr{font-size:var(--f-xs);font-weight:700;padding:4px 8px;border-radius:6px;flex:none;min-width:36px;text-align:center}
+.pr.p0{color:var(--danger);background:var(--danger-soft)}
+.pr.p1{color:var(--warn);background:var(--warn-soft)}
+.pr.p2{color:var(--t2);background:var(--card-sub);border:1px solid var(--line)}
+.todo .txt{flex:1;min-width:0;font-size:var(--f-sm);line-height:var(--f-sm-lh);font-weight:600}
+.todo .txt small{display:block;font-size:var(--f-xs);color:var(--t3);font-weight:400;margin-top:5px}
+.todo .go{font-size:var(--f-xs);color:var(--brand);font-weight:700;flex:none;padding-top:3px}
+
+.empty-card{display:flex;gap:var(--s4);align-items:flex-start}
+.empty-ico{width:46px;height:46px;border-radius:var(--r-sm);background:var(--brand-tint);
+  border:1px solid #DCE8F9;display:grid;place-items:center;flex:none;color:var(--brand);font-size:22px}
+.empty-card h3{font-size:var(--f-md);line-height:var(--f-md-lh);margin:0 0 7px;font-weight:700}
+.empty-card p{font-size:var(--f-sm);line-height:var(--f-sm-lh);color:var(--t2);margin:0 0 var(--s3)}
+
+table.tbl{width:100%;border-collapse:collapse;font-size:var(--f-sm);margin-top:var(--s4)}
+table.tbl th,table.tbl td{text-align:left;padding:13px 14px;border-bottom:1px solid var(--line);
+  font-variant-numeric:tabular-nums}
+table.tbl th{background:var(--card-sub);font-weight:700;color:var(--t2);font-size:var(--f-xs);white-space:nowrap}
+table.tbl td{color:var(--t1)}
+table.tbl tbody tr{transition:background var(--dur) var(--ease)}
+table.tbl tbody tr:hover{background:#F7FAFE}
+table.tbl tr:last-child td{border-bottom:0}
+table.tbl caption{text-align:left}
+
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s5)}
+.stack-list{display:grid;gap:var(--s4)}
+.bar-row{display:grid;grid-template-columns:110px 1fr 70px;gap:var(--s3);align-items:center;font-size:var(--f-sm);font-weight:600}
+.bar-track{height:13px;background:#EFF3F8;border-radius:7px;overflow:hidden;display:flex}
+.bar-track i{display:block;height:100%;border-radius:7px}
+.bar-val{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.bar-note{grid-column:2 / 4;font-size:var(--f-xs);color:var(--t3);font-weight:400;margin-top:-6px}
+.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s4);margin-top:var(--s4)}
+.split>div{border:1px solid var(--line);border-radius:var(--r-sm);padding:var(--s4);background:var(--card-sub)}
+.split h3{font-size:var(--f-sm);margin:0 0 8px;font-weight:700}
+.split p{font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t2);margin:0}
+.check-list{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.check-list li{display:flex;gap:11px;align-items:flex-start;padding:11px 0;border-bottom:1px solid var(--line);
+  font-size:var(--f-sm);font-weight:600}
+.check-list li:last-child{border-bottom:0}
+.check-list .mk{width:21px;height:21px;border-radius:6px;display:grid;place-items:center;flex:none;
+  font-size:12px;font-weight:700}
+.mk.y{color:var(--ok);background:var(--ok-soft)}.mk.w{color:var(--warn);background:var(--warn-soft)}
+.mk.n{color:var(--t3);background:var(--card-sub);border:1px solid var(--line)}
+.check-list small{display:block;font-size:var(--f-xs);color:var(--t3);font-weight:400;margin-top:3px}
+
+.page-foot{margin-top:var(--s8);padding:var(--s5) var(--s6);background:var(--card);
+  border:1px solid var(--line);border-radius:var(--r-md);box-shadow:var(--shadow);
+  font-size:var(--f-xs);line-height:var(--f-xs-lh);color:var(--t2)}
+.page-foot strong{color:var(--t1)}
+.spec-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px var(--s6);
+  margin:12px 0 0;padding-left:0;list-style:none;counter-reset:sp}
+.spec-grid li{counter-increment:sp;position:relative;padding-left:26px;color:var(--t2)}
+.spec-grid li::before{content:"0" counter(sp);position:absolute;left:0;top:0;color:var(--brand);font-weight:700;font-size:12px}
+.pf-note{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);color:var(--t3)}
+.site-foot{padding:var(--s4) var(--s8);border-top:1px solid var(--line);background:var(--card);
+  font-size:var(--f-xs);color:var(--t3);display:flex;justify-content:space-between;gap:var(--s4);flex-wrap:wrap}
+
+/* ================= 内联确认面板（替代任何浮层） ================= */
+.confirm{background:linear-gradient(180deg,#FFFDF7,#FFFFFF);border:1px solid #EADCC0;
+  border-left:4px solid var(--warn);border-radius:var(--r-md);box-shadow:var(--shadow-hover);
+  padding:var(--s5) var(--s6);margin-bottom:var(--s6);animation:rise var(--dur-pop) var(--ease)}
+.confirm h2{font-size:var(--f-md);line-height:var(--f-md-lh);margin:0 0 6px;font-weight:700}
+.confirm .cdesc{font-size:var(--f-sm);color:var(--t2);margin:0 0 var(--s4)}
+.confirm dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px var(--s6);margin:0 0 var(--s4)}
+.confirm dt{font-size:var(--f-xs);color:var(--t3)}
+.confirm dd{margin:2px 0 0;font-size:var(--f-sm);font-weight:700;font-variant-numeric:tabular-nums}
+.confirm .cfoot{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap;
+  padding-top:var(--s4);border-top:1px solid var(--line)}
+.confirm .cnote{font-size:var(--f-xs);color:var(--t3);margin-right:auto;max-width:52ch}
+
+/* ================= 详情页（主区内，无抽屉） ================= */
+.detail-grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(290px,1fr);gap:var(--s5);align-items:start}
+.def{border:1px solid var(--line);background:var(--card-sub);border-radius:var(--r-sm);padding:var(--s5)}
+.def dl{display:grid;grid-template-columns:112px 1fr;gap:12px var(--s4);margin:0;font-size:var(--f-sm);line-height:var(--f-sm-lh)}
+.def dt{color:var(--t3);font-size:var(--f-xs);font-weight:600}
+.def dd{margin:0;font-weight:600}
+.def .formula{color:var(--brand);font-weight:700}
+.tabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:var(--s4);gap:var(--s2);flex-wrap:wrap}
+.tabs button{padding:11px 14px;font-size:var(--f-sm);font-weight:700;color:var(--t3);
+  border-bottom:2px solid transparent;margin-bottom:-1px;transition:color var(--dur) var(--ease)}
+.tabs button:hover{color:var(--brand)}
+.tabs button[aria-selected="true"]{color:var(--brand);border-bottom-color:var(--brand)}
+.answer{border:1px solid var(--line);border-radius:var(--r-sm);padding:var(--s4);margin-bottom:var(--s3);
+  transition:border-color var(--dur) var(--ease),box-shadow var(--dur) var(--ease)}
+.answer:hover{border-color:var(--brand-soft);box-shadow:0 3px 12px rgba(20,42,80,.05)}
+.answer .ah{display:flex;gap:var(--s2);flex-wrap:wrap;align-items:center;margin-bottom:var(--s3)}
+.answer blockquote{margin:0;padding:var(--s4);background:var(--card-sub);border-left:3px solid var(--brand-soft);
+  border-radius:0 var(--r-sm) var(--r-sm) 0;font-size:var(--f-sm);line-height:var(--f-sm-lh);
+  white-space:pre-wrap;color:var(--t1)}
+.answer .af{font-size:var(--f-xs);color:var(--t3);margin-top:10px}
+.chain{list-style:none;margin:0;padding:0}
+.chain li{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid var(--line);
+  font-size:var(--f-sm);font-weight:600}
+.chain li:last-child{border-bottom:0}
+.chain .sn{width:24px;height:24px;border-radius:7px;background:var(--brand-tint);color:var(--brand);
+  display:grid;place-items:center;flex:none;font-size:12px;font-weight:700}
+.chain small{display:block;font-size:var(--f-xs);color:var(--t3);font-weight:400;margin-top:3px}
+
+.toast{position:fixed;bottom:26px;left:50%;transform:translate(-50%,14px);z-index:var(--z-toast);
+  background:var(--brand-deep);color:#fff;padding:14px 22px;font-size:var(--f-sm);font-weight:600;
+  border-radius:var(--r-sm);box-shadow:0 10px 30px rgba(16,35,68,.28);
+  opacity:0;visibility:hidden;transition:all var(--dur-pop) var(--ease);max-width:90vw}
+.toast.on{opacity:1;visibility:visible;transform:translate(-50%,0)}
+
+/* ================= 响应式：侧栏永远在左侧，绝不折成顶部 ================= */
+@media (max-width:1280px){
+  .app{grid-template-columns:230px minmax(0,1fr)}
+  main{padding:var(--s6) var(--s6) var(--s10)}
+  .topbar{padding:0 var(--s6)}
+  .kpi-row,.kpi-row.k3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dash,.detail-grid{grid-template-columns:minmax(0,1fr)}
+  .confirm dl{grid-template-columns:1fr}
+}
+@media (max-width:1000px){
+  .app{grid-template-columns:206px minmax(0,1fr)}
+  .ic-box{width:26px;height:26px;border-radius:7px}
+  .nav-item .ic{width:15px;height:15px}
+  .nav-item{gap:9px;min-height:42px;font-size:14px;padding:0 9px}
+  .stamp{display:none}
+  .page-head{flex-direction:column;align-items:flex-start;gap:var(--s4)}
+  .spec-grid{grid-template-columns:1fr}
+}
+@media (max-width:820px){
+  .app{grid-template-columns:1fr}
+  .sidebar{position:fixed;left:0;top:0;bottom:0;width:270px;transform:translateX(-100%);
+    transition:transform var(--dur-pop) var(--ease);box-shadow:12px 0 44px rgba(16,35,68,.18)}
+  .sidebar.open{transform:none}
+  .menu-btn{display:grid}
+  main{padding:var(--s5) var(--s4) var(--s10)}
+  .topbar{padding:0 var(--s4)}
+  .kpi-row,.kpi-row.k3{grid-template-columns:1fr}
+  .grid2,.split{grid-template-columns:1fr}
+  .bar-row{grid-template-columns:90px 1fr 56px}
+  .def dl{grid-template-columns:96px 1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms !important;animation-iteration-count:1 !important;
+    transition-duration:.01ms !important;scroll-behavior:auto !important}
+  .pulse::after{display:none}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">跳到主要内容</a>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5L21 21"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></symbol>
+<symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+<symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5M3 17l9 5 9-5"/></symbol>
+<symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></symbol>
+<symbol id="i-flow" viewBox="0 0 24 24"><rect x="3" y="4" width="6" height="6" rx="1.5"/><rect x="15" y="4" width="6" height="6" rx="1.5"/><rect x="9" y="15" width="6" height="6" rx="1.5"/><path d="M6 10v3h12v-3M12 13v2"/></symbol>
+</defs></svg>
+
+<div class="app">
+  <!-- ================= 左侧：固定功能区（18 个入口，全部切换右侧页面） ================= -->
+  <aside class="sidebar" id="sidebar" aria-label="功能导航">
+    <div class="sb-brand">
+      <p class="sb-title"><span class="sb-mark">G</span>GEO 工作台</p>
+      <p class="sb-sub">企业版 · V3.0 · 界面设计原型</p>
+    </div>
+    <button class="sb-proj" id="projBtn" aria-label="切换当前项目">
+      <span class="k">当前项目</span>
+      <span class="v">华辰工业 · 2026 Q4 <em aria-hidden="true">▾</em></span>
+    </button>
+    <nav class="nav" id="nav">
+      <div class="nav-group">
+        <div class="nav-label">总览 <span class="gno">00</span></div>
+        <button class="nav-item active" data-view="workspace"><span class="ic-box"><svg class="ic"><use href="#i-grid"/></svg></span><span class="nav-txt">工作台首页</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">发现 <span class="gno">01—02</span></div>
+        <button class="nav-item" data-view="page" data-key="industry"><span class="ic-box"><svg class="ic"><use href="#i-chart"/></svg></span><span class="nav-txt">行业研究</span></button>
+        <button class="nav-item" data-view="page" data-key="projects"><span class="ic-box"><svg class="ic"><use href="#i-layers"/></svg></span><span class="nav-txt">企业与项目</span></button>
+        <button class="nav-item" data-view="page" data-key="opportunity"><span class="ic-box"><svg class="ic"><use href="#i-target"/></svg></span><span class="nav-txt">商业机会</span></button>
+        <button class="nav-item" data-view="page" data-key="questions"><span class="ic-box"><svg class="ic"><use href="#i-list"/></svg></span><span class="nav-txt">问题库管理</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">诊断 <span class="gno">03—04</span></div>
+        <button class="nav-item" data-view="monitor"><span class="ic-box"><svg class="ic"><use href="#i-chart"/></svg></span><span class="nav-txt">GEO 监测</span></button>
+        <button class="nav-item" data-view="diagnosis"><span class="ic-box"><svg class="ic"><use href="#i-search"/></svg></span><span class="nav-txt">GEO 诊断</span><span class="count">3</span></button>
+        <button class="nav-item" data-view="page" data-key="competitors"><span class="ic-box"><svg class="ic"><use href="#i-grid"/></svg></span><span class="nav-txt">竞品对比</span></button>
+        <button class="nav-item" data-view="page" data-key="review"><span class="ic-box"><svg class="ic"><use href="#i-check"/></svg></span><span class="nav-txt">人工复核</span><span class="count">7</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">执行 <span class="gno">05—07</span></div>
+        <button class="nav-item" data-view="page" data-key="strategy"><span class="ic-box"><svg class="ic"><use href="#i-doc"/></svg></span><span class="nav-txt">内容策略</span></button>
+        <button class="nav-item" data-view="page" data-key="content"><span class="ic-box"><svg class="ic"><use href="#i-doc"/></svg></span><span class="nav-txt">内容生产</span></button>
+        <button class="nav-item" data-view="page" data-key="execute"><span class="ic-box"><svg class="ic"><use href="#i-flow"/></svg></span><span class="nav-txt">优化执行</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">验证 <span class="gno">08—09</span></div>
+        <button class="nav-item" data-view="performance"><span class="ic-box"><svg class="ic"><use href="#i-chart"/></svg></span><span class="nav-txt">效果分析</span></button>
+        <button class="nav-item" data-view="page" data-key="report"><span class="ic-box"><svg class="ic"><use href="#i-doc"/></svg></span><span class="nav-txt">项目报告</span></button>
+      </div>
+
+      <div class="nav-group">
+        <div class="nav-label">基础与系统 <span class="gno">SYS</span></div>
+        <button class="nav-item" data-view="page" data-key="assistant"><span class="ic-box"><svg class="ic"><use href="#i-bolt"/></svg></span><span class="nav-txt">AI 助手</span></button>
+        <button class="nav-item" data-view="page" data-key="sources"><span class="ic-box"><svg class="ic"><use href="#i-db"/></svg></span><span class="nav-txt">数据源登记</span></button>
+        <button class="nav-item" data-view="page" data-key="indicators"><span class="ic-box"><svg class="ic"><use href="#i-list"/></svg></span><span class="nav-txt">指标注册表</span></button>
+        <button class="nav-item" data-view="page" data-key="agents"><span class="ic-box"><svg class="ic"><use href="#i-shield"/></svg></span><span class="nav-txt">能力门禁</span></button>
+      </div>
+    </nav>
+    <div class="sb-foot">
+      <div class="status-card">
+        <div class="row"><span class="pulse"></span>采集通道 3 正常 / 1 降级</div>
+        <div>数据环境：DEMO 演示数据</div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="main-wrap">
+    <!-- ================= 顶栏：只放上下文，不放功能键 ================= -->
+    <header class="topbar">
+      <button class="menu-btn" id="menuBtn" aria-label="打开功能导航">☰</button>
+      <div class="crumb">工作台 <span class="sep">/</span> <button id="crumbMid" hidden>可见性总览</button><span class="sep" id="crumbSep" hidden>/</span> <b id="crumbNow">可见性总览</b></div>
+      <div class="top-right">
+        <span class="demo" title="本原型全部数值为演示占位值"><i></i>演示数据</span>
+        <span class="stamp">数据截至 2026-11-18 09:20</span>
+        <button class="avatar" id="avatarBtn" aria-label="账户">陈</button>
+      </div>
+    </header>
+
+    <main id="main">
+      <!-- 成本二次确认：主区内联面板，不是浮层 -->
+      <div class="confirm" id="costPanel" hidden>
+        <h2>确认重新采样</h2>
+        <p class="cdesc">这个操作会产生真实调用费用，执行前请先核对以下内容。</p>
+        <dl>
+          <div><dt>采集范围</dt><dd>20 个核心问题 × 3 个引擎 × 1 轮</dd></div>
+          <div><dt>预计回答数</dt><dd>60 条</dd></div>
+          <div><dt>预估费用</dt><dd>¥ 4.80（按当前 Provider 单价估算）</dd></div>
+          <div><dt>写入环境</dt><dd>DEMO 演示数据（原型不写生产库）</dd></div>
+          <div><dt>风险等级</dt><dd>中 · 产生费用</dd></div>
+          <div><dt>验收方式</dt><dd>核对 SUCCESS / SUCCESS_EMPTY 计数与原始回答留存</dd></div>
+          <div><dt>回滚能力</dt><dd>可随时取消；已产生的调用不可撤销</dd></div>
+          <div><dt>失败处理</dt><dd>失败请求不计入提及率分母</dd></div>
+        </dl>
+        <div class="cfoot">
+          <span class="cnote">采集通道按官方 API / 浏览器自动化分列记录，不混算。批次号新建，原始回答不可覆盖。</span>
+          <button class="btn" id="costCancel">暂不采集</button>
+          <button class="btn primary" id="costConfirm">确认采集 60 条回答</button>
+        </div>
+      </div>
+
+      <!-- ============ 视图 1 · 工作台首页 ============ -->
+      <section class="view active" data-view="workspace" aria-label="工作台首页">
+        <div class="page-head">
+          <div>
+            <div class="eyebrow">Workspace · 可见性总览</div>
+            <h1>可见性总览</h1>
+            <p class="lede">同一问题集、同一口径下，本周期品牌在 4 个 AI 平台的表现。</p>
+          </div>
+          <div class="actions">
+            <button class="range" id="rangeBtn">近 7 天 <span aria-hidden="true">▾</span></button>
+            <button class="btn" id="exportBtn">导出报告</button>
+            <button class="btn primary" data-cost>重新采样</button>
+          </div>
+        </div>
+
+        <div class="sec-title"><span class="n">01</span>核心指标 · 点击任一卡片查看口径与原始证据</div>
+        <div class="kpi-row">
+          <div class="kpi" data-drill="EXPOSURE_RATE" role="button" tabindex="0" aria-label="曝光率 62.5%，查看口径与证据">
+            <div class="kpi-top"><span class="kpi-label">曝光率 <span class="info" aria-hidden="true">i</span></span><span class="tag brand">宽口径</span></div>
+            <div class="kpi-main"><span class="kpi-val">62.5<small>%</small></span>
+              <svg class="spark" viewBox="0 0 100 40" aria-hidden="true"><defs><linearGradient id="sp1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1B4D8F" stop-opacity=".22"/><stop offset="100%" stop-color="#1B4D8F" stop-opacity="0"/></linearGradient></defs><polygon points="0,40 0,32 14,29 28,30 42,22 56,24 70,16 84,17 100,10 100,40" fill="url(#sp1)"/><polyline points="0,32 14,29 28,30 42,22 56,24 70,16 84,17 100,10" fill="none" stroke="#1B4D8F" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="kpi-delta"><span class="up">↑ 3.2pp</span> 较上周期</div>
+            <p class="kpi-meta">n=240 · 95%CI [56.3, 68.3] · 口径 v1.2</p>
+          </div>
+          <div class="kpi" data-drill="BRAND_MENTION_RATE" role="button" tabindex="0" aria-label="提及率 34.2%，查看口径与证据">
+            <div class="kpi-top"><span class="kpi-label">提及率 <span class="info" aria-hidden="true">i</span></span><span class="tag ok">稳定</span></div>
+            <div class="kpi-main"><span class="kpi-val">34.2<small>%</small></span>
+              <svg class="spark" viewBox="0 0 100 40" aria-hidden="true"><defs><linearGradient id="sp2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#5B8DEF" stop-opacity=".22"/><stop offset="100%" stop-color="#5B8DEF" stop-opacity="0"/></linearGradient></defs><polygon points="0,40 0,34 14,31 28,32 42,28 56,29 70,24 84,23 100,20 100,40" fill="url(#sp2)"/><polyline points="0,34 14,31 28,32 42,28 56,29 70,24 84,23 100,20" fill="none" stroke="#5B8DEF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="kpi-delta"><span class="up">↑ 2.8pp</span> 较上周期</div>
+            <p class="kpi-meta">n=240 · 95%CI [28.5, 40.4] · 口径 v1.4</p>
+          </div>
+          <div class="kpi" data-drill="BRAND_RECOMMEND_RATE" role="button" tabindex="0" aria-label="推荐率 18.3%，查看口径与证据">
+            <div class="kpi-top"><span class="kpi-label">推荐率 <span class="info" aria-hidden="true">i</span></span><span class="tag warn">待复核</span></div>
+            <div class="kpi-main"><span class="kpi-val">18.3<small>%</small></span>
+              <svg class="spark" viewBox="0 0 100 40" aria-hidden="true"><defs><linearGradient id="sp3" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#9FBFEF" stop-opacity=".25"/><stop offset="100%" stop-color="#9FBFEF" stop-opacity="0"/></linearGradient></defs><polygon points="0,40 0,35 14,34 28,33 42,34 56,30 70,31 84,27 100,28 100,40" fill="url(#sp3)"/><polyline points="0,35 14,34 28,33 42,34 56,30 70,31 84,27 100,28" fill="none" stroke="#9FBFEF" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+            <div class="kpi-delta"><span class="up">↑ 1.1pp</span> 较上周期</div>
+            <p class="kpi-meta">n=240 · 95%CI [13.9, 23.7] · 口径 v1.3</p>
+          </div>
+          <div class="kpi" data-drill="BRAND_FIRST_CHOICE_RATE" role="button" tabindex="0" aria-label="首选率 6.7%，数据已过期，查看口径与证据">
+            <div class="kpi-top"><span class="kpi-label">首选率 <span class="info" aria-hidden="true">i</span></span><span class="tag warn">数据过期</span></div>
+            <div class="kpi-main"><span class="kpi-val">6.7<small>%</small></span>
+              <svg class="spark" viewBox="0 0 100 40" aria-hidden="true"><polyline points="0,34 14,33 28,35 42,31 56,32 70,29 84,28 100,29" fill="none" stroke="#C9DCF6" stroke-width="2.4" stroke-dasharray="4 3" stroke-linecap="round"/></svg></div>
+            <div class="kpi-delta"><span class="down">—</span> 保留 11-09 上次结果</div>
+            <p class="kpi-meta">n=240 · 95%CI [4.1, 10.6] · 口径 v1.1</p>
+          </div>
+        </div>
+
+        <div class="sec-title sec-gap"><span class="n">02</span>趋势与结构</div>
+        <div class="dash">
+          <div class="col">
+            <section class="card" aria-labelledby="trendH">
+              <div class="card-head"><div><h2 id="trendH">品牌可见性趋势</h2>
+                <p class="sub">同问题集 · 每问题 3 轮 · 按平台分别统计，不混算</p></div>
+                <button class="link" data-table="tblTrend">查看数据表</button></div>
+              <div class="chart-area">
+                <svg viewBox="0 0 760 290" role="img" aria-label="近 7 天提及率趋势面积图，主线由 28.3% 上升至 34.2%，含竞品均值对照线与口径版本断点">
+                  <defs><linearGradient id="areaFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#3B72D9" stop-opacity=".24"/><stop offset="100%" stop-color="#3B72D9" stop-opacity="0"/></linearGradient></defs>
+                  <g stroke="#EDF1F7" stroke-width="1"><line x1="52" y1="24" x2="740" y2="24"/><line x1="52" y1="80" x2="740" y2="80"/><line x1="52" y1="136" x2="740" y2="136"/><line x1="52" y1="192" x2="740" y2="192"/><line x1="52" y1="240" x2="740" y2="240"/></g>
+                  <g fill="#5F6B7E" font-size="13" font-weight="500"><text x="8" y="29">50%</text><text x="8" y="85">40%</text><text x="8" y="141">30%</text><text x="8" y="197">20%</text><text x="8" y="245">10%</text></g>
+                  <line x1="470" y1="24" x2="470" y2="240" stroke="#9A6316" stroke-width="1.2" stroke-dasharray="5 4"/>
+                  <text x="478" y="40" fill="#9A6316" font-size="12" font-weight="700">口径 v1.4 启用</text>
+                  <polyline points="52,196 166,192 280,190 394,186 508,184 622,178 736,174" fill="none" stroke="#94A3B8" stroke-width="2.2" stroke-dasharray="6 5"/>
+                  <path d="M52,168 L166,158 L280,150 L394,138 L508,128 L622,116 L736,108 L736,240 L52,240 Z" fill="url(#areaFill)"/>
+                  <path d="M52,168 C110,164 130,160 166,158 C224,154 244,152 280,150 C338,144 358,141 394,138 C452,133 472,130 508,128 C566,122 586,118 622,116 C680,112 700,110 736,108" fill="none" stroke="#1B4D8F" stroke-width="3.2" stroke-linecap="round"/>
+                  <g fill="#FFFFFF" stroke="#1B4D8F" stroke-width="2.6"><circle cx="52" cy="168" r="5"/><circle cx="166" cy="158" r="5"/><circle cx="280" cy="150" r="5"/><circle cx="394" cy="138" r="5"/><circle cx="508" cy="128" r="5"/><circle cx="622" cy="116" r="5"/><circle cx="736" cy="108" r="6"/></g>
+                  <g fill="#5F6B7E" font-size="13" font-weight="500" text-anchor="middle"><text x="52" y="268">11-11</text><text x="166" y="268">11-12</text><text x="280" y="268">11-13</text><text x="394" y="268">11-14</text><text x="508" y="268">11-15</text><text x="622" y="268">11-16</text><text x="736" y="268">11-18</text></g>
+                  <g><rect x="672" y="86" width="64" height="30" rx="7" fill="#1B4D8F"/><text x="704" y="106" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">34.2%</text></g>
+                </svg>
+              </div>
+              <div class="chart-legend"><span><i></i>我方提及率</span><span><i class="dash"></i>竞品均值（同问题集）</span><span><i class="sq"></i>面积为置信区间内平滑趋势</span></div>
+              <div class="card-foot foot-note"><span><b>样本量</b> n=240</span><span><b>统计口径</b> BRAND_MENTION_RATE v1.4</span><span><b>时间窗</b> 11-11 → 11-18</span><span><b>采集方式</b> 官方 API / 浏览器自动化分列</span></div>
+              <table class="tbl" id="tblTrend" hidden><caption class="sr-only">品牌可见性趋势数据表</caption><thead><tr><th>日期</th><th>我方提及率</th><th>竞品均值</th><th>n</th><th>口径版本</th></tr></thead><tbody><tr><td>11-11</td><td>28.3%</td><td>20.0%</td><td>60</td><td>v1.3</td></tr><tr><td>11-13</td><td>30.0%</td><td>20.8%</td><td>60</td><td>v1.3</td></tr><tr><td>11-15</td><td>32.5%</td><td>21.7%</td><td>60</td><td>v1.4</td></tr><tr><td>11-18</td><td>34.2%</td><td>23.3%</td><td>60</td><td>v1.4</td></tr></tbody></table>
+            </section>
+
+            <section class="card" aria-labelledby="platH">
+              <div class="card-head"><div><h2 id="platH">分平台表现</h2><p class="sub">各平台单独统计，官方 API 与产品界面真实体验不混算</p></div>
+                <button class="link" data-table="tblPlat">查看数据表</button></div>
+              <div class="stack-list">
+                <div class="bar-row"><span>平台 A</span><div class="bar-track"><i style="width:73%;background:#1B4D8F"></i></div><span class="bar-val">36.7%</span></div>
+                <div class="bar-row"><span>平台 B</span><div class="bar-track"><i style="width:53%;background:#5B8DEF"></i></div><span class="bar-val">26.7%</span></div>
+                <div class="bar-row"><span>Perplexity</span><div class="bar-track"><i style="width:37%;background:#9FBFEF"></i></div><span class="bar-val">18.3%</span></div>
+                <div class="bar-row"><span>平台 C</span><div class="bar-track" style="background:repeating-linear-gradient(45deg,#EFF3F8,#EFF3F8 5px,#E3EAF3 5px,#E3EAF3 10px)"></div><span class="bar-val" style="color:var(--t3)">N/A</span></div>
+              </div>
+              <div class="card-foot foot-note"><span><b>每平台</b> n=60</span><span><b>平台 C</b> 本周期 RATE_LIMITED，已跳过、不计入分母</span><span><b>N/A</b> 不等于 0%</span></div>
+              <table class="tbl" id="tblPlat" hidden><caption class="sr-only">分平台表现数据表</caption><thead><tr><th>平台</th><th>采集方式</th><th>提及率</th><th>n</th><th>状态</th></tr></thead><tbody><tr><td>平台 A</td><td>OFFICIAL_API</td><td>36.7%</td><td>60</td><td>正常</td></tr><tr><td>平台 B</td><td>OFFICIAL_API</td><td>26.7%</td><td>60</td><td>正常</td></tr><tr><td>Perplexity</td><td>BROWSER_AUTOMATION</td><td>18.3%</td><td>60</td><td>降级</td></tr><tr><td>平台 C</td><td>OFFICIAL_API</td><td>N/A</td><td>0</td><td>RATE_LIMITED</td></tr></tbody></table>
+            </section>
+          </div>
+
+          <div class="col">
+            <section class="card clickable" data-drill="EXPOSURE_RATE" aria-labelledby="funnelH">
+              <div class="card-head"><div><h2 id="funnelH">三率漏斗</h2><p class="sub">曝光 → 提及 → 推荐，共用同一批回答</p></div>
+                <button class="link" data-table="tblFunnel" data-stop>查看口径</button></div>
+              <div class="funnel-item"><div class="funnel-top"><span class="funnel-name">曝光率</span><span class="funnel-val">62.5%</span></div><div class="track"><i style="width:62.5%;background:linear-gradient(90deg,#1B4D8F,#3B72D9)"></i></div><div class="funnel-sub">150 / 240 · 95%CI [56.3, 68.3] · v1.2</div></div>
+              <div class="funnel-item"><div class="funnel-top"><span class="funnel-name">提及率</span><span class="funnel-val">34.2%</span></div><div class="track"><i style="width:34.2%;background:linear-gradient(90deg,#3B72D9,#7BA5F0)"></i></div><div class="funnel-sub">82 / 240 · 95%CI [28.5, 40.4] · v1.4</div></div>
+              <div class="funnel-item"><div class="funnel-top"><span class="funnel-name">推荐率</span><span class="funnel-val">18.3%</span></div><div class="track"><i style="width:18.3%;background:linear-gradient(90deg,#7BA5F0,#AFCBF3)"></i></div><div class="funnel-sub">44 / 240 · 95%CI [13.9, 23.7] · v1.3</div></div>
+              <div class="card-foot">分母 240 · batchId B-20261118-04 · 三层共用同一口径函数</div>
+              <table class="tbl" id="tblFunnel" hidden data-stop><caption class="sr-only">三率漏斗数据表</caption><thead><tr><th>指标</th><th>分子</th><th>分母</th><th>值</th><th>95%CI</th></tr></thead><tbody><tr><td>曝光率</td><td>150</td><td>240</td><td>62.5%</td><td>[56.3, 68.3]</td></tr><tr><td>提及率</td><td>82</td><td>240</td><td>34.2%</td><td>[28.5, 40.4]</td></tr><tr><td>推荐率</td><td>44</td><td>240</td><td>18.3%</td><td>[13.9, 23.7]</td></tr></tbody></table>
+            </section>
+
+            <section class="card" aria-labelledby="todoH">
+              <div class="card-head"><div><h2 id="todoH">待处理事项</h2><p class="sub">按 4.3.2 加权得分排序，只用于排序不代表因果</p></div>
+                <button class="link" id="allTodo">查看全部</button></div>
+              <div class="notice"><span class="mk" aria-hidden="true">!</span><span><b>2 项数据异常：</b>Perplexity 出现漏斗倒挂（提及 12.0% &lt; 推荐 14.0%）；平台 C 采集失败。均已标注，未纳入汇总。</span></div>
+              <div class="todo"><span class="pr p0">P0</span><span class="txt">品牌事实错误：成立年份与 AI 回答不一致<small>证据 E1 原始回答 8 条 · 置信度 高</small></span><button class="go" data-drill="DIAG-001">查看</button></div>
+              <div class="todo"><span class="pr p0">P0</span><span class="txt">推荐能力不足：提及高、推荐低的 7 个问题<small>证据 E1 + E3 · 置信度 中</small></span><button class="go" data-drill="DIAG-002">查看</button></div>
+              <div class="todo"><span class="pr p1">P1</span><span class="txt">第三方信源不足：行业媒体未被引用<small>待验证 4 项 · 置信度 未知</small></span><button class="go" data-drill="DIAG-003">查看</button></div>
+              <div class="todo"><span class="pr p2">P2</span><span class="txt">官网缺少答案前置段落与 FAQ<small>格式检查表 T1.2 · 置信度 高</small></span><button class="go" data-drill="DIAG-004">查看</button></div>
+              <div class="card-foot" style="display:flex;justify-content:space-between;align-items:center;gap:12px"><span>复测 RT-0031 执行中 · 112 / 180 条回答已保存</span><button class="link" id="cancelTask">取消</button></div>
+            </section>
+          </div>
+        </div>
+
+        <section class="card" style="margin-top:var(--s5)" aria-labelledby="emptyH">
+          <div class="card-head"><div><h2 id="emptyH">官网引用率</h2><p class="sub">OFFICIAL_SITE_CITATION_RATE · 本周期</p></div></div>
+          <div class="empty-card"><span class="empty-ico" aria-hidden="true">∅</span>
+            <div><h3>暂无有效样本</h3><p>4 个平台均未返回可归属到官网域名的引用链接，没有可计算的分子。这里不显示 0%，也不画趋势线。搜索发现的网页属 SEARCH_RESULT，不是 AI 引用。</p>
+              <button class="btn sm" id="emptyAction">调整问题集后再采集</button></div></div>
+        </section>
+
+        <div class="page-foot">
+          <strong>数据与交付声明：</strong>本文件是 UI 设计原型，用于确认视觉方向、信息架构与下钻链路。页面内所有数值、AI 回答、批次号、置信区间均为<strong>明确标注的 DEMO 演示占位值</strong>，不接入真实后端、不参与指标计算、不得用于汇报。生产实现须由后端按 <strong>MetricPoint</strong> 契约统一计算，前端只消费不计算；空值渲染「暂无有效样本」，不画 0 点或平滑曲线。三类数据环境以 data_environment 物理隔离。
+        </div>
+      </section>
+
+      <!-- ============ 视图 2 · GEO 监测 ============ -->
+      <section class="view" data-view="monitor" aria-label="GEO 监测">
+        <div class="page-head"><div><div class="eyebrow">Monitor · 03 监测</div><h1>GEO 监测</h1>
+          <p class="lede">分平台、分问题的采样结果，以及每个采集通道的健康状态。</p></div>
+          <div class="actions"><button class="range">近 8 周 <span aria-hidden="true">▾</span></button><button class="btn primary" data-cost>重新采样</button></div></div>
+        <div class="sec-title"><span class="n">01</span>趋势与分层</div>
+        <div class="dash">
+          <div class="col">
+            <section class="card"><div class="card-head"><div><h2>分平台趋势</h2><p class="sub">同问题集 · 每周 3 轮 · 标样本量与模型版本断点</p></div>
+              <button class="link" data-table="tblMon">查看数据表</button></div>
+              <div class="chart-area"><svg viewBox="0 0 700 270" role="img" aria-label="近八周分平台提及率趋势">
+                <g stroke="#EDF1F7"><line x1="48" y1="22" x2="680" y2="22"/><line x1="48" y1="78" x2="680" y2="78"/><line x1="48" y1="134" x2="680" y2="134"/><line x1="48" y1="190" x2="680" y2="190"/></g>
+                <g fill="#5F6B7E" font-size="13" font-weight="500"><text x="6" y="27">45%</text><text x="6" y="83">30%</text><text x="6" y="139">15%</text><text x="6" y="195">0%</text></g>
+                <polyline points="48,164 138,154 228,148 318,134 408,124 498,114 588,104 680,92" fill="none" stroke="#1B4D8F" stroke-width="3.2" stroke-linecap="round"/>
+                <polyline points="48,176 138,170 228,162 318,158 408,150 498,144 588,140 680,134" fill="none" stroke="#5B8DEF" stroke-width="2.6" stroke-linecap="round"/>
+                <line x1="498" y1="22" x2="498" y2="190" stroke="#9A6316" stroke-dasharray="5 4"/>
+                <text x="506" y="40" fill="#9A6316" font-size="12" font-weight="700">口径 v1.4 启用</text>
+                <g fill="#5F6B7E" font-size="13" font-weight="500" text-anchor="middle"><text x="48" y="222">W1</text><text x="228" y="222">W3</text><text x="408" y="222">W5</text><text x="588" y="222">W7</text></g>
+                <text x="636" y="84" fill="#1B4D8F" font-size="13" font-weight="700">平台 A</text><text x="636" y="128" fill="#5B8DEF" font-size="13" font-weight="700">平台 B</text>
+              </svg></div>
+              <div class="chart-legend"><span><i></i>平台 A · OFFICIAL_API</span><span><i style="border-color:#5B8DEF"></i>平台 B · OFFICIAL_API</span></div>
+              <div class="card-foot foot-note"><span><b>每周</b> n=60</span><span><b>口径版本变化处</b> 不做历史趋势比较</span></div>
+            </section>
+            <section class="card"><div class="card-head"><div><h2>平台 × 问题类别</h2><p class="sub">分层统计，不让采样多的平台主导综合指标</p></div></div>
+              <table class="tbl" style="margin-top:0"><thead><tr><th>平台</th><th>品类选购</th><th>品牌比较</th><th>技术方案</th><th>价格咨询</th><th>售后风险</th></tr></thead>
+                <tbody><tr><td>平台 A</td><td>41%</td><td>38%</td><td>18%</td><td>44%</td><td>9%</td></tr><tr><td>平台 B</td><td>33%</td><td>29%</td><td>12%</td><td>31%</td><td>7%</td></tr><tr><td>Perplexity</td><td>19%</td><td>11%</td><td>8%</td><td>16%</td><td>⚠ 倒挂</td></tr><tr><td>平台 C</td><td>N/A</td><td>N/A</td><td>N/A</td><td>N/A</td><td>N/A</td></tr></tbody></table>
+              <div class="card-foot">平台 C 本周期全部 RATE_LIMITED，显示 N/A 与「暂无有效样本」，不填 0%。</div>
+            </section>
+          </div>
+          <div class="col">
+            <section class="card"><div class="card-head"><div><h2>采集通道健康</h2><p class="sub">通道类型 / 状态 / 最后成功时间</p></div></div>
+              <table class="tbl" style="margin-top:0"><thead><tr><th>平台</th><th>通道</th><th>状态</th><th>最后成功</th></tr></thead>
+                <tbody><tr><td>平台 A</td><td>OFFICIAL_API</td><td><span class="tag ok">✓ 正常</span></td><td>11-18 09:20</td></tr><tr><td>平台 B</td><td>OFFICIAL_API</td><td><span class="tag ok">✓ 正常</span></td><td>11-18 09:18</td></tr><tr><td>Perplexity</td><td>BROWSER_AUTOMATION</td><td><span class="tag warn">⚠ 降级</span></td><td>11-18 08:52</td></tr><tr><td>平台 C</td><td>OFFICIAL_API</td><td><span class="tag danger">✕ 限流</span></td><td>11-11 09:05</td></tr></tbody></table>
+              <div class="card-foot">失败显示「该平台本次不可用，已跳过，不计入分母」，不假装成功，也不算成「未提及」。</div>
+            </section>
+            <section class="card"><div class="card-head"><div><h2>采样质量</h2><p class="sub">20 次采集的状态分布</p></div></div>
+              <div class="stack-list">
+                <div class="bar-row"><span>成功</span><div class="bar-track"><i style="width:80%;background:#0B7A57"></i></div><span class="bar-val">16</span></div>
+                <div class="bar-row"><span>超时</span><div class="bar-track"><i style="width:10%;background:#9A6316"></i></div><span class="bar-val">2</span></div>
+                <div class="bar-row"><span>解析失败</span><div class="bar-track"><i style="width:5%;background:#B43427"></i></div><span class="bar-val">1</span></div>
+                <div class="bar-row"><span>重复</span><div class="bar-track"><i style="width:5%;background:#94A3B8"></i></div><span class="bar-val">1</span></div>
+              </div>
+              <div class="card-foot">失败与重复已排除，提及率分母按 16 计算；失败不等于「未提及」。</div>
+            </section>
+          </div>
+        </div>
+        <table class="tbl" id="tblMon" hidden><caption class="sr-only">监测数据表</caption><thead><tr><th>平台</th><th>提及率</th><th>n</th><th>采集方式</th><th>口径版本</th></tr></thead><tbody><tr><td>平台 A</td><td>36.7%</td><td>60</td><td>OFFICIAL_API</td><td>v1.4</td></tr><tr><td>平台 B</td><td>26.7%</td><td>60</td><td>OFFICIAL_API</td><td>v1.4</td></tr><tr><td>Perplexity</td><td>18.3%</td><td>60</td><td>BROWSER_AUTOMATION</td><td>v1.4</td></tr><tr><td>平台 C</td><td>N/A</td><td>0</td><td>OFFICIAL_API</td><td>—</td></tr></tbody></table>
+      </section>
+
+      <!-- ============ 视图 3 · GEO 诊断 ============ -->
+      <section class="view" data-view="diagnosis" aria-label="GEO 诊断">
+        <div class="page-head"><div><div class="eyebrow">Diagnosis · 04 诊断</div><h1>GEO 诊断</h1>
+          <p class="lede">事实、推测、建议、待验证四类分开呈现；证据不足时显示「待验证」。</p></div>
+          <div class="actions"><button class="btn" id="reviewBtn">人工复核队列 · 7 项</button></div></div>
+        <div class="sec-title"><span class="n">01</span>诊断清单与结论</div>
+        <div class="dash">
+          <div class="col">
+            <section class="card"><div class="card-head"><div><h2>诊断列表</h2><p class="sub">每条诊断关联原始证据，点击「查看」在本页区域展开详情</p></div></div>
+              <table class="tbl" style="margin-top:0"><thead><tr><th>ID</th><th>问题类型</th><th>证据等级</th><th>置信度</th><th>状态</th><th></th></tr></thead>
+                <tbody><tr><td>DIAG-001</td><td>C 品牌事实错误</td><td>E1 + E2</td><td>高</td><td><span class="tag ok">✓ 已确认</span></td><td><button class="link" data-drill="DIAG-001">查看</button></td></tr>
+                <tr><td>DIAG-002</td><td>B 推荐能力不足</td><td>E1 + E3</td><td>中</td><td><span class="tag warn">⚠ 待复核</span></td><td><button class="link" data-drill="DIAG-002">查看</button></td></tr>
+                <tr><td>DIAG-003</td><td>E 第三方信源</td><td>E3</td><td>未知</td><td><span class="tag neutral">待验证</span></td><td><button class="link" data-drill="DIAG-003">查看</button></td></tr>
+                <tr><td>DIAG-004</td><td>F 官网内容</td><td>E4 系统推断</td><td>低</td><td><span class="tag neutral">待验证</span></td><td><button class="link" data-drill="DIAG-004">查看</button></td></tr></tbody></table>
+              <div class="card-foot">E4 系统分析推断不得作为独立事实证据；人工复核结论留操作人与时间，可回写指标。</div>
+            </section>
+            <section class="card"><div class="card-head"><div><h2>诊断结论 · 四分开</h2><p class="sub">以 DIAG-001 为例</p></div></div>
+              <div class="split">
+                <div><h3>事实 · E1 原始回答</h3><p>8 条回答中 6 条把「华辰工业」描述为成立于 2012 年，官网为 2008 年。证据已留存，可逐字查看。</p></div>
+                <div><h3>推测 · 待验证</h3><p>推测与第三方资料的旧版本有关。证据不足，置信度标「未知」，不生成确定性原因。</p></div>
+                <div><h3>建议 · 候选处方</h3><p>统一官网、Wikidata、行业目录中的成立年份，并加 Organization JSON-LD。需人工确认后转工单。</p></div>
+                <div><h3>验证 · 复测计划</h3><p>冻结问题集 20 题，同平台同轮次复测，按 4.3.4 给归因等级；没有对照不写「有效」。</p></div>
+              </div>
+            </section>
+          </div>
+          <div class="col">
+            <section class="card"><div class="card-head"><div><h2>优先级矩阵</h2><p class="sub">商业影响 × 优化可行性</p></div></div>
+              <div class="chart-area"><svg viewBox="0 0 400 250" role="img" aria-label="诊断优先级矩阵散点图">
+                <rect x="46" y="16" width="330" height="196" rx="8" fill="#FAFBFD" stroke="#E6EBF2"/>
+                <line x1="211" y1="16" x2="211" y2="212" stroke="#E6EBF2" stroke-dasharray="5 4"/>
+                <line x1="46" y1="114" x2="376" y2="114" stroke="#E6EBF2" stroke-dasharray="5 4"/>
+                <g fill="#5F6B7E" font-size="12" font-weight="600"><text x="54" y="34">高影响 / 低可行</text><text x="286" y="34">高影响 / 高可行</text></g>
+                <circle cx="292" cy="58" r="14" fill="#B43427"/><text x="292" y="63" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">01</text>
+                <circle cx="262" cy="92" r="14" fill="#B43427"/><text x="262" y="97" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">02</text>
+                <circle cx="146" cy="74" r="14" fill="#9A6316"/><text x="146" y="79" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">03</text>
+                <circle cx="320" cy="158" r="14" fill="#5F6B7E"/><text x="320" y="163" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">04</text>
+                <circle cx="188" cy="178" r="14" fill="#5F6B7E"/><text x="188" y="183" text-anchor="middle" fill="#fff" font-size="12" font-weight="700">05</text>
+                <text x="170" y="238" fill="#5F6B7E" font-size="12">优化可行性 →</text>
+              </svg></div>
+              <div class="card-foot">30/25/20/15/10 为可校准默认值，不是行业标准；得分只用于安排顺序。</div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ 视图 4 · 效果分析 ============ -->
+      <section class="view" data-view="performance" aria-label="效果分析">
+        <div class="page-head"><div><div class="eyebrow">Performance · 08—09 验证</div><h1>效果与归因</h1>
+          <p class="lede">前后同口径对比、置信区间、归因等级三件套；标题数字不写「提升百分比」。</p></div>
+          <div class="actions"><button class="btn" id="exportBtn2">导出报告</button></div></div>
+        <div class="sec-title"><span class="n">01</span>同口径对比</div>
+        <div class="dash">
+          <div class="col">
+            <section class="card"><div class="card-head"><div><h2>基线与复测对比</h2><p class="sub">固定问题集 20 题 · 3 平台 · 每问题 3 轮 · n=240</p></div>
+              <button class="link" data-table="tblPerf">查看数据表</button></div>
+              <div class="chart-area"><svg viewBox="0 0 680 260" role="img" aria-label="基线期与本期提及率对比柱状图，含 95% 置信区间误差棒">
+                <g stroke="#EDF1F7"><line x1="52" y1="24" x2="660" y2="24"/><line x1="52" y1="80" x2="660" y2="80"/><line x1="52" y1="136" x2="660" y2="136"/><line x1="52" y1="192" x2="660" y2="192"/></g>
+                <g fill="#5F6B7E" font-size="13" font-weight="500"><text x="8" y="29">30%</text><text x="8" y="85">20%</text><text x="8" y="141">10%</text><text x="8" y="197">0%</text></g>
+                <rect x="160" y="146" width="86" height="46" rx="7" fill="#C9DCF6"/>
+                <rect x="420" y="92" width="86" height="100" rx="7" fill="#1B4D8F"/>
+                <g stroke="#1B4D8F" stroke-width="2"><line x1="463" y1="78" x2="463" y2="108"/><line x1="453" y1="78" x2="473" y2="78"/><line x1="453" y1="108" x2="473" y2="108"/></g>
+                <g fill="#14202F" font-size="17" font-weight="700"><text x="166" y="138">8.3%</text><text x="426" y="84">22.5%</text></g>
+                <g fill="#4A5768" font-size="14" font-weight="600" text-anchor="middle"><text x="203" y="228">基线 10-21</text><text x="463" y="228">本期 11-18</text></g>
+              </svg></div>
+              <div class="card-foot foot-note"><span><b>误差棒</b> Wilson 95%CI</span><span><b>绝对变化</b> +14.2pp</span><span><b>样本量</b> n=240</span></div>
+            </section>
+            <section class="card"><div class="card-head"><div><h2>本周期可带走的结论</h2><p class="sub">只说在本问题集、本平台、本周期观察到什么</p></div></div>
+              <div class="split">
+                <div><h3>允许这样写</h3><p>「同一问题集、同平台、同口径，基线期提及率 8.3%，本期 22.5%，n=240，95%CI 不重叠；本周期只改了 3 个重点页的答案前置段落，归因等级 B。」</p></div>
+                <div><h3>不允许这样写</h3><p>「本平台使提及率提升 171%」「采用本方法可提升 X%」「竞品份额排名第 2」——承诺提升、确定性排名、把相关写成因果，均属红线。</p></div>
+              </div>
+            </section>
+          </div>
+          <div class="col">
+            <section class="card"><div class="card-head"><div><h2>可比性 9 项检查</h2><p class="sub">条件不够，只能说「观察到变化」</p></div></div>
+              <table class="tbl" style="margin-top:0"><thead><tr><th>检查项</th><th>结果</th></tr></thead><tbody>
+                <tr><td>同一组问题</td><td><span class="tag ok">✓ 一致</span></td></tr><tr><td>采样次数接近</td><td><span class="tag ok">✓ 一致</span></td></tr>
+                <tr><td>平台相同</td><td><span class="tag ok">✓ 一致</span></td></tr><tr><td>模型版本变化</td><td><span class="tag warn">⚠ 已标断点</span></td></tr>
+                <tr><td>提问方式变化</td><td><span class="tag ok">✓ 未变</span></td></tr><tr><td>地区语言一致</td><td><span class="tag ok">✓ 一致</span></td></tr>
+                <tr><td>数据质量变化</td><td><span class="tag warn">⚠ 平台 C 失败</span></td></tr><tr><td>只改一处</td><td><span class="tag ok">✓ 3 个重点页</span></td></tr>
+                <tr><td>对照组可比</td><td><span class="tag neutral">未设置</span></td></tr></tbody></table>
+              <div class="card-foot">归因等级 <strong>B · 前后改善且条件可比</strong>。不得把时间先后解释为因果。</div>
+            </section>
+          </div>
+        </div>
+        <table class="tbl" id="tblPerf" hidden><caption class="sr-only">效果分析数据表</caption><thead><tr><th>指标</th><th>基线</th><th>本期</th><th>绝对变化</th><th>n</th><th>归因等级</th></tr></thead><tbody><tr><td>提及率</td><td>8.3%</td><td>22.5%</td><td>+14.2pp</td><td>240</td><td>B</td></tr><tr><td>推荐率</td><td>5.0%</td><td>11.7%</td><td>+6.7pp</td><td>240</td><td>B</td></tr></tbody></table>
+      </section>
+
+      <!-- ============ 视图 5 · 指标 / 诊断详情（主区内，由 JS 渲染） ============ -->
+      <section class="view" data-view="detail" aria-label="指标口径与证据详情" id="detailView"></section>
+
+      <!-- ============ 视图 6 · 其余 14 个路由的独立页面（由 JS 渲染） ============ -->
+      <section class="view" data-view="page" aria-label="功能页面" id="pageView"></section>
+    </main>
+
+    <footer class="site-foot"><span>GEO 智能工作平台 V3.0 · 界面设计原型</span><span>数据环境：DEMO 演示数据 · 生产 / 演示 / 测试三类环境物理隔离</span></footer>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+  'use strict';
+  var $=function(s,r){return (r||document).querySelector(s)},
+      $$=function(s,r){return Array.prototype.slice.call((r||document).querySelectorAll(s))};
+  var toast=$('#toast'),side=$('#sidebar'),tmr,curView='workspace',curKey='',detailBack={v:'workspace',k:'',label:'可见性总览'};
+  function say(m){toast.textContent=m;toast.classList.add('on');clearTimeout(tmr);tmr=setTimeout(function(){toast.classList.remove('on')},2800)}
+  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+  /* ---------------- 视图切换：所有入口都切换右侧主区 ---------------- */
+  var NAMES={workspace:'可见性总览',monitor:'GEO 监测',diagnosis:'GEO 诊断',performance:'效果分析'};
+  function setCrumb(label,mid){
+    $('#crumbNow').textContent=label;
+    var m=$('#crumbMid'),s=$('#crumbSep');
+    if(mid){m.hidden=false;s.hidden=false;m.textContent=mid}else{m.hidden=true;s.hidden=true}
+  }
+  function switchView(v,key){
+    if(v==='page'){if(key){curKey=key;renderPage(key)}}
+    $$('.view').forEach(function(e){e.classList.toggle('active',e.dataset.view===v)});
+    if(v!=='detail'){
+      $$('.nav-item').forEach(function(e){e.classList.remove('active')});
+      var sel=v==='page'?'.nav-item[data-key="'+key+'"]':'.nav-item[data-view="'+v+'"]:not([data-key])';
+      var n=$(sel);if(n)n.classList.add('active');
+    }
+    var label=v==='page'?(PAGES[key]||{}).title||'功能页面':v==='detail'?detailTitle:NAMES[v]||'可见性总览';
+    setCrumb(label,v==='detail'?detailBack.label:null);
+    curView=v;side.classList.remove('open');
+    $('#costPanel').hidden=true;
+    window.scrollTo({top:0,behavior:'smooth'});
+  }
+  $$('.nav-item[data-view]').forEach(function(b){
+    b.addEventListener('click',function(){switchView(b.dataset.view,b.dataset.key||'')});
+  });
+  $('#menuBtn').addEventListener('click',function(){side.classList.toggle('open')});
+  $('#crumbMid').addEventListener('click',function(){backFromDetail()});
+  function goPage(k){switchView('page',k)}
+
+  /* ---------------- 内联数据表展开（主区内） ---------------- */
+  function bindTables(root){
+    $$('[data-table]',root).forEach(function(b){
+      if(b.dataset.bound)return;b.dataset.bound='1';
+      b.addEventListener('click',function(e){
+        e.stopPropagation();e.preventDefault();
+        var t=document.getElementById(b.dataset.table);if(!t)return;
+        t.hidden=!t.hidden;b.textContent=t.hidden?'查看数据表':'收起数据表';
+        b.setAttribute('aria-expanded',String(!t.hidden));
+      });
+    });
+    $$('[data-stop]',root).forEach(function(el){
+      if(el.dataset.sbound)return;el.dataset.sbound='1';
+      el.addEventListener('click',function(e){e.stopPropagation()});
+    });
+  }
+
+  /* ---------------- 图表生成器（全部 DEMO 数据） ---------------- */
+  var gid=0;
+  function fmtY(v,u){return (Math.round(v*10)/10)+(u||'')}
+  function svgLine(b){
+    var W=760,H=280,L=56,R=26,T=22,B=44,max=b.max||50,min=b.min||0;
+    var labels=b.labels||[],series=b.series||[],id='gl'+(++gid);
+    var x=function(i){return L+(W-L-R)*(labels.length<2?0:i/(labels.length-1))};
+    var y=function(v){return T+(H-T-B)*(1-(v-min)/(max-min))};
+    var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(b.aria||'趋势折线图')+'"><defs>';
+    series.forEach(function(se,i){if(se.fill)s+='<linearGradient id="'+id+'f'+i+'" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="'+se.color+'" stop-opacity=".22"/><stop offset="100%" stop-color="'+se.color+'" stop-opacity="0"/></linearGradient>'});
+    s+='</defs>';
+    for(var i=0;i<=4;i++){
+      var v=min+(max-min)*(4-i)/4,yy=T+(H-T-B)*i/4;
+      s+='<line x1="'+L+'" y1="'+yy.toFixed(1)+'" x2="'+(W-R)+'" y2="'+yy.toFixed(1)+'" stroke="#EDF1F7" stroke-width="1"/>';
+      s+='<text x="'+(L-12)+'" y="'+(yy+5).toFixed(1)+'" text-anchor="end" fill="#5F6B7E" font-size="13" font-weight="500">'+fmtY(v,b.unit)+'</text>';
+    }
+    if(b.marker){
+      var mx=x(b.marker.at);
+      s+='<line x1="'+mx.toFixed(1)+'" y1="'+T+'" x2="'+mx.toFixed(1)+'" y2="'+(H-B)+'" stroke="#9A6316" stroke-dasharray="5 4"/>';
+      s+='<text x="'+(mx+8).toFixed(1)+'" y="'+(T+16)+'" fill="#9A6316" font-size="12" font-weight="700">'+esc(b.marker.text)+'</text>';
+    }
+    series.forEach(function(se,si){
+      var pts=se.pts.map(function(v,i){return x(i).toFixed(1)+','+y(v).toFixed(1)}).join(' ');
+      if(se.fill)s+='<polygon points="'+L+','+(H-B)+' '+pts+' '+x(se.pts.length-1).toFixed(1)+','+(H-B)+'" fill="url(#'+id+'f'+si+')"/>';
+      s+='<polyline points="'+pts+'" fill="none" stroke="'+se.color+'" stroke-width="'+(se.width||3)+'" stroke-linecap="round" stroke-linejoin="round"'+(se.dash?' stroke-dasharray="6 5"':'')+'/>';
+      if(!se.dash)se.pts.forEach(function(v,i){s+='<circle cx="'+x(i).toFixed(1)+'" cy="'+y(v).toFixed(1)+'" r="'+(i===se.pts.length-1?6:4.5)+'" fill="#fff" stroke="'+se.color+'" stroke-width="2.5"/>'});
+      if(se.tag){
+        var lx=Math.min(W-R-40,Math.max(L+40,x(se.pts.length-1))),ly=y(se.pts[se.pts.length-1]);
+        s+='<g><rect x="'+(lx-38)+'" y="'+(ly-42)+'" width="76" height="30" rx="7" fill="'+se.color+'"/><text x="'+lx+'" y="'+(ly-22)+'" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">'+esc(se.tag)+'</text></g>';
+      }
+    });
+    labels.forEach(function(l,i){s+='<text x="'+x(i).toFixed(1)+'" y="'+(H-14)+'" text-anchor="middle" fill="#5F6B7E" font-size="13" font-weight="500">'+esc(l)+'</text>'});
+    return s+'</svg>';
+  }
+  function svgBar(b){
+    var W=760,H=280,L=56,R=26,T=22,B=44,max=b.max||50;
+    var labels=b.labels||[],groups=b.groups||[],plotW=W-L-R,plotH=H-T-B;
+    var step=plotW/labels.length,gw=Math.min(52,(step-18)/groups.length),gap=8;
+    var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+esc(b.aria||'分组柱状图')+'">';
+    for(var i=0;i<=4;i++){
+      var v=max*(4-i)/4,yy=T+plotH*i/4;
+      s+='<line x1="'+L+'" y1="'+yy.toFixed(1)+'" x2="'+(W-R)+'" y2="'+yy.toFixed(1)+'" stroke="#EDF1F7" stroke-width="1"/>';
+      s+='<text x="'+(L-12)+'" y="'+(yy+5).toFixed(1)+'" text-anchor="end" fill="#5F6B7E" font-size="13" font-weight="500">'+fmtY(v,b.unit)+'</text>';
+    }
+    labels.forEach(function(l,i){
+      var total=groups.length*gw+(groups.length-1)*gap,start=L+step*i+step/2-total/2;
+      groups.forEach(function(g,gi){
+        var v=g.vals[i],h=Math.max(2,plotH*v/max),bx=start+gi*(gw+gap),by=T+plotH-h;
+        s+='<rect x="'+bx.toFixed(1)+'" y="'+by.toFixed(1)+'" width="'+gw.toFixed(1)+'" height="'+h.toFixed(1)+'" rx="6" fill="'+g.color+'"/>';
+        s+='<text x="'+(bx+gw/2).toFixed(1)+'" y="'+(by-8).toFixed(1)+'" text-anchor="middle" fill="#4A5768" font-size="12" font-weight="700">'+esc(String(v))+esc(b.unit||'')+'</text>';
+      });
+      s+='<text x="'+(L+step*i+step/2).toFixed(1)+'" y="'+(H-14)+'" text-anchor="middle" fill="#5F6B7E" font-size="13" font-weight="500">'+esc(l)+'</text>';
+    });
+    return s+'</svg>';
+  }
+  function svgDonut(b){
+    var segs=b.segs||[],total=segs.reduce(function(a,c){return a+c.v},0)||1;
+    var r=74,cx=130,cy=120,C=2*Math.PI*r,off=0;
+    var s='<svg viewBox="0 0 260 240" role="img" aria-label="'+esc(b.aria||'占比环形图')+'">';
+    s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="#EFF3F8" stroke-width="26"/>';
+    segs.forEach(function(g){
+      var len=C*g.v/total;
+      s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+g.color+'" stroke-width="26" stroke-dasharray="'+len.toFixed(2)+' '+(C-len).toFixed(2)+'" stroke-dashoffset="'+(-off).toFixed(2)+'" transform="rotate(-90 '+cx+' '+cy+')"/>';
+      off+=len;
+    });
+    s+='<text x="'+cx+'" y="'+(cy+2)+'" text-anchor="middle" fill="#14202F" font-size="30" font-weight="700">'+esc(b.center||'')+'</text>';
+    s+='<text x="'+cx+'" y="'+(cy+24)+'" text-anchor="middle" fill="#5F6B7E" font-size="12">'+esc(b.centerSub||'')+'</text>';
+    return s+'</svg>';
+  }
+  function legend(b){return '<div class="chart-legend">'+b.series.map(function(se){return '<span><i style="border-color:'+se.color+(se.dash?';border-top-style:dashed':'')+'"></i>'+esc(se.name)+'</span>'}).join('')+'</div>'}
+  function foot(f){return f&&f.length?'<div class="card-foot foot-note">'+f.map(function(x){return '<span><b>'+esc(x[0])+'</b> '+esc(x[1])+'</span>'}).join('')+'</div>':''}
+
+  function renderBlock(b){
+    var h='<section class="card"><div class="card-head"><div><h2>'+esc(b.title)+'</h2><p class="sub">'+esc(b.sub||'')+'</p></div>'+(b.link?'<button class="link" data-table="'+b.link+'">查看数据表</button>':'')+'</div>';
+    if(b.kind==='line'){h+='<div class="chart-area">'+svgLine(b)+'</div>'+legend(b)+foot(b.foot)}
+    else if(b.kind==='bar'){h+='<div class="chart-area">'+svgBar(b)+'</div><div class="chart-legend">'+b.groups.map(function(g){return '<span><i class="sq" style="background:'+g.color+'"></i>'+esc(g.name)+'</span>'}).join('')+'</div>'+foot(b.foot)}
+    else if(b.kind==='donut'){
+      h+='<div class="donut-wrap"><div>'+svgDonut(b)+'</div><div class="donut-legend">'+b.segs.map(function(g){return '<div><i style="background:'+g.color+'"></i>'+esc(g.l)+'<b>'+esc(g.t||g.v)+'</b></div>'}).join('')+'</div></div>'+foot(b.foot)}
+    else if(b.kind==='hbar'){
+      h+='<div class="stack-list">'+b.rows.map(function(r){return '<div class="bar-row"><span>'+esc(r.l)+'</span><div class="bar-track"><i style="width:'+Math.min(100,r.p)+'%;background:'+r.c+'"></i></div><span class="bar-val">'+esc(r.v)+'</span>'+(r.n?'<span class="bar-note">'+esc(r.n)+'</span>':'')+'</div>'}).join('')+'</div>'+foot(b.foot)}
+    else if(b.kind==='table'){
+      h+='<table class="tbl" style="margin-top:0"><thead><tr>'+b.head.map(function(x){return '<th>'+esc(x)+'</th>'}).join('')+'</tr></thead><tbody>'+
+        b.rows.map(function(r){return '<tr>'+r.map(function(c){return '<td>'+c+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>'+foot(b.foot)}
+    else if(b.kind==='check'){
+      h+='<ul class="check-list">'+b.items.map(function(it){return '<li><span class="mk '+it.s+'">'+(it.s==='y'?'✓':it.s==='w'?'!':'○')+'</span><span>'+esc(it.t)+(it.n?'<small>'+esc(it.n)+'</small>':'')+'</span></li>'}).join('')+'</ul>'+foot(b.foot)}
+    h+='</section>';return h;
+  }
+
+  /* ---------------- 14 个路由的独立页面配置（全部 DEMO 数据） ---------------- */
+  var C1='#1B4D8F',C2='#5B8DEF',C3='#9FBFEF',C4='#C9DCF6',OK='#0B7A57',WA='#9A6316',GR='#94A3B8';
+  var PAGES={
+    industry:{eyebrow:'Research · 01 发现',title:'行业研究',lede:'行业画像、公开资料与证据等级登记，为问题集设计提供可追溯的输入。',
+      kpis:[{l:'覆盖细分场景',v:'18',u:'个',d:'已登记 18 / 目标 24'},{l:'行业问题',v:'64',u:'题',d:'冻结版本 v3.2'},{l:'已登记来源',v:'27',u:'条',d:'E2 / E3 分级留痕'},{l:'待核验',v:'5',u:'条',d:'证据不足，不生成结论'}],
+      main:{kind:'line',title:'行业提问热度趋势',sub:'近 8 周 · 同一关键词集 · 只描述观察到变化',aria:'行业提问热度趋势折线图',labels:['W1','W2','W3','W4','W5','W6','W7','W8'],max:60,unit:'',
+        series:[{name:'品类选购',color:C1,pts:[22,25,24,29,33,31,38,42],fill:true,tag:'42'},{name:'技术方案',color:C2,pts:[14,15,18,17,21,23,22,27]}],
+        marker:{at:5,text:'口径 v3.2 冻结'},foot:[['样本量','每周 n=60'],['口径版本','v3.2'],['禁止','不得外推为行业整体搜索量']]},
+      side:{kind:'hbar',title:'证据来源等级分布',sub:'E1 原始回答 / E2 企业资料 / E3 第三方 / E4 系统推断',rows:[
+        {l:'E1 原始回答',p:82,v:'82%',c:C1,n:'逐字留存，可下钻到回答原文'},
+        {l:'E2 企业资料',p:64,v:'64%',c:C2,n:'官网、工商、产品手册'},
+        {l:'E3 第三方',p:41,v:'41%',c:C3,n:'行业媒体与目录，需标注发布时间'},
+        {l:'E4 系统推断',p:12,v:'12%',c:C4,n:'不作独立事实证据'}],
+        foot:[['规则','E4 不得单独支撑结论'],['留痕','每条来源标注采集时间与 URL']]},
+      blocks:['行业画像与趋势时间轴（标口径版本断点）','竞品公开资料档案与来源等级','案例库 / 知识库列表与检索','来源登记与证据等级标注，变更留痕'],
+      action:'新增来源登记'},
+
+    projects:{eyebrow:'Research · 01 发现',title:'企业与项目',lede:'企业、品牌、产品、网站、竞对五类实体分列管理；项目切换同步改变问题集与数据环境。',
+      kpis:[{l:'登记实体',v:'12',u:'个',d:'五类分列，不混用'},{l:'品牌',v:'3',u:'个',d:'含别名与产品名映射'},{l:'产品',v:'8',u:'个',d:'关联官网与资料页'},{l:'数据环境',v:'3',u:'类',d:'生产 / 演示 / 测试物理隔离'}],
+      main:{kind:'table',title:'实体登记表',sub:'实体类型 / 别名与域名 / 关联问题集 / 状态',head:['类型','名称','别名 / 域名','关联问题集','状态'],rows:[
+        ['企业','华辰工业','huachen-ind.example.com','Q-SET-01','<span class="tag ok">✓ 已核验</span>'],
+        ['品牌','华辰 / Huachen','3 个别名','Q-SET-01','<span class="tag ok">✓ 已核验</span>'],
+        ['产品','袋式除尘 D 系列','/products/d','Q-SET-02','<span class="tag ok">✓ 已核验</span>'],
+        ['竞对','竞品甲','2 个别名','Q-SET-03','<span class="tag warn">⚠ 待复核</span>'],
+        ['网站','官网 / 帮助中心','2 个域名','Q-SET-01','<span class="tag neutral">资料不全</span>']],
+        foot:[['规则','实体识别置信度 0.60—0.80 进人工复核队列'],['禁止','不得把搜索结果页当成 AI 引用']]},
+      side:{kind:'check',title:'项目环境检查',sub:'切换项目前必须确认的三项',items:[
+        {t:'data_environment 标签一致',s:'y',n:'当前 demo，切换后图表与表格同时刷新'},
+        {t:'问题集版本已冻结',s:'y',n:'Q-SET-01 v3.2 · 2026-11-01 冻结'},
+        {t:'竞品组已绑定',s:'w',n:'竞品乙缺少官网域名，建议补齐后再对比'},
+        {t:'权限边界确认',s:'n',n:'跨项目数据不可混算，需二次确认'}],
+        foot:[['留痕','项目切换记录操作人与时间']]},
+      blocks:['五类实体分列与关系图','项目切换器与 data_environment 标签','项目档案与关联问题集','变更留痕与权限边界'],
+      action:'新增实体'},
+
+    opportunity:{eyebrow:'Opportunity · 02 发现',title:'商业机会',lede:'从问题反查商业场景，6 维评分只用于排序，不代表因果与承诺。',
+      kpis:[{l:'机会清单',v:'24',u:'条',d:'问题 → 意图 → 场景'},{l:'P0 优先',v:'3',u:'条',d:'得分 ≥ 80'},{l:'已转项目',v:'7',u:'条',d:'回写问题库'},{l:'待评估',v:'14',u:'条',d:'证据不足，标待验证'}],
+      main:{kind:'donut',title:'机会优先级分布',sub:'按 4.3.2 加权得分分档 · 权重为可校准默认值',aria:'机会优先级占比环形图',center:'24',centerSub:'条机会',
+        segs:[{l:'P0 立即处理',v:3,color:'#B43427',t:'3 条'},{l:'P1 本周期',v:7,color:WA,t:'7 条'},{l:'P2 排期',v:9,color:C2,t:'9 条'},{l:'待验证',v:5,color:C4,t:'5 条'}],
+        foot:[['权重','影响 30 / 严重 25 / 证据 20 / 可行 15 / 时效 10'],['说明','得分只用于排序，不是行业评分']]},
+      side:{kind:'hbar',title:'6 维评分示例',sub:'OPP-0012 · 工业除尘选型对比',rows:[
+        {l:'商业影响',p:90,v:'90',c:C1},{l:'问题频次',p:78,v:'78',c:C1},{l:'竞争强度',p:64,v:'64',c:C2},
+        {l:'证据可信度',p:55,v:'55',c:C2},{l:'可行性',p:48,v:'48',c:C3},{l:'时效性',p:36,v:'36',c:C4}],
+        foot:[['提示','初始权重需按行业校准'],['禁止','不得把得分写成收益预测']]},
+      blocks:['机会清单（问题 → 意图 → 商业场景）','6 维机会评分（标明初始权重需校准）','优先级矩阵（4.3.2 得分）','机会转项目，回写问题库并留痕'],
+      action:'新建机会'},
+
+    questions:{eyebrow:'Research · 02 发现',title:'问题库管理',lede:'五类问题分组、版本冻结与变更留痕；同口径复测必须引用同一冻结版本。',
+      kpis:[{l:'冻结版本',v:'v3.2',u:'',d:'2026-11-01'},{l:'核心问题',v:'20',u:'题',d:'同口径复测基线'},{l:'提问变体',v:'60',u:'条',d:'3 平台 × 1 轮'},{l:'变更留痕',v:'8',u:'次',d:'含操作人与时间'}],
+      main:{kind:'bar',title:'五类问题分布',sub:'按意图分组 · 每组标注 promptVersion',aria:'五类问题数量柱状图',labels:['品类选购','品牌比较','技术方案','价格咨询','售后风险'],max:8,unit:' 题',
+        groups:[{name:'当前版本 v3.2',color:C1,vals:[6,5,4,3,2]},{name:'上版本 v3.1',color:C4,vals:[6,4,4,4,2]}],
+        foot:[['冻结','v3.2 · 20 题'],['禁止','不同版本不做历史趋势比较']]},
+      side:{kind:'check',title:'冻结前检查表',sub:'T1.1 问题集规范',items:[
+        {t:'五类问题覆盖完整',s:'y',n:'品类 / 比较 / 方案 / 价格 / 风险'},
+        {t:'提问方式一致',s:'y',n:'地区、语言、人称已固定'},
+        {t:'promptVersion 已绑定',s:'y',n:'P-20261101-03'},
+        {t:'对照组已设置',s:'w',n:'本周期未设置对照组，归因等级受限'},
+        {t:'变更审批完成',s:'y',n:'复核人：陈 · 11-01 14:22'}],
+        foot:[['留痕','每次变更生成新版本，不覆盖旧版本']]},
+      blocks:['五类问题分组与检索','版本冻结与变更留痕','导入导出与 promptVersion 溯源','同口径复测的基线入口'],
+      action:'冻结新版本'},
+
+    competitors:{eyebrow:'Monitor · 03 诊断',title:'竞品对比',lede:'同问题、同平台、同周期的五维对比；份额差距用百分点表述，不写确定性排名。',
+      kpis:[{l:'对比竞品',v:'4',u:'个',d:'含我方共 5 个品牌'},{l:'同问题集',v:'20',u:'题',d:'Q-SET-01 v3.2'},{l:'我方 SoV',v:'31.5',u:'%',d:'三类份额分列'},{l:'与首位差距',v:'+4.2',u:'pp',d:'仅描述本周期观察'}],
+      main:{kind:'bar',title:'五维提及率对比',sub:'同问题集 · 3 平台 · n=240 · 单位 %',aria:'我方与竞品五维提及率分组柱状图',labels:['品类选购','品牌比较','技术方案','价格咨询','售后风险'],max:50,unit:'%',
+        groups:[{name:'我方',color:C1,vals:[41,38,18,44,9]},{name:'竞品均值',color:C3,vals:[33,29,14,31,7]}],
+        foot:[['规则','推荐差距用百分点，不用倍数'],['禁止','不得写「排名第 2」']]},
+      side:{kind:'table',title:'SoV 三类份额',sub:'引用份额 / 推荐份额 / 首选份额分列',head:['类别','我方','竞品均值','口径'],rows:[
+        ['引用份额','31.5%','27.3%','v1.4'],['推荐份额','18.3%','15.1%','v1.3'],['首选份额','6.7%','5.9%','v1.1'],
+        ['平台 C','N/A','N/A','RATE_LIMITED']],
+        foot:[['说明','N/A 不等于 0%，限流平台不计入分母']]},
+      blocks:['同问题 / 同平台 / 同周期的五维对比','SoV 三类份额分列（引用 / 推荐 / 首选）','推荐差距用百分点表述','引用源下钻到竞品明细，标证据等级'],
+      action:'新增对比组'},
+
+    review:{eyebrow:'Diagnosis · 04 诊断',title:'人工复核队列',lede:'AI 不自行拍板：实体识别置信度不足与证据可信度不足的项，必须由人确认并留操作人与时间。',
+      kpis:[{l:'待复核',v:'7',u:'项',d:'按提交时间排序'},{l:'置信度区间',v:'0.60—0.80',u:'',d:'需人工判定'},{l:'超时未处理',v:'0',u:'项',d:'SLA 24 小时'},{l:'已回写指标',v:'12',u:'项',d:'生成新指标快照'}],
+      main:{kind:'table',title:'复核清单',sub:'结论可回写指标，原始回答不可覆盖',head:['编号','复核类型','置信度','关联证据','状态'],rows:[
+        ['RV-0081','品牌实体别名归属','0.68','E1 原始回答 3 条','<span class="tag warn">⚠ 待判定</span>'],
+        ['RV-0082','推荐语义 9 值归类','0.72','E1 + E3','<span class="tag warn">⚠ 待判定</span>'],
+        ['RV-0083','引用域名归属','0.61','E3 第三方','<span class="tag warn">⚠ 待判定</span>'],
+        ['RV-0079','成立年份事实冲突','0.91','E1 + E2','<span class="tag ok">✓ 已确认</span>'],
+        ['RV-0080','PARSE_FAILED 原文留存','—','E1 原始回答','<span class="tag neutral">待验证</span>']],
+        foot:[['规则','E4 系统推断不作独立事实证据'],['留痕','结论记录操作人、时间、前后值']]},
+      side:{kind:'hbar',title:'复核状态分布',sub:'本周期 20 项',rows:[
+        {l:'已确认',p:60,v:'12',c:OK},{l:'待判定',p:25,v:'5',c:WA},{l:'已驳回',p:10,v:'2',c:'#B43427'},{l:'待验证',p:5,v:'1',c:GR}],
+        foot:[['说明','驳回项保留原值并标注原因']]},
+      blocks:['实体识别置信度 0.60—0.80 的待判定项','证据可信度不足的复核项','结论留操作人与时间，可回写指标','AI 不得自行拍板，四分开呈现'],
+      action:'开始复核'},
+
+    strategy:{eyebrow:'Content · 05 执行',title:'内容策略',lede:'从低效问题反查内容缺口；每条建议绑定问题 ID 与证据 ID，候选处方须人工确认。',
+      kpis:[{l:'内容缺口',v:'11',u:'处',d:'按问题类别归集'},{l:'检查表项',v:'10',u:'项',d:'T1.2 十条格式规范'},{l:'绑定证据',v:'11',u:'条',d:'每条建议可下钻'},{l:'待人工确认',v:'4',u:'条',d:'未确认不转工单'}],
+      main:{kind:'hbar',title:'内容缺口分布',sub:'按低效问题类别归集 · 只表示待补内容数量',rows:[
+        {l:'答案前置段落',p:90,v:'9 处',c:C1,n:'缺 40—60 词 TL;DR'},
+        {l:'FAQ 结构化',p:70,v:'7 处',c:C1,n:'缺自包含可摘录问答'},
+        {l:'参数表 / 规格',p:60,v:'6 处',c:C2,n:'关键选型参数未成表'},
+        {l:'Schema JSON-LD',p:50,v:'5 处',c:C2,n:'Organization / Product 缺失'},
+        {l:'第三方引用',p:40,v:'4 处',c:C3,n:'需登记来源与发布时间'},
+        {l:'案例与佐证',p:30,v:'3 处',c:C4,n:'缺可核验的工况案例'}],
+        foot:[['规则','每条建议绑定问题 ID + 证据 ID'],['禁止','不得把建议写成效果承诺']]},
+      side:{kind:'check',title:'T1.2 格式检查表',sub:'以重点页 /products/d 为例',items:[
+        {t:'答案前置 40—60 词',s:'y'},{t:'自包含可摘录段落',s:'y'},{t:'FAQ 问答对',s:'w',n:'仅 2 组，建议补到 5 组'},
+        {t:'参数表格化',s:'y'},{t:'Schema.org JSON-LD',s:'n',n:'未部署，需人工确认后转工单'},
+        {t:'事实核验留痕',s:'y'}],
+        foot:[['说明','检查结果为 DEMO 演示值']]},
+      blocks:['从低效问题反查内容缺口','按 T1.2 十条格式规范生成检查表','每条建议绑定问题 ID + 证据 ID','候选处方需人工确认后才转工单'],
+      action:'生成检查表'},
+
+    content:{eyebrow:'Content · 06 执行',title:'内容生产',lede:'答案前置、自包含段落、FAQ 与 JSON-LD；事实核验 → 审核 → 资产登记三步不可跳过。',
+      kpis:[{l:'草稿',v:'9',u:'篇',d:'关联问题 ID'},{l:'已核验',v:'6',u:'篇',d:'事实核验通过'},{l:'已审核',v:'4',u:'篇',d:'人工审核通过'},{l:'已登记',v:'3',u:'篇',d:'资产登记完成'}],
+      main:{kind:'bar',title:'生产流程转化',sub:'各阶段篇数 · 不表示效果，只表示流程进度',aria:'内容生产各阶段篇数柱状图',labels:['草稿','事实核验','人工审核','资产登记','已上线'],max:10,unit:' 篇',
+        groups:[{name:'本周期',color:C1,vals:[9,6,4,3,2]},{name:'上周期',color:C4,vals:[7,5,4,2,1]}],
+        foot:[['规则','完成 ≠ 效果提升'],['留痕','每步记录操作人与时间']]},
+      side:{kind:'check',title:'发布前门禁',sub:'未通过不得进入下一阶段',items:[
+        {t:'事实核验通过',s:'y',n:'成立年份、参数与官网一致'},
+        {t:'答案前置段落存在',s:'y',n:'48 词 TL;DR'},
+        {t:'FAQ 覆盖 5 个高频问法',s:'w',n:'当前 3 个，需补齐'},
+        {t:'JSON-LD 校验通过',s:'w',n:'Organization 缺少 foundingDate'},
+        {t:'审核人签字',s:'n',n:'待审核'}],
+        foot:[['禁止','未核验内容不得发布']]},
+      blocks:['答案前置 40—60 词 TL;DR','自包含可摘录段落与 FAQ','Schema.org JSON-LD 检查','事实核验 → 审核 → 资产登记'],
+      action:'新建草稿'},
+
+    execute:{eyebrow:'Execute · 07 执行',title:'优化执行',lede:'工单看板 7 态、执行记录与复测入口；高风险操作人工确认，完成不等于效果提升。',
+      kpis:[{l:'工单总数',v:'15',u:'张',d:'本周期'},{l:'执行中',v:'4',u:'张',d:'可取消并留痕'},{l:'待复测',v:'3',u:'张',d:'冻结问题集'},{l:'已完成',v:'8',u:'张',d:'不代表效果改善'}],
+      main:{kind:'table',title:'工单看板',sub:'7 态流转 · 每张工单关联问题 ID 与证据 ID',head:['工单','类型','关联证据','状态','操作'],rows:[
+        ['WO-0131','官网答案前置','DIAG-001 / E1','<span class="tag ok">✓ 已完成</span>','<button class="link" data-inline="复测">发起复测</button>'],
+        ['WO-0132','成立年份统一','DIAG-001 / E2','<span class="tag warn">⚠ 执行中</span>','<button class="link" data-inline="进度">查看进度</button>'],
+        ['WO-0133','FAQ 补充','DIAG-002 / E1','<span class="tag warn">⚠ 执行中</span>','<button class="link" data-inline="进度">查看进度</button>'],
+        ['WO-0134','第三方信源登记','DIAG-003 / E3','<span class="tag neutral">待验证</span>','<button class="link" data-inline="证据">查看证据</button>'],
+        ['WO-0135','JSON-LD 部署','DIAG-004 / E4','<span class="tag neutral">待排期</span>','<button class="link" data-inline="排期">安排排期</button>']],
+        foot:[['规则','高风险操作先确认费用与回滚'],['留痕','取消记录不删除已保存回答']]},
+      side:{kind:'hbar',title:'工单状态分布',sub:'7 态中的 5 个主要状态',rows:[
+        {l:'已完成',p:53,v:'8',c:OK},{l:'执行中',p:27,v:'4',c:C1},{l:'待复测',p:20,v:'3',c:C2},
+        {l:'待验证',p:13,v:'2',c:WA},{l:'待排期',p:7,v:'1',c:GR}],
+        foot:[['说明','完成状态不触发任何效果结论']]},
+      blocks:['工单看板（7 态）','执行记录与复测入口','高风险操作人工确认','完成 ≠ 效果提升，归因需复测与对照'],
+      action:'新建工单'},
+
+    report:{eyebrow:'Performance · 08 验证',title:'项目报告',lede:'8 类报告导出，结论 + 证据 + 口径 + 归因等级四件套；报告保留所用数据版本。',
+      kpis:[{l:'报告类型',v:'8',u:'类',d:'按受众分层'},{l:'已导出',v:'6',u:'份',d:'本周期'},{l:'含归因等级',v:'6',u:'份',d:'无对照不写有效'},{l:'数据版本',v:'v1.4',u:'',d:'报告内锁定'}],
+      main:{kind:'table',title:'报告清单',sub:'导出时锁定数据版本与口径版本',head:['报告','受众','口径版本','归因等级','状态'],rows:[
+        ['可见性周报','项目组','v1.4','B','<span class="tag ok">✓ 已导出</span>'],
+        ['诊断结论报告','市场负责人','v1.2','—','<span class="tag ok">✓ 已导出</span>'],
+        ['竞品对比报告','战略','v1.4','—','<span class="tag ok">✓ 已导出</span>'],
+        ['内容策略报告','内容组','v1.3','—','<span class="tag ok">✓ 已导出</span>'],
+        ['效果归因报告','管理层','v1.4','B','<span class="tag warn">⚠ 待复核</span>'],
+        ['数据源健康报告','运维','v1.4','—','<span class="tag neutral">待生成</span>']],
+        foot:[['规则','报告保留所用数据版本与 batchId'],['禁止','不写「提升 X%」等承诺']]},
+      side:{kind:'line',title:'报告产出节奏',sub:'近 8 周导出份数',aria:'报告产出趋势折线图',labels:['W1','W2','W3','W4','W5','W6','W7','W8'],max:8,unit:' 份',
+        series:[{name:'已导出报告',color:C1,pts:[2,3,2,4,3,5,4,6],fill:true,tag:'6'}],
+        foot:[['说明','份数不代表项目成效']]},
+      blocks:['8 类报告导出与受众分层','结论 + 证据 + 口径 + 归因等级','复盘回流策略与诊断','报告保留所用数据版本与批次号'],
+      action:'导出报告'},
+
+    assistant:{eyebrow:'System · 基础能力',title:'AI 助手',lede:'识别当前页面与项目上下文；结论必须关联证据，不脱离业务数据凭一句话生成结论。',
+      kpis:[{l:'本周期会话',v:'12',u:'次',d:'绑定项目上下文'},{l:'关联证据',v:'12',u:'次',d:'100% 可下钻'},{l:'未关联证据',v:'0',u:'次',d:'门禁拦截'},{l:'登记为假设',v:'3',u:'条',d:'不作规则使用'}],
+      main:{kind:'check',title:'助手回答门禁',sub:'每次输出前逐项校验',items:[
+        {t:'已识别当前页面与项目',s:'y',n:'项目：华辰工业 · 2026 Q4 · demo'},
+        {t:'结论关联具体证据 ID',s:'y',n:'E1 原始回答 / E2 企业资料'},
+        {t:'事实 / 推测 / 建议 / 待验证 四分开',s:'y',n:'推测标置信度，不写成确定结论'},
+        {t:'不使用无来源静态数字',s:'y',n:'数字只消费 MetricPoint'},
+        {t:'外部结论登记为假设',s:'w',n:'3 条待人工确认，不得直接写成规则'},
+        {t:'不承诺提升与确定性排名',s:'y',n:'归因等级由复测与对照给出'}],
+        foot:[['门禁','由系统权限控制，不由提示词控制']]},
+      side:{kind:'table',title:'近期会话示例',sub:'均为 DEMO 演示内容',head:['问题','引用证据','处理方式'],rows:[
+        ['为什么推荐率偏低？','DIAG-002 / E1','给出候选处方，标待验证'],
+        ['官网引用率是多少？','无有效样本','答「暂无有效样本」，不填 0%'],
+        ['优化后提升了多少？','效果分析 / B 级','只给绝对变化 +14.2pp 与 CI'],
+        ['竞品排第几？','竞品对比 / v1.4','拒绝确定性排名，给份额分列']],
+        foot:[['说明','助手不自行计算指标']]},
+      blocks:['识别当前页面与项目上下文','结论必须关联证据，可下钻原文','不脱离业务数据凭一句话生成结论','事实 / 推测 / 建议 / 待验证四分开'],
+      action:'发起会话'},
+
+    sources:{eyebrow:'System · 数据源',title:'数据源登记',lede:'通道类型、健康状态与最后成功时间分列；平台无公开 API 不得假装已有。',
+      kpis:[{l:'登记通道',v:'4',u:'个',d:'按平台分列'},{l:'正常',v:'2',u:'个',d:'OFFICIAL_API'},{l:'降级',v:'1',u:'个',d:'BROWSER_AUTOMATION'},{l:'限流',v:'1',u:'个',d:'RATE_LIMITED'}],
+      main:{kind:'table',title:'采集通道登记表',sub:'6 种采集方式分别记录，不混算',head:['平台','采集方式','状态','最后成功','失败处理'],rows:[
+        ['平台 A','OFFICIAL_API','<span class="tag ok">✓ 正常</span>','11-18 09:20','—'],
+        ['平台 B','OFFICIAL_API','<span class="tag ok">✓ 正常</span>','11-18 09:18','—'],
+        ['Perplexity','BROWSER_AUTOMATION','<span class="tag warn">⚠ 降级</span>','11-18 08:52','原始回答留存，标 PARSE_FAILED'],
+        ['平台 C','OFFICIAL_API','<span class="tag danger">✕ 限流</span>','11-11 09:05','跳过，不计入分母']],
+        foot:[['规则','平台无公开 API 不得登记为 OFFICIAL_API'],['说明','搜索结果页不是 AI 引用']]},
+      side:{kind:'hbar',title:'通道状态占比',sub:'4 个通道 · 本周期',rows:[
+        {l:'正常',p:50,v:'2 / 4',c:OK},{l:'降级',p:25,v:'1 / 4',c:WA},{l:'限流',p:25,v:'1 / 4',c:'#B43427'}],
+        foot:[['权限','权限不足时说明缺什么权限 + 申请入口'],['禁止','入口不隐藏、不假装成功']]},
+      blocks:['通道类型 + 健康状态 + 最后成功时间','平台无公开 API 不得假装已有','采集方式 6 种分别记录','权限不足时说明缺什么权限 + 申请入口'],
+      action:'登记新通道'},
+
+    indicators:{eyebrow:'System · 口径',title:'指标注册表',lede:'编码、公式、分子分母、排除规则与版本号集中定义；前后端共用同一口径函数。',
+      kpis:[{l:'注册指标',v:'12',u:'个',d:'集中定义'},{l:'生效版本',v:'4',u:'个',d:'v1.1—v1.4'},{l:'已停用',v:'1',u:'个',d:'保留历史快照'},{l:'共用函数',v:'1',u:'套',d:'前后端一致'}],
+      main:{kind:'table',title:'指标定义',sub:'点击首页任一数字可在主区查看该指标的完整口径与证据',head:['metricCode','公式摘要','分子 / 分母','版本','状态'],rows:[
+        ['EXPOSURE_RATE','宽口径命中 ÷ 有效回答','150 / 240','v1.2','<span class="tag ok">✓ 生效</span>'],
+        ['BRAND_MENTION_RATE','提及回答 ÷ 有效回答','82 / 240','v1.4','<span class="tag ok">✓ 生效</span>'],
+        ['BRAND_RECOMMEND_RATE','明确推荐 ÷ 有效回答','44 / 240','v1.3','<span class="tag ok">✓ 生效</span>'],
+        ['BRAND_FIRST_CHOICE_RATE','首位推荐 ÷ 有效回答','16 / 240','v1.1','<span class="tag warn">⚠ 数据过期</span>'],
+        ['OFFICIAL_SITE_CITATION_RATE','官网引用 ÷ 有效回答','N/A','v1.0','<span class="tag neutral">暂无有效样本</span>']],
+        foot:[['规则','不同版本不做历史趋势比较'],['禁止','前端自行计算、四舍五入或合并指标']]},
+      side:{kind:'check',title:'口径变更检查',sub:'v1.3 → v1.4',items:[
+        {t:'变更说明与生效时间已记录',s:'y',n:'2026-11-15 00:00'},
+        {t:'历史快照保留',s:'y',n:'重新计算生成新快照，不改原始回答'},
+        {t:'图表标记版本断点',s:'y',n:'趋势图与监测图均已标注'},
+        {t:'前后端共用函数已同步',s:'y',n:'metricVersion 一致'},
+        {t:'旧版本已停用',s:'w',n:'保留只读，不参与当前汇总'}],
+        foot:[['留痕','口径变更需人工审批']]},
+      blocks:['编码 / 公式 / 分子分母 / 排除规则 / 版本号','口径版本变更留痕','不同版本不做历史趋势比较','前后端共用同一口径函数'],
+      action:'登记新指标'},
+
+    agents:{eyebrow:'System · 门禁',title:'能力门禁',lede:'能力状态四态、工具登记 10 字段；外部结论登记为假设而非规则，门禁由系统权限控制。',
+      kpis:[{l:'登记能力',v:'16',u:'项',d:'四态管理'},{l:'可用',v:'12',u:'项',d:'生产可用'},{l:'受限',v:'3',u:'项',d:'需授权'},{l:'停用',v:'1',u:'项',d:'保留记录'}],
+      main:{kind:'donut',title:'能力状态分布',sub:'可用 / 受限 / 待验证 / 停用 四态',aria:'能力状态四态占比环形图',center:'16',centerSub:'项能力',
+        segs:[{l:'可用',v:12,color:C1,t:'12 项'},{l:'受限',v:3,color:WA,t:'3 项'},{l:'待验证',v:0,color:C3,t:'0 项'},{l:'停用',v:1,color:GR,t:'1 项'}],
+        foot:[['规则','门禁由系统权限控制，不由提示词控制'],['说明','外部结论登记为假设，不写成规则']]},
+      side:{kind:'table',title:'工具登记（10 字段摘要）',sub:'节选 4 项',head:['能力','状态','权限范围','外部结论'],rows:[
+        ['answer_fetch','<span class="tag ok">✓ 可用</span>','项目内只读','不适用'],
+        ['metric_compute','<span class="tag ok">✓ 可用</span>','后端统一计算','不适用'],
+        ['content_publish','<span class="tag warn">⚠ 受限</span>','需人工确认','登记为假设'],
+        ['cross_project_join','<span class="tag neutral">停用</span>','禁止跨项目混算','登记为假设']],
+        foot:[['禁止','不得绕过门禁直接调用受限能力']]},
+      blocks:['能力状态四态（可用 / 受限 / 待验证 / 停用）','工具登记 10 字段','外部结论登记为假设而非规则','门禁由系统权限控制'],
+      action:'登记新能力'}
+  };
+
+  /* 补充图表：让每个独立页面都有与业务语义匹配的可视化表达，而非纯表格清单 */
+  var EXTRA={
+    projects:{kind:'donut',title:'实体类型分布',sub:'五类实体分列登记，不混用、不跨项目合并',aria:'实体类型占比环形图',center:'12',centerSub:'个实体',
+      segs:[{l:'产品',v:8,color:C1,t:'8 个'},{l:'品牌',v:3,color:C2,t:'3 个'},{l:'企业',v:1,color:C3,t:'1 个'}],
+      foot:[['说明','网站与竞对按关联关系登记，不并入实体总数'],['规则','别名字段单独维护']]},
+    review:{kind:'line',title:'待复核项变化',sub:'近 8 周 · 只表示队列长度，不表示复核质量',aria:'待复核项近八周变化折线图',
+      labels:['W1','W2','W3','W4','W5','W6','W7','W8'],max:12,unit:' 项',
+      series:[{name:'待复核项',color:C1,pts:[11,10,9,10,8,7,8,7],fill:true,tag:'7 项'}],
+      foot:[['SLA','24 小时内处理，当前超时 0 项'],['留痕','结论记录操作人与时间']]},
+    strategy:{kind:'bar',title:'T1.2 检查表通过率',sub:'按检查项统计 · 未通过项需人工确认后转工单',aria:'格式检查表通过率柱状图',
+      labels:['答案前置','自包含','FAQ','参数表','JSON-LD','事实核验'],max:100,unit:'%',
+      groups:[{name:'通过率',color:C1,vals:[92,88,60,85,35,95]}],
+      foot:[['说明','DEMO 演示值，生产以检查表实例为准'],['规则','未通过项不自动发布']]},
+    execute:{kind:'line',title:'工单流转趋势',sub:'近 8 周新建与完成张数 · 完成不代表效果提升',aria:'工单新建与完成趋势折线图',
+      labels:['W1','W2','W3','W4','W5','W6','W7','W8'],max:8,unit:' 张',
+      series:[{name:'新建',color:C1,pts:[2,3,2,4,3,4,3,5],fill:true,tag:'5 张'},{name:'完成',color:C2,pts:[1,2,2,3,3,4,3,4]}],
+      foot:[['规则','完成状态不触发效果结论'],['留痕','取消记录不删除已保存回答']]},
+    assistant:{kind:'bar',title:'会话证据关联数',sub:'每次会话引用的证据条数 · 0 条会被门禁拦截',aria:'会话关联证据数柱状图',
+      labels:['S1','S2','S3','S4','S5'],max:6,unit:' 条',
+      groups:[{name:'关联证据',color:C1,vals:[3,2,4,3,5]}],
+      foot:[['门禁','结论必须关联具体证据 ID'],['说明','DEMO 演示值']]},
+    sources:{kind:'line',title:'通道成功率',sub:'近 8 周有效采集占比 · 失败通道已跳过，不计入分母',aria:'采集通道成功率趋势折线图',
+      labels:['W1','W2','W3','W4','W5','W6','W7','W8'],max:100,unit:'%',
+      series:[{name:'成功率',color:OK,pts:[95,96,94,97,95,90,82,80],fill:true,tag:'80%'}],
+      foot:[['异常','W7 起平台 C 限流，只统计有效通道'],['禁止','不把失败算成「未提及」或 0%']]},
+    indicators:{kind:'bar',title:'四项核心指标当前值',sub:'同一口径函数计算 · 单位 % · 官网引用率暂无有效样本',aria:'四项核心指标当前值柱状图',
+      labels:['曝光率','提及率','推荐率','首选率'],max:70,unit:'%',
+      groups:[{name:'当前值',color:C1,vals:[62.5,34.2,18.3,6.7]}],
+      foot:[['空值','OFFICIAL_SITE_CITATION_RATE 暂无有效样本，不画 0 点'],['版本','v1.2 / v1.4 / v1.3 / v1.1 分别标注']]}
+  };
+  Object.keys(EXTRA).forEach(function(k){PAGES[k].extra=EXTRA[k]});
+
+  function kpiHtml(k){
+    return '<div class="kpi" data-inline="KPI:'+esc(k.l)+'" role="button" tabindex="0" aria-label="'+esc(k.l)+' '+esc(k.v)+'，查看指标注册表">'+
+      '<div class="kpi-top"><span class="kpi-label">'+esc(k.l)+'</span></div>'+
+      '<div class="kpi-main"><span class="kpi-val">'+esc(k.v)+(k.u?'<small>'+esc(k.u)+'</small>':'')+'</span></div>'+
+      '<div class="kpi-delta">'+esc(k.d)+'</div><p class="kpi-meta">DEMO 演示值 · 点击可查看口径注册表</p></div>';
+  }
+  function statusCard(){
+    return '<section class="card"><div class="card-head"><div><h2>口径与状态说明</h2><p class="sub">本页沿用全站统一的反黑盒约束</p></div></div>'+
+      '<ul class="check-list">'+
+      '<li><span class="mk y">✓</span><span>九种状态完整定义<small>首次使用 / 空数据 / 加载 / 执行中 / 成功 / 失败 / 部分成功 / 无权限 / 网络异常</small></span></li>'+
+      '<li><span class="mk y">✓</span><span>下钻链保持不变<small>KPI → 口径与证据 → 回答列表 → 原始回答四视图，全部在主区内</small></span></li>'+
+      '<li><span class="mk y">✓</span><span>空值不画 0<small>渲染「暂无有效样本」并给出原因与下一步动作</small></span></li>'+
+      '<li><span class="mk w">!</span><span>无隐藏入口、无空按钮<small>所有可见控件在本原型内均有落点</small></span></li></ul></section>';
+  }
+  function renderPage(key){
+    var p=PAGES[key]||PAGES.industry;
+    var h='<div class="page-head"><div><div class="eyebrow">'+esc(p.eyebrow)+'</div><h1>'+esc(p.title)+'</h1>'+
+      '<p class="lede">'+esc(p.lede)+'</p></div><div class="actions"><button class="range" data-inline="时间窗">近 7 天 ▾</button>'+
+      '<button class="btn" data-inline="导出">导出</button><button class="btn primary" data-inline="'+esc(p.action)+'">'+esc(p.action)+'</button></div></div>';
+    h+='<div class="sec-title"><span class="n">01</span>核心指标 · 点击任一卡片进入指标注册表</div><div class="kpi-row">'+p.kpis.map(kpiHtml).join('')+'</div>';
+    h+='<div class="sec-title sec-gap"><span class="n">02</span>数据视图</div>';
+    h+='<div class="dash"><div class="col">'+renderBlock(p.main)+(p.extra?renderBlock(p.extra):'')+'</div><div class="col">'+renderBlock(p.side)+statusCard()+'</div></div>';
+    h+='<div class="page-foot"><strong>页面规格 · 区块 01—04</strong><ol class="spec-grid">'+
+      p.blocks.map(function(b){return '<li>'+esc(b)+'</li>'}).join('')+'</ol>'+
+      '<p class="pf-note">数据与交付声明：本页为 UI 设计原型的演示页面，所有数值、图表、状态与列表均为<strong>明确标注的 DEMO 演示占位值</strong>，不接入真实后端、不参与指标计算、不得用于汇报。生产实现须由后端按 MetricPoint 契约统一计算，前端只消费不计算；三类数据环境以 data_environment 物理隔离。</p></div>';
+    var host=$('#pageView');host.innerHTML=h;bindTables(host);bindInline(host);
+  }
+
+  /* ---------------- 指标 / 诊断详情：主区内独立页面 ---------------- */
+  var M={
+    EXPOSURE_RATE:{n:'曝光率',v:'v1.2',val:'62.5%',num:'150',den:'240',ci:'[56.3, 68.3]',
+      f:'宽口径出现目标品牌的有效回答数 ÷ 有效回答总数 × 100%',
+      ex:'TIMEOUT / ERROR / RATE_LIMITED / BLOCKED / PARSE_FAILED / UNKNOWN 全部排除',role:'宽口径命中（名称 / 别名 / 产品名 / 域名 / 候选清单）'},
+    BRAND_MENTION_RATE:{n:'提及率',v:'v1.4',val:'34.2%',num:'82',den:'240',ci:'[28.5, 40.4]',
+      f:'提及目标品牌的有效回答数 ÷ 有效回答总数 × 100%',
+      ex:'同一回答出现 5 次品牌只算 1 个提及回答；失败任务不入分母',role:'NEUTRAL_MENTION'},
+    BRAND_RECOMMEND_RATE:{n:'推荐率',v:'v1.3',val:'18.3%',num:'44',den:'240',ci:'[13.9, 23.7]',
+      f:'明确推荐目标品牌的有效回答数 ÷ 有效回答总数 × 100%',
+      ex:'客观提及不算推荐；未明确排序不算首选',role:'POSITIVE_RECOMMEND'},
+    BRAND_FIRST_CHOICE_RATE:{n:'首选率',v:'v1.1',val:'6.7%',num:'16',den:'240',ci:'[4.1, 10.6]',
+      f:'明确处于第一推荐位置的有效回答数 ÷ 有效回答总数 × 100%',
+      ex:'不能按品牌出现先后判断首选；本卡片数据已过期，保留上次结果并标时间',role:'FIRST_CHOICE'},
+    'DIAG-001':{n:'品牌事实错误',v:'v1.0',val:'P0 · 得分 86',num:'8',den:'8',ci:'—',
+      f:'优先级 = 影响×0.30 + 严重×0.25 + 证据×0.20 + 可行性×0.15 + 时效×0.10',
+      ex:'权重为可校准默认值；得分只用于排序',role:'E1 原始回答 + E2 企业资料'},
+    'DIAG-002':{n:'推荐能力不足',v:'v1.0',val:'P0 · 得分 81',num:'7',den:'20',ci:'—',
+      f:'触发规则 B：提及率高、推荐率低',ex:'客观提及不算推荐',role:'E1 + E3'},
+    'DIAG-003':{n:'第三方信源不足',v:'v1.0',val:'P1 · 得分 67',num:'4',den:'20',ci:'—',
+      f:'触发规则 E：第三方信源引用不足',ex:'SEARCH_RESULT 不是 AI_CITATION；DERIVED 不作独立证据',role:'E3 · 待验证 4 项'},
+    'DIAG-004':{n:'官网内容格式',v:'v1.0',val:'P2 · 得分 52',num:'3',den:'20',ci:'—',
+      f:'触发规则 F：按 T1.2 十条 AI 可读格式规范逐项检查',ex:'E4 系统推断不作独立事实证据',role:'E4 · 置信度 低'}
+  };
+  var A=[
+    {p:'平台 A',t:'2026-11-18 09:14',ch:'OFFICIAL_API',role:'POSITIVE_RECOMMEND',
+     q:'「工业除尘设备选型时，国内有哪些厂商值得对比？」',
+     a:'在 200—500 mg/m³ 粉尘浓度的工况下，常见做法是先按处理风量与过滤风速选型号，再核对清灰方式。国内厂商里可以对比华辰工业、竞品甲与竞品乙：华辰工业提供袋式与滤筒两条产品线，官网公布了选型参数表与安装案例。建议按实际工况向三家分别索取工况核算表。',c:'引用：huachen-ind.example.com/select · 行业媒体 2 篇'},
+    {p:'平台 B',t:'2026-11-18 09:16',ch:'OFFICIAL_API',role:'NEUTRAL_MENTION',
+     q:'「华辰工业是哪一年成立的？」',
+     a:'公开资料里华辰工业的成立时间有不同说法：部分行业目录写 2012 年，企业官网的「关于我们」页面写 2008 年。若需要用于资质核验，建议以工商登记信息为准，不要直接采用二手资料。',c:'提及但无来源 · 已标记事实冲突 DIAG-001'},
+    {p:'Perplexity',t:'2026-11-18 08:52',ch:'BROWSER_AUTOMATION',role:'PARSE_FAILED',
+     q:'「袋式除尘器和滤筒除尘器怎么选？」',
+     a:'（本次解析结果为 PARSE_FAILED，以下为逐字保留的原始回答，未做摘要或美化）\n袋式…滤筒…[原始回答含格式异常，已按原样留存，等待人工复核]',c:'PARSE_FAILED · 已保留原文，不进分母'}
+  ];
+  var TABS=[['raw','原始回答'],['parsed','解析结果'],['struct','结构化字段'],['history','历史版本']];
+  var code='EXPOSURE_RATE',tab='raw',detailTitle='';
+  function defHtml(){
+    var m=M[code];
+    return '<section class="card"><div class="card-head"><div><h2>口径定义 · MetricPoint</h2><p class="sub">前端只消费后端计算的结果，不自行计算、四舍五入或合并指标</p></div></div>'+
+      '<div class="def"><dl><dt>当前值</dt><dd>'+esc(m.val)+'</dd><dt>公式</dt><dd class="formula">'+esc(m.f)+'</dd>'+
+      '<dt>分子 / 分母</dt><dd>'+esc(m.num)+' / '+esc(m.den)+'</dd><dt>排除规则</dt><dd>'+esc(m.ex)+'</dd>'+
+      '<dt>95% CI</dt><dd>'+esc(m.ci)+' · Wilson</dd><dt>口径版本</dt><dd>'+esc(m.v)+'</dd>'+
+      '<dt>批次 / 时间</dt><dd>B-20261118-04 · 2026-11-18 09:20</dd><dt>采集方式</dt><dd>官方 API / 浏览器自动化 分列</dd>'+
+      '<dt>语义角色</dt><dd>'+esc(m.role)+'</dd></dl></div>'+
+      '<div class="card-foot">以上字段与口径版本均为 DEMO 演示占位值，生产以指标注册表为准。</div></section>';
+  }
+  function tabBody(){
+    var m=M[code];
+    if(tab==='struct')return '<table class="tbl"><thead><tr><th>字段</th><th>值</th></tr></thead><tbody>'+
+      '<tr><td>metricCode</td><td>'+esc(code)+'</td></tr><tr><td>metricVersion</td><td>'+esc(m.v)+'</td></tr>'+
+      '<tr><td>value / num / den</td><td>'+esc(m.val)+' / '+esc(m.num)+' / '+esc(m.den)+'</td></tr>'+
+      '<tr><td>ciLow / ciHigh</td><td>'+esc(m.ci)+'</td></tr><tr><td>data_environment</td><td>demo</td></tr>'+
+      '<tr><td>batchId</td><td>B-20261118-04</td></tr></tbody></table>'+
+      '<p style="font-size:15px;color:var(--t2);margin:16px 0 0">前端只消费后端 MetricPoint，不自行计算、四舍五入或合并指标。空值渲染「暂无有效样本」，不画 0 点。</p>';
+    if(tab==='parsed')return '<p style="font-size:15px;line-height:24px;color:var(--t2);margin:0">品牌实体识别（五层策略）、推荐语义 9 值、引用域名归属、置信度分级。解析失败仍保留原文并标 PARSE_FAILED，不可被解析结果覆盖。实体识别置信度 0.60—0.80 的项进入人工复核队列，AI 不自行拍板。</p>'+
+      '<ul class="check-list" style="margin-top:16px"><li><span class="mk y">✓</span><span>品牌实体识别完成<small>5 层策略，别名与产品名映射</small></span></li>'+
+      '<li><span class="mk w">!</span><span>1 条 PARSE_FAILED<small>原始回答逐字留存，等待人工复核</small></span></li>'+
+      '<li><span class="mk y">✓</span><span>引用域名归属完成<small>SEARCH_RESULT 与 AI_CITATION 分开</small></span></li></ul>';
+    if(tab==='history')return '<p style="font-size:15px;line-height:24px;color:var(--t2);margin:0 0 16px">口径版本变更留痕、算法版本、原始回答哈希。重新计算生成新指标快照，不改原始回答；不同配置版本不做趋势比较。</p>'+
+      '<table class="tbl"><thead><tr><th>版本</th><th>生效时间</th><th>变更说明</th><th>状态</th></tr></thead><tbody>'+
+      '<tr><td>v1.4</td><td>11-15 00:00</td><td>提及判定收紧，同回答去重</td><td><span class="tag ok">✓ 生效</span></td></tr>'+
+      '<tr><td>v1.3</td><td>11-01 00:00</td><td>推荐语义 9 值扩展</td><td><span class="tag neutral">只读</span></td></tr>'+
+      '<tr><td>v1.2</td><td>10-15 00:00</td><td>宽口径命中规则调整</td><td><span class="tag neutral">只读</span></td></tr></tbody></table>';
+    return '<h3 style="font-size:18px;margin:0 0 16px;font-weight:700">原始回答（逐字保留）</h3>'+
+      A.map(function(a){return '<div class="answer"><div class="ah"><span class="tag neutral">'+esc(a.p)+'</span>'+
+        '<span class="tag brand">'+esc(a.ch)+'</span><span class="tag neutral">'+esc(a.role)+'</span>'+
+        '<span style="font-size:13px;color:var(--t3)">'+esc(a.t)+'</span></div>'+
+        '<p style="font-size:13px;color:var(--t3);margin:0 0 9px">'+esc(a.q)+'</p>'+
+        '<blockquote>'+esc(a.a)+'</blockquote><div class="af">'+esc(a.c)+'</div></div>'}).join('');
+  }
+  function renderDetail(){
+    var m=M[code];
+    var h='<button class="back-btn" id="detailBack">← 返回 '+esc(detailBack.label)+'</button>'+
+      '<div class="page-head"><div><div class="eyebrow">Evidence · 口径与证据</div><h1>'+esc(m.n)+' · 口径与证据</h1>'+
+      '<p class="lede">'+esc(code)+' · '+esc(m.v)+' · 口径、分子分母、置信区间与原始回答均在主区内呈现，不使用侧滑浮层。</p></div>'+
+      '<div class="actions"><button class="btn" data-inline="导出证据包">导出证据包</button><button class="btn primary" data-inline="查看全部回答">查看全部回答</button></div></div>'+
+      '<div class="detail-grid"><div class="col">'+defHtml()+
+      '<section class="card"><div class="card-head"><div><h2>证据四视图</h2><p class="sub">从口径下钻到原始回答，两步内到原文</p></div></div>'+
+      '<div class="tabs" role="tablist">'+TABS.map(function(t){return '<button role="tab" data-tab="'+t[0]+'" aria-selected="'+(tab===t[0])+'">'+t[1]+'</button>'}).join('')+'</div>'+
+      '<div id="tabBody">'+tabBody()+'</div></section></div>'+
+      '<div class="col"><section class="card"><div class="card-head"><div><h2>下钻链路</h2><p class="sub">全部在右侧主区内完成</p></div></div>'+
+      '<ul class="chain"><li><span class="sn">1</span><span>指标卡 / 诊断项<small>点击数字或「查看」进入本页</small></span></li>'+
+      '<li><span class="sn">2</span><span>口径定义<small>公式 / 分子分母 / 排除规则 / 版本</small></span></li>'+
+      '<li><span class="sn">3</span><span>回答列表<small>按平台、通道、语义角色分列</small></span></li>'+
+      '<li><span class="sn">4</span><span>四视图<small>原始 / 解析 / 结构化 / 历史版本</small></span></li></ul>'+
+      '<div class="card-foot">点击顶部「返回」或面包屑可回到来源页面。</div></section>'+
+      '<section class="card"><div class="card-head"><div><h2>数据说明</h2><p class="sub">DEMO 演示占位</p></div></div>'+
+      '<p style="font-size:15px;line-height:24px;color:var(--t2);margin:0">本页所有数值、回答文本、批次号与置信区间均为明确标注的 DEMO 演示占位值，不接入真实后端、不参与指标计算、不得用于汇报。生产环境由后端按 MetricPoint 契约统一计算，前端只消费不计算。</p></section></div></div>';
+    var host=$('#detailView');host.innerHTML=h;
+    $('#detailBack').addEventListener('click',backFromDetail);
+    $$('[data-tab]',host).forEach(function(b){b.addEventListener('click',function(){
+      tab=b.dataset.tab;
+      $$('[data-tab]',host).forEach(function(x){x.setAttribute('aria-selected',String(x.dataset.tab===tab))});
+      $('#tabBody').innerHTML=tabBody();
+    })});
+    bindInline(host);
+  }
+  function openDetail(c){
+    code=M[c]?c:'EXPOSURE_RATE';tab='raw';
+    var m=M[code];detailTitle=m.n+' · 口径与证据';
+    detailBack={v:curView==='page'?'page':'workspace',k:curKey,
+      label:curView==='page'?(PAGES[curKey]||{}).title||'功能页面':NAMES[curView]||'可见性总览'};
+    if(curView!=='page')detailBack.v=curView;
+    renderDetail();switchView('detail');
+  }
+  function backFromDetail(){
+    var b=detailBack;
+    switchView(b.v==='page'?'page':b.v,b.v==='page'?b.k:'');
+  }
+  $$('[data-drill]').forEach(function(b){
+    b.addEventListener('click',function(e){e.stopPropagation();e.preventDefault();openDetail(b.dataset.drill)});
+  });
+  $$('.kpi[role="button"]').forEach(function(k){
+    k.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();openDetail(k.dataset.drill)}});
+  });
+
+  /* ---------------- 内联确认面板 ---------------- */
+  $$('[data-cost]').forEach(function(b){b.addEventListener('click',function(){
+    var p=$('#costPanel');p.hidden=false;p.scrollIntoView({behavior:'smooth',block:'start'});
+  })});
+  $('#costCancel').addEventListener('click',function(){$('#costPanel').hidden=true});
+  $('#costConfirm').addEventListener('click',function(){
+    $('#costPanel').hidden=true;say('已确认采集 60 条回答（原型演示，未产生真实调用与费用）');
+  });
+
+  /* ---------------- 其余按钮：全部给明确反馈或跳转，无空按钮 ---------------- */
+  function inlineAct(a){
+    if(a.indexOf('KPI:')===0)goPage('indicators');
+    else if(a==='复测')say('复测任务已创建：冻结问题集 20 题，同平台同轮次');
+    else if(a==='进度')say('执行进度：可随时取消，取消记录留痕，已保存回答不删除');
+    else if(a==='证据')say('证据等级 E3 · 待验证 4 项，不生成确定性结论');
+    else if(a==='排期')say('已加入排期，需人工确认后转工单');
+    else if(a==='查看全部回答')say('回答列表：按平台、通道、语义角色分列（原型演示）');
+    else say(a+'：原型演示，未接入后端，不产生真实数据');
+  }
+  function bindInline(root){
+    $$('[data-inline]',root).forEach(function(b){
+      if(b.dataset.ibound)return;b.dataset.ibound='1';
+      b.addEventListener('click',function(){inlineAct(b.dataset.inline)});
+      if(b.getAttribute('role')==='button')b.addEventListener('keydown',function(e){
+        if(e.key==='Enter'||e.key===' '){e.preventDefault();inlineAct(b.dataset.inline)}
+      });
+    });
+  }
+  bindInline(document);
+  $('#projBtn').addEventListener('click',function(){say('项目切换器：切换后问题集、竞品组与数据环境随之切换')});
+  $('#avatarBtn').addEventListener('click',function(){say('账户：陈 · 项目管理员')});
+  $('#rangeBtn').addEventListener('click',function(){say('时间窗切换：图表与表格共用同一口径函数')});
+  ['#exportBtn','#exportBtn2'].forEach(function(s){var el=$(s);if(el)el.addEventListener('click',function(){say('报告导出：结论 + 证据 + 口径 + 归因等级（原型演示）')})});
+  $('#emptyAction').addEventListener('click',function(){goPage('questions')});
+  $('#allTodo').addEventListener('click',function(){goPage('execute')});
+  $('#reviewBtn').addEventListener('click',function(){goPage('review')});
+  $('#cancelTask').addEventListener('click',function(){say('复测已取消，取消记录已留痕，已保存的 112 条回答不删除')});
+  bindTables(document);
+})();
+</script>
+</body>
+</html>

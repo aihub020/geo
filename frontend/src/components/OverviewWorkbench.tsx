@@ -75,6 +75,7 @@ interface OverviewWorkbenchProps {
 
 interface WorkspaceFormValues {
   name: string;
+  custom_industry_label?: string;
   industry_pack: string;
   tier: WorkspaceTier;
   is_exclusive: boolean;
@@ -142,9 +143,14 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
 
   const openCreateWorkspace = () => {
     setEditingWorkspace(null);
+    const defaultPack =
+      industryPacks.find((p) => p.pack_id === "general_b2b")?.pack_id ??
+      industryPacks[0]?.pack_id ??
+      "general_b2b";
     wsForm.setFieldsValue({
       name: "",
-      industry_pack: industryPacks[0]?.pack_id ?? "diatomite",
+      custom_industry_label: "",
+      industry_pack: defaultPack,
       tier: "audit",
       is_exclusive: false,
       products: [],
@@ -164,6 +170,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
     setEditingWorkspace(ws);
     wsForm.setFieldsValue({
       name: ws.name,
+      custom_industry_label: String(ws.whitelabel_config?.custom_industry_label ?? ""),
       industry_pack: ws.industry_pack,
       tier: ws.tier,
       is_exclusive: ws.is_exclusive,
@@ -184,6 +191,7 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
     try {
       const values = await wsForm.validateFields();
       setWsSubmitting(true);
+      const prevWl = editingWorkspace?.whitelabel_config ?? {};
       const payload: WorkspaceCreatePayload = {
         name: values.name.trim(),
         industry_pack: values.industry_pack,
@@ -201,6 +209,10 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           email: values.email?.trim() ?? "",
           website: values.website?.trim() ?? "",
           cta_text: values.cta_text?.trim() ?? "",
+        },
+        whitelabel_config: {
+          ...prevWl,
+          custom_industry_label: values.custom_industry_label?.trim() ?? "",
         },
       };
 
@@ -659,28 +671,35 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           <Row gutter={tokens.spacing.md_px}>
             <Col span={12}>
               <Form.Item
-                label="工作区名称"
+                label="工作区 / 企业名称"
                 name="name"
-                rules={[{ required: true, message: "请输入客户工作区名称" }]}
+                rules={[{ required: true, message: "请输入客户企业名称" }]}
               >
-                <Input placeholder="如：森大硅藻土内测区" />
+                <Input placeholder="如：华东特种陶瓷材料厂 / 星辰包装机械" />
               </Form.Item>
             </Col>
             <Col span={12}>
               <Form.Item
-                label="所属行业包"
-                name="industry_pack"
-                rules={[{ required: true, message: "请选择行业包" }]}
+                label="所属行业（自由输入任意行业）"
+                name="custom_industry_label"
               >
-                <Select
-                  options={industryPacks.map((p) => ({
-                    value: p.pack_id,
-                    label: `${p.name} (${p.pack_id})`,
-                  }))}
-                />
+                <Input placeholder="如：特种陶瓷 / 智能包装机械 / 工业阀门" />
               </Form.Item>
             </Col>
           </Row>
+
+          <Form.Item
+            label="底层词典插件（默认通用工业 B2B，按需可选外挂行业词典）"
+            name="industry_pack"
+            rules={[{ required: true, message: "请选择词典插件" }]}
+          >
+            <Select
+              options={industryPacks.map((p) => ({
+                value: p.pack_id,
+                label: `${p.name} (${p.pack_id})`,
+              }))}
+            />
+          </Form.Item>
 
           <Row gutter={tokens.spacing.md_px}>
             <Col span={8}>
@@ -711,16 +730,21 @@ export const OverviewWorkbench: React.FC<OverviewWorkbenchProps> = ({
           </Row>
 
           <Form.Item
-            label="排他核心品类词（用于同业冲突检测，留空视为覆盖全品类）"
+            label="主营核心产品 / 品类词（自由输入后按回车，不限行业）"
             name="products"
           >
             <Select
               mode="tags"
-              placeholder="选择或输入核心品类词，如：硅藻土助滤剂"
-              options={(modalPack?.seed_keywords.products ?? []).map((item) => ({
-                value: item,
-                label: item,
-              }))}
+              tokenSeparators={[",", "，", "、"]}
+              placeholder="自由输入核心产品词后按回车，如：氧化铝陶瓷滤芯、高速给袋包装机"
+              options={
+                modalPack?.pack_id === "general_b2b"
+                  ? []
+                  : (modalPack?.seed_keywords.products ?? []).map((item) => ({
+                      value: item,
+                      label: item,
+                    }))
+              }
             />
           </Form.Item>
 

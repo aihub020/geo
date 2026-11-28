@@ -224,7 +224,9 @@ signal_sources:
     - "食品接触材料"
     - "固废资源化"
   rsshub_routes:
-    - "/gov/miit/wjfb"          # 工信部文件发布（示例路由，阶段0核验可用性）
+    - "/gov/miit/wjfb"          # 工信部文件发布
+    - "/gov/ndrc/fggz"          # 发改委法规与产业政策
+    - "/gov/mee/ywdt"           # 生态环境部固废与环保要闻
     - "/cninfo/announcement"    # 巨潮资讯下游扩产公告关键词过滤
   suggest_seed_queries:
     - "硅藻土助滤剂"

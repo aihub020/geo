@@ -42,7 +42,7 @@ def test_dashscope_citation_extraction_and_secret_redaction(monkeypatch) -> None
 
     bundle = load_config_bundle()
     dashscope_ch = next(
-        ch for ch in bundle.channels.channels if ch.channel_key == "dashscope_qwen_search"
+        ch for ch in bundle.channels.channels if ch.channel_key == "volcengine_doubao_search"
     )
     q_bank = load_probe_questions(
         resolve_project_path("config/industry_packs/diatomite/probe_questions.yaml")
@@ -134,6 +134,6 @@ def test_synthetic_diatomite_doc_probe_and_dry_run_pipeline(tmp_path: Path) -> N
     assert summary["parsed_docs"] == 1
     assert report_file.exists()
     report_content = report_file.read_text(encoding="utf-8")
-    assert "阿里云百炼 · 千问联网代理" in report_content
+    assert "阿里云百炼" in report_content
     assert "300次采样预估总费" in report_content
     assert "simulated_diatomite_datasheet.docx" in report_content

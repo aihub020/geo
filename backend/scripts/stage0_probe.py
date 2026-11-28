@@ -293,10 +293,9 @@ def execute_stage0_probe(
 
             ch_results: list[ProbeAnswerResult] = []
             for q in selected_questions:
-                if effective_dry_run and not api_key:
+                if effective_dry_run or not api_key:
                     res = build_simulated_result(ch, q, sample_domains)
                 else:
-                    assert api_key is not None
                     res = call_live_channel(http_client, ch, api_key, q)
                 ch_results.append(res)
                 all_results.append(res)

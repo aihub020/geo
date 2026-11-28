@@ -249,7 +249,7 @@ def test_runs_budget_gate_outage_detection_and_isolation(
         f"/api/v1/workspaces/{ws1_id}/runs",
         json={
             "question_set_id": qs_id,
-            "channel_key": "dashscope_qwen_search",
+            "channel_key": "dashscope_deepseek_v3_search",
             "run_type": "baseline",
             "repeats": 2,
             "execution_mode": "mock",

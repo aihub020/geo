@@ -20,14 +20,26 @@ from app.db.models import (
     AnswerRecord,
     Channel,
     Citation,
+    DirectoryPage,
+    DirectoryPageStatus,
     Entity,
     EntityRole,
+    FactCard,
+    FactCardStatus,
+    Inquiry,
     MentionStance,
     MonitoringRun,
     MonitoringRunStatus,
     MonitoringRunType,
+    OpportunityCard,
+    PresenceAudit,
     Question,
     QuestionSet,
+)
+from app.metrics.oa_dashboard import (
+    build_channel_health_cards,
+    build_oa_weekly_todos,
+    compute_bayesian_feedback_weights,
 )
 from app.metrics.visibility import (
     aggregate_source_battlemap,
@@ -36,7 +48,7 @@ from app.metrics.visibility import (
     compute_did_with_bootstrap,
     compute_visibility_metrics,
 )
-from app.services import action_service, judge_service, workspace_service
+from app.services import action_service, fact_service, judge_service, workspace_service
 
 
 def _pick_target_run(
@@ -461,13 +473,49 @@ def get_workspace_metrics_diff(
     retest_run = _pick_target_run(db, ws.id, retest_run_id)
     assert base_run is not None and retest_run is not None
 
-    fingerprint_changed = base_run.channel_fingerprint != retest_run.channel_fingerprint
-    baseline_invalidated = fingerprint_changed
-    invalidation_reason = (
-        "检测到通道指纹发生变化（模型版本或联网搜索参数已变更），依据合同考核免责条款，本次对比基线已失效，严禁将算法波动误判为优化效果！"
-        if fingerprint_changed
-        else None
+    base_versions = sorted(
+        {
+            str(v).strip()
+            for v in db.scalars(
+                select(AnswerRecord.returned_model_version).where(
+                    AnswerRecord.workspace_id == ws.id,
+                    AnswerRecord.run_id == base_run.id,
+                    AnswerRecord.is_valid.is_(True),
+                    AnswerRecord.returned_model_version.is_not(None),
+                )
+            ).all()
+            if str(v or "").strip()
+        }
     )
+    retest_versions = sorted(
+        {
+            str(v).strip()
+            for v in db.scalars(
+                select(AnswerRecord.returned_model_version).where(
+                    AnswerRecord.workspace_id == ws.id,
+                    AnswerRecord.run_id == retest_run.id,
+                    AnswerRecord.is_valid.is_(True),
+                    AnswerRecord.returned_model_version.is_not(None),
+                )
+            ).all()
+            if str(v or "").strip()
+        }
+    )
+    model_version_changed = bool(base_versions and retest_versions and base_versions != retest_versions)
+
+    fingerprint_changed = base_run.channel_fingerprint != retest_run.channel_fingerprint
+    baseline_invalidated = fingerprint_changed or model_version_changed
+    if fingerprint_changed:
+        invalidation_reason = (
+            "检测到通道指纹发生变化（模型配置或联网搜索参数已变更），依据合同考核免责条款，本次对比基线已失效，严禁将算法波动误判为优化效果！"
+        )
+    elif model_version_changed:
+        invalidation_reason = (
+            f"检测到云端大模型发生静默版本升级（由 {'/'.join(base_versions)} 变更为 {'/'.join(retest_versions)}），"
+            "依据合同考核免责条款，本次对比基线已失效，请重建基线！"
+        )
+    else:
+        invalidation_reason = None
 
     entities = list(db.scalars(select(Entity).where(Entity.workspace_id == ws.id)).all())
     base_ext = _extract_run_samples(db, ws.id, base_run, entities, judge_version=judge_version)
@@ -601,6 +649,9 @@ def get_workspace_metrics_diff(
         "baseline_fingerprint": base_run.channel_fingerprint,
         "retest_fingerprint": retest_run.channel_fingerprint,
         "fingerprint_changed": fingerprint_changed,
+        "model_version_changed": model_version_changed,
+        "baseline_model_versions": base_versions,
+        "retest_model_versions": retest_versions,
         "baseline_invalidated": baseline_invalidated,
         "invalidation_reason": invalidation_reason,
         "baseline_metrics": base_metrics,
@@ -719,6 +770,15 @@ def _build_question_side_by_side_comparisons(
             )
         ).all()
     }
+    self_entities = list(
+        db.scalars(
+            select(Entity).where(
+                Entity.workspace_id == workspace_id,
+                Entity.id.in_(self_ids),
+            )
+        ).all()
+    ) if self_ids else []
+
     action_map = {
         a.id: a
         for a in db.scalars(
@@ -837,6 +897,19 @@ def _build_question_side_by_side_comparisons(
                     if u not in hit_action_urls:
                         hit_action_urls.append(u)
 
+        # v4.1 改前 vs 改后高亮词清单（新增提及品牌、新增引用 URL、数值参数片段）
+        base_text = str((base_ans or {}).get("answer_text") or "")
+        retest_text = str((retest_ans or {}).get("answer_text") or "")
+        highlight_terms: list[str] = []
+        for ent in self_entities:
+            for tok in [ent.name, *(ent.aliases or [])]:
+                clean_tok = str(tok or "").strip()
+                if clean_tok and clean_tok in retest_text and clean_tok not in highlight_terms:
+                    highlight_terms.append(clean_tok)
+        for u in hit_action_urls:
+            if u not in highlight_terms:
+                highlight_terms.append(u)
+
         comparisons.append(
             {
                 "question_id": qid,
@@ -852,6 +925,10 @@ def _build_question_side_by_side_comparisons(
                 "weighted_delta": dw,
                 "change_status": change_status,
                 "hit_action_urls": hit_action_urls,
+                "highlight_terms": highlight_terms,
+                "newly_mentioned": (base_m == 0.0 and retest_m > 0.0) or (
+                    bool(highlight_terms) and not any(t in base_text for t in highlight_terms[:1])
+                ),
                 "baseline_answer": base_ans,
                 "retest_answer": retest_ans,
             }
@@ -995,6 +1072,65 @@ def get_workspace_metrics_timeline(
             days_since_last_run = max(0, (datetime.now(timezone.utc) - last_dt).days)
             retest_due = days_since_last_run >= retest_interval_days
 
+    # v4.1 引用源衰减预警：原本稳定引用我方某链接的 AI 平台连续 2 轮不再引用时自动标黄预警
+    citation_decay_alerts: list[dict[str, Any]] = []
+    self_entity_ids = {e.id for e in entities if e.role == EntityRole.SELF}
+    runs_by_channel: dict[str, list[MonitoringRun]] = defaultdict(list)
+    for r in runs:
+        runs_by_channel[r.channel_id].append(r)
+
+    for ch_id, ch_runs in runs_by_channel.items():
+        if len(ch_runs) < 3:
+            continue
+        ch_obj = ch_map.get(ch_id)
+        ch_label = (ch_obj.params_json or {}).get("name", ch_obj.provider) if ch_obj else ch_id[:8]
+        # 统计每轮被引用到的我方链接集合
+        cited_urls_per_run: list[set[str]] = []
+        for r in ch_runs:
+            rec_ids = list(
+                db.scalars(
+                    select(AnswerRecord.id).where(
+                        AnswerRecord.workspace_id == ws.id,
+                        AnswerRecord.run_id == r.id,
+                    )
+                ).all()
+            )
+            url_set: set[str] = set()
+            if rec_ids:
+                for cite in db.scalars(
+                    select(Citation).where(
+                        Citation.workspace_id == ws.id,
+                        Citation.answer_record_id.in_(rec_ids),
+                    )
+                ).all():
+                    if cite.matched_entity_id in self_entity_ids or cite.matched_action_log_id:
+                        url_set.add(cite.normalized_url or cite.raw_url)
+            cited_urls_per_run.append(url_set)
+
+        historical_urls: set[str] = set()
+        for prev_set in cited_urls_per_run[:-2]:
+            historical_urls.update(prev_set)
+        recent_two = cited_urls_per_run[-2] | cited_urls_per_run[-1]
+        for decayed_url in sorted(historical_urls - recent_two):
+            last_idx = max(i for i, s in enumerate(cited_urls_per_run[:-2]) if decayed_url in s)
+            citation_decay_alerts.append(
+                {
+                    "channel_id": ch_id,
+                    "channel_name": ch_label,
+                    "url": decayed_url,
+                    "last_cited_run_id": ch_runs[last_idx].id,
+                    "last_cited_at": (
+                        ch_runs[last_idx].created_at.isoformat()
+                        if ch_runs[last_idx].created_at
+                        else None
+                    ),
+                    "missed_consecutive_runs": len(ch_runs) - 1 - last_idx,
+                    "alert_level": "warning",
+                    "title": "信源权重衰减 / 平台规则漂移预警",
+                    "suggestion": "该链接曾被稳定引用但已连续 2 轮失踪，建议更新文章时效数据、补强参数表格并重新提交收录。",
+                }
+            )
+
     return {
         "workspace_id": ws.id,
         "workspace_name": ws.name,
@@ -1004,10 +1140,167 @@ def get_workspace_metrics_timeline(
         "has_fingerprint_drift": any(pt["fingerprint_changed_from_prev"] for pt in run_points),
         "run_points": run_points,
         "action_markers": action_markers,
+        "citation_decay_alerts": citation_decay_alerts,
         "action_hit_summary": {
             "total_actions": hit_summary["total_actions"],
             "hit_actions": hit_summary["hit_actions"],
             "action_url_hit_rate": hit_summary["action_url_hit_rate"],
             "total_post_publish_citation_hits": hit_summary["total_post_publish_citation_hits"],
         },
+    }
+
+
+def get_workspace_oa_home(db: Session, workspace_id: str) -> dict[str, Any]:
+    """聚合 OA 工作台首页所需的弹性渠道健康、智能待办、同行抢单对比与贝叶斯进化权重。"""
+    ws = workspace_service.get_workspace(db, workspace_id)
+    enabled_channels = workspace_service.get_workspace_enabled_channels(ws)
+
+    # 1. 核验事实卡数量与到期预警
+    verified_fact_count = len(
+        db.scalars(
+            select(FactCard.id).where(
+                FactCard.workspace_id == ws.id,
+                FactCard.status.in_([FactCardStatus.VERIFIED, FactCardStatus.CLIENT_SIGNED]),
+            )
+        ).all()
+    )
+    expiry_alerts = fact_service.scan_expiry_alerts(db, ws.id)
+    expiring_cert_count = int(expiry_alerts.get("expiring_soon_count") or 0) + int(
+        expiry_alerts.get("expired_count") or 0
+    )
+
+    # 2. 全渠道体检最新分（按维度去重取最新一条）
+    audits = list(
+        db.scalars(
+            select(PresenceAudit)
+            .where(PresenceAudit.workspace_id == ws.id)
+            .order_by(PresenceAudit.created_at.desc())
+        ).all()
+    )
+    audit_scores: dict[str, dict[str, Any]] = {}
+    for item in audits:
+        dim = item.dimension.value
+        if dim not in audit_scores:
+            audit_scores[dim] = {
+                "score": item.score,
+                "issue_count": len(item.issues_json or []),
+            }
+
+    # 3. 实测总览、错参风险与同行对比
+    completed_runs = list(
+        db.scalars(
+            select(MonitoringRun).where(
+                MonitoringRun.workspace_id == ws.id,
+                MonitoringRun.status == MonitoringRunStatus.COMPLETED,
+            )
+        ).all()
+    )
+    overview = get_workspace_metrics_overview(db=db, workspace_id=ws.id)
+    sm = overview.get("self_metrics") or {}
+    has_samples = int(sm.get("sample_count") or 0) > 0
+    ai_rec_rate = float(sm.get("recommendation_rate") or 0.0) if has_samples else None
+    hallucinations = judge_service.list_workspace_hallucinations(db, ws.id)
+
+    competitor_bars = [
+        {
+            "entity_id": row["entity_id"],
+            "entity_name": row["entity_name"],
+            "role": row["role"],
+            "recommendation_pct": round(float(row["recommendation_rate"]) * 100, 1),
+            "mention_pct": round(float(row["mention_rate"]) * 100, 1),
+        }
+        for row in (overview.get("entity_comparison") or [])
+    ]
+
+    # 4. 子站状态
+    dir_page = db.scalar(
+        select(DirectoryPage).where(DirectoryPage.workspace_id == ws.id).limit(1)
+    )
+    dir_status = dir_page.status.value if dir_page else None
+
+    # 5. 商机词数量、台账数量、蓝海机会卡、询盘超时与贝叶斯权重
+    question_count = len(
+        db.scalars(select(Question.id).where(Question.workspace_id == ws.id)).all()
+    )
+    action_log_count = len(
+        db.scalars(select(ActionLog.id).where(ActionLog.workspace_id == ws.id)).all()
+    )
+    opps = list(
+        db.scalars(
+            select(OpportunityCard)
+            .where(OpportunityCard.workspace_id == ws.id)
+            .order_by(OpportunityCard.total_score.desc())
+            .limit(3)
+        ).all()
+    )
+    recent_opportunities = [
+        {
+            "id": o.id,
+            "title": o.title,
+            "summary": o.summary,
+            "total_score": round(float(o.total_score or 0.0) * 100),
+            "time_window": o.time_window,
+            "status": o.status.value,
+        }
+        for o in opps
+    ]
+
+    inquiries = list(
+        db.scalars(select(Inquiry).where(Inquiry.workspace_id == ws.id)).all()
+    )
+    sla_target = get_config_bundle().audit_rules.thresholds.first_response_sla_mins
+    sla_breach_count = sum(
+        1
+        for inq in inquiries
+        if inq.first_response_mins is not None and inq.first_response_mins > sla_target
+    )
+    channel_agg: dict[str, dict[str, int]] = {}
+    for inq in inquiries:
+        ch_name = inq.channel or "其他渠道"
+        bucket = channel_agg.setdefault(
+            ch_name, {"inquiries": 0, "converted": 0, "ai_inquiries": 0}
+        )
+        bucket["inquiries"] += 1
+        if inq.is_converted:
+            bucket["converted"] += 1
+        if inq.source_ai:
+            bucket["ai_inquiries"] += 1
+
+    bayesian_weights = compute_bayesian_feedback_weights(
+        [{"channel": k, **v} for k, v in channel_agg.items()]
+    )
+
+    channel_health = build_channel_health_cards(
+        enabled_channels=enabled_channels,
+        audit_scores=audit_scores,
+        ai_recommend_pct=ai_rec_rate,
+        directory_status=dir_status,
+    )
+    weekly_todos = build_oa_weekly_todos(
+        verified_fact_count=verified_fact_count,
+        audit_count=len(audit_scores),
+        completed_run_count=len(completed_runs),
+        hallucination_count=len(hallucinations),
+        expiring_cert_count=expiring_cert_count,
+        directory_online=(dir_status == DirectoryPageStatus.ONLINE.value),
+        action_log_count=action_log_count,
+        sla_breach_count=sla_breach_count,
+        question_count=question_count,
+    )
+
+    return {
+        "workspace_id": ws.id,
+        "workspace_name": ws.name,
+        "industry_pack": ws.industry_pack,
+        "enabled_channels": enabled_channels,
+        "directory_status": dir_status or "draft",
+        "weekly_todos": weekly_todos,
+        "channel_health": channel_health,
+        "competitor_bars": competitor_bars,
+        "expiry_alerts": expiry_alerts,
+        "recent_opportunities": recent_opportunities,
+        "bayesian_weights": bayesian_weights,
+        "hallucination_count": len(hallucinations),
+        "verified_fact_count": verified_fact_count,
+        "question_count": question_count,
     }

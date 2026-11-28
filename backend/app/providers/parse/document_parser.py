@@ -9,12 +9,18 @@
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 from typing import Protocol
 
+import httpx
 from docx import Document as DocxDocument
 from docx.oxml.ns import qn
 from pydantic import BaseModel, Field
+
+from app.core.config import get_config_bundle
 
 
 class ParserDependencyError(RuntimeError):
@@ -254,15 +260,118 @@ def parse_pdf_with_docling(file_path: Path) -> ParsedDocument:
     )
 
 
+def parse_pdf_with_mineru(
+    file_path: Path,
+    *,
+    backend: str = "pipeline",
+    api_url: str = "",
+) -> ParsedDocument:
+    """使用 MinerU（OpenDataLab）高精度解析中文双栏工业画册、跨页表格与盖章扫描件。
+
+    支持双模式：
+    1. 远程/本地 MinerU HTTP API（配置 fact.mineru_api_url 时零显存占用）；
+    2. 本地 CLI（mineru / magic-pdf，默认使用 pipeline 轻量模式适配 4GB 显存）。
+    """
+    clean_api = (api_url or "").strip().rstrip("/")
+    if clean_api:
+        try:
+            with file_path.open("rb") as fp:
+                resp = httpx.post(
+                    f"{clean_api}/file_parse",
+                    files={"files": (file_path.name, fp, "application/pdf")},
+                    data={"backend": backend},
+                    timeout=180.0,
+                )
+            resp.raise_for_status()
+            payload = resp.json()
+            md_text = str(
+                payload.get("markdown")
+                or payload.get("md_content")
+                or (payload.get("results") or {}).get(file_path.stem, {}).get("md_content")
+                or ""
+            ).strip()
+            if md_text:
+                raw_pages = md_text.split("\f") if "\f" in md_text else [md_text]
+                pages: list[ParsedPage] = []
+                table_seq = 0
+                for pno, chunk in enumerate(raw_pages, start=1):
+                    paras, tbls = _parse_markdown_tables(chunk, pno, table_seq)
+                    table_seq += len(tbls)
+                    pages.append(ParsedPage(page_number=pno, paragraphs=paras, tables=tbls))
+                return ParsedDocument(
+                    filename=file_path.name,
+                    parser_used="mineru-api",
+                    page_count=max(len(pages), 1),
+                    pages=pages,
+                )
+        except Exception as exc:
+            raise ParserDependencyError(f"MinerU 远程解析服务调用失败：{exc}") from exc
+
+    cli_bin = shutil.which("mineru") or shutil.which("magic-pdf")
+    if not cli_bin:
+        raise ParserDependencyError(
+            "当前环境未安装 MinerU（mineru / magic-pdf），也未配置 fact.mineru_api_url。"
+            "可执行 `pip install -U mineru` 启用中文工业画册高精度解析。"
+        )
+
+    with tempfile.TemporaryDirectory(prefix="geo_mineru_") as tmp_dir:
+        out_dir = Path(tmp_dir)
+        cmd = (
+            [cli_bin, "-p", str(file_path), "-o", str(out_dir), "-b", backend]
+            if Path(cli_bin).stem.lower() == "mineru"
+            else [cli_bin, "-p", str(file_path), "-o", str(out_dir), "-m", "auto"]
+        )
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+        if proc.returncode != 0:
+            raise ParserDependencyError(
+                f"MinerU 解析进程异常退出（code={proc.returncode}）：{(proc.stderr or proc.stdout)[-300:]}"
+            )
+        md_files = sorted(out_dir.rglob("*.md"))
+        if not md_files:
+            raise ParserDependencyError("MinerU 执行完成但未产出 Markdown 解析结果")
+        md_text = md_files[0].read_text(encoding="utf-8", errors="ignore")
+        raw_pages = md_text.split("\f") if "\f" in md_text else [md_text]
+        pages = []
+        table_seq = 0
+        for pno, chunk in enumerate(raw_pages, start=1):
+            paras, tbls = _parse_markdown_tables(chunk, pno, table_seq)
+            table_seq += len(tbls)
+            pages.append(ParsedPage(page_number=pno, paragraphs=paras, tables=tbls))
+        return ParsedDocument(
+            filename=file_path.name,
+            parser_used=f"mineru-{backend}",
+            page_count=max(len(pages), 1),
+            pages=pages,
+        )
+
+
 class DefaultDocumentParser:
-    """默认文档解析器路由器：按后缀分发到 python-docx / Docling+RapidOCR / Text。"""
+    """默认文档解析器路由器：按配置优先级分发到 MinerU / Docling+RapidOCR / python-docx / Text。"""
 
     def parse(self, file_path: Path) -> ParsedDocument:
         suffix = file_path.suffix.lower()
         if suffix == ".docx":
             return parse_docx_document(file_path)
         if suffix == ".pdf":
-            return parse_pdf_with_docling(file_path)
+            fact_cfg = get_config_bundle().settings.fact
+            errors: list[str] = []
+            for engine in fact_cfg.pdf_parser_priority:
+                eng = engine.strip().lower()
+                try:
+                    if eng == "mineru":
+                        return parse_pdf_with_mineru(
+                            file_path,
+                            backend=fact_cfg.mineru_backend,
+                            api_url=fact_cfg.mineru_api_url,
+                        )
+                    if eng == "docling":
+                        return parse_pdf_with_docling(file_path)
+                except ParserDependencyError as exc:
+                    errors.append(f"[{eng}] {exc}")
+            raise ParserDependencyError(
+                "所有已配置的 PDF 解析引擎均暂未就绪：" + "；".join(errors)
+                + "（可直接先上传 .docx / .md / .txt，或使用无手册快速建档）"
+            )
         if suffix in {".txt", ".md"}:
             return parse_text_document(file_path)
         raise ValueError(f"不支持的文档格式: {suffix}")

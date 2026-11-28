@@ -90,7 +90,7 @@ export const RunWorkbench: React.FC<RunWorkbenchProps> = ({ tokens, activeWorksp
   const [selectedSetId, setSelectedSetId] = useState<string | undefined>(undefined);
   const [selectedChannelKey, setSelectedChannelKey] = useState<string | undefined>(undefined);
   const [runType, setRunType] = useState<RunType>("baseline");
-  const [repeats, setRepeats] = useState<number>(3);
+  const [repeats, setRepeats] = useState<number>(5);
   const [executionMode, setExecutionMode] = useState<ExecutionMode>("mock");
   const [confirmLiveCost, setConfirmLiveCost] = useState<boolean>(false);
 
@@ -105,10 +105,7 @@ export const RunWorkbench: React.FC<RunWorkbenchProps> = ({ tokens, activeWorksp
   const [judgingRunId, setJudgingRunId] = useState<string | null>(null);
 
   const apiChannels = useMemo(
-    () =>
-      channels.filter(
-        (ch) => ch.is_active && (ch.kind === "api_proxy" || ch.kind === "search_probe")
-      ),
+    () => channels.filter((ch) => ch.is_active && ch.kind === "api_proxy"),
     [channels]
   );
 
@@ -132,7 +129,7 @@ export const RunWorkbench: React.FC<RunWorkbenchProps> = ({ tokens, activeWorksp
         curr && frozenList.some((s) => s.id === curr) ? curr : frozenList[0]?.id
       );
       const validApiChannels = chList.filter(
-        (ch) => ch.is_active && (ch.kind === "api_proxy" || ch.kind === "search_probe")
+        (ch) => ch.is_active && ch.kind === "api_proxy"
       );
       setSelectedChannelKey((curr) =>
         curr && validApiChannels.some((c) => c.channel_key === curr)
@@ -192,6 +189,24 @@ export const RunWorkbench: React.FC<RunWorkbenchProps> = ({ tokens, activeWorksp
       });
       if (res.status === "suspected_outage") {
         message.warning("采集完成，但检测到通道指标骤降，已自动标为「疑似通道故障」不入报表");
+      } else if (res.status === "completed") {
+        // 采样完成后自动串联本地判定，无需人工二次补点
+        try {
+          const judgeRes = await judgeRun(res.id);
+          message.success(
+            `采集并判定完成！实计 ¥${res.actual_cost_cny.toFixed(4)}；我方曝光 ${Math.round(
+              judgeRes.self_metrics.exposure_rate * 100
+            )}% / 提及 ${Math.round(judgeRes.self_metrics.mention_rate * 100)}% / 推荐 ${Math.round(
+              judgeRes.self_metrics.recommendation_rate * 100
+            )}%，检出 ${judgeRes.conflict_count} 处幻觉冲突`
+          );
+        } catch (judgeErr) {
+          message.warning(
+            `采集已存证（¥${res.actual_cost_cny.toFixed(4)}），自动判定失败，可在下方手工重试：${
+              judgeErr instanceof Error ? judgeErr.message : "未知错误"
+            }`
+          );
+        }
       } else {
         message.success(`采集完成！已保存不可变回答存证，实际计费 ¥${res.actual_cost_cny.toFixed(4)}`);
       }

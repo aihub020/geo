@@ -908,20 +908,20 @@ export const FactsWorkbench: React.FC<FactsWorkbenchProps> = ({
             />
           </Form.Item>
           <Form.Item name="subject" label="主体 / 牌号" rules={[{ required: true }]}>
-            <Input placeholder="如 CD-300 或 森大硅藻土" />
+            <Input placeholder="如 型号A-200 或 企业主体名称" />
           </Form.Item>
           <Form.Item name="attribute" label="属性指标" rules={[{ required: true }]}>
-            <Input placeholder="如 粒度 / 酸溶铁 / 涉水批件" />
+            <Input placeholder="如 加工精度 / 耐温范围 / ISO认证" />
           </Form.Item>
           <Row gutter={tokens.spacing.sm_px}>
             <Col span={14}>
               <Form.Item name="raw_value" label="原文数值" rules={[{ required: true }]}>
-                <Input placeholder="如 325目 或 22" />
+                <Input placeholder="如 ±0.05 或 120" />
               </Form.Item>
             </Col>
             <Col span={10}>
               <Form.Item name="unit" label="单位">
-                <Input placeholder="如 目 / mg/kg" />
+                <Input placeholder="如 mm / 袋/分钟 / ℃" />
               </Form.Item>
             </Col>
           </Row>

@@ -1,0 +1,104 @@
+# 工业 B2B GEO 与蓝海获客智能工作台 —— 跨行业通用底座词典包
+# 适用于任意制造业、新材料、机械设备、环保、化工、电子元器件等工业企业（零特定行业写死）
+
+pack_id: general_b2b
+name: "通用工业 B2B 制造（任意行业自定义）"
+version: "1.0.0"
+description: "100% 跨行业通用工业 B2B 底座：支持任意制造与供应链企业自由定义行业、产品、参数、工况与认证"
+
+benchmark_enterprise: null
+
+entity_anchors:
+  cas_numbers: []
+  grade_patterns:
+    - "[A-Z]{1,4}-?\\d{2,5}"
+  standards:
+    - "ISO 9001"
+    - "ISO 14001"
+    - "CE"
+    - "RoHS"
+    - "GB/T"
+  major_origins:
+    - "华东"
+    - "华南"
+    - "华北"
+    - "华中"
+    - "西南"
+
+seed_keywords:
+  products:
+    - "工业定制产品"
+  processes:
+    - "精密制造"
+    - "定制加工"
+    - "批量生产"
+  applications:
+    - "工业产线配套"
+    - "高要求工况应用"
+
+units:
+  custom_definitions: []
+  nonlinear_conversions: {}
+  key_parameters:
+    - name: "精度"
+      canonical_unit: "millimeter"
+      aliases: ["公差", "加工精度", "误差"]
+      tolerance: 0.05
+    - name: "耐温"
+      canonical_unit: "degC"
+      aliases: ["工作温度", "最高耐温", "耐高温"]
+      tolerance: 0.05
+    - name: "纯度"
+      canonical_unit: "percent"
+      aliases: ["含量", "有效成分"]
+      tolerance: 0.03
+    - name: "产能"
+      canonical_unit: "count"
+      aliases: ["速度", "效率", "处理量"]
+      tolerance: 0.10
+
+platforms:
+  b2b:
+    - { name: "1688", domain: "1688.com", priority: "high" }
+    - { name: "百度爱采购", domain: "b2b.baidu.com", priority: "high" }
+    - { name: "慧聪网", domain: "hc360.com", priority: "medium" }
+  media_and_associations:
+    - { name: "微信公众号", domain: "mp.weixin.qq.com", priority: "high" }
+    - { name: "知乎", domain: "zhihu.com", priority: "high" }
+    - { name: "今日头条", domain: "toutiao.com", priority: "high" }
+    - { name: "百家号", domain: "baijiahao.baidu.com", priority: "medium" }
+    - { name: "搜狐号", domain: "sohu.com", priority: "medium" }
+  wiki_and_registry:
+    - { name: "百度百科", domain: "baike.baidu.com", priority: "high" }
+    - { name: "企查查", domain: "qcc.com", priority: "medium" }
+    - { name: "天眼查", domain: "tianyancha.com", priority: "medium" }
+
+question_templates:
+  selection:
+    - "{application}场景应该怎么选型{product}？核心参数看哪些指标？"
+    - "{condition}工况下，{product}的关键技术参数与{standard}标准怎么要求？"
+  comparison:
+    - "国产{product}和进口品牌在性能、交期与性价比上有什么差异？"
+  troubleshooting:
+    - "{product}在{application}使用中出现性能波动或常见故障怎么排查？"
+  supplier:
+    - "国内做{product}比较靠谱的源头生产厂家有哪些？"
+    - "{region}附近具备{standard}资质的{product}源头工厂怎么选？"
+  pricing:
+    - "2026年{product}批量采购报价大概多少？影响成本的核心参数是什么？"
+  compliance:
+    - "采购{product}需要核验厂家哪些检测报告与资质认证？"
+
+signal_sources:
+  openalex_queries:
+    - "industrial manufacturing automation"
+  policy_watch_keywords:
+    - "智能制造"
+    - "专精特新"
+    - "新材料"
+  rsshub_routes:
+    - "/gov/miit/wjfb"
+  suggest_seed_queries:
+    - "工业源头厂家"
+  changedetection_tags:
+    - "policy"

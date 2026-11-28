@@ -28,6 +28,19 @@ class MonthlyAssessmentReportRequest(BaseModel):
 
 
 @router.get(
+    "/workspaces/{workspace_id}/oa-home",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def get_oa_home_summary(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """获取 OA 工作台首页所需的智能待办、弹性渠道健康度、同行抢单对比与进化权重。"""
+    data = metrics_service.get_workspace_oa_home(db=db, workspace_id=workspace_id)
+    return ApiResponse(data=data)
+
+
+@router.get(
     "/workspaces/{workspace_id}/metrics/overview",
     response_model=ApiResponse[dict[str, Any]],
 )
@@ -130,3 +143,20 @@ def export_monthly_assessment_report(
         export_pdf=payload.export_pdf,
     )
     return ApiResponse(data=data)
+
+
+@router.post(
+    "/workspaces/{workspace_id}/reports/wechat-icebreaker",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def export_wechat_icebreaker_brief(
+    workspace_id: str,
+    run_id: str | None = Query(default=None),
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """生成「微信竖屏 1 页破冰刺痛简报」（同行抢位 + 幻觉报错 + 蓝海机会卡）。"""
+    return ApiResponse(
+        data=audit_report_generator.generate_wechat_icebreaker_brief(
+            db=db, workspace_id=workspace_id, run_id=run_id
+        )
+    )

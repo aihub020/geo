@@ -33,6 +33,7 @@ class TopicAnalyzeRequest(BaseModel):
 
 class OpportunityStatusUpdateRequest(BaseModel):
     status: Literal["new", "accepted", "dismissed"]
+    dismiss_reason: str | None = Field(default=None, max_length=500)
 
 
 class IndustryReportRequest(BaseModel):
@@ -187,6 +188,7 @@ def patch_opportunity_status(
         workspace_id=workspace_id,
         card_id=card_id,
         status=payload.status,
+        dismiss_reason=payload.dismiss_reason,
     )
     return ApiResponse(data=data)
 

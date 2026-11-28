@@ -1,0 +1,5 @@
+# 开源重武器按需扩展依赖（内部自用 · 实战效果第一，仅供未来商业化协议备查）
+# 安装方式：E:\GEO\.venv\Scripts\pip install -r backend/requirements/opensource_tools.txt
+crawl4ai>=0.6.0                 # Apache-2.0（动态 JS 官网渲染对比 + 竞品霸榜页正文剥离）
+mineru>=1.3.0                   # AGPL-3.0（中文双栏画册、跨页表格、盖章扫描件高精度解析）
+# 注：SearXNG 与 RSSHub 已配置在根目录 docker-compose.yml，执行 `docker compose up -d searxng rsshub` 即可启动

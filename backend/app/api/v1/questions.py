@@ -202,6 +202,83 @@ def delete_question(
     return ApiResponse(data={"deleted_id": question_id})
 
 
+@router.get(
+    "/workspaces/{workspace_id}/questions/{question_id}/fanout",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def get_question_fanout(
+    workspace_id: str,
+    question_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """Query Fan-Out 隐性子查询拆解（纯确定性跨行业规则，零大模型调用费用）。"""
+    from sqlalchemy import select
+    from app.core.errors import AppError, ErrorCode
+    from app.db.models import FactCard, FactCardStatus, Question
+    from app.services import workspace_service
+
+    ws = workspace_service.get_workspace(db, workspace_id)
+    q = db.scalar(
+        select(Question).where(Question.id == question_id, Question.workspace_id == ws.id)
+    )
+    if q is None:
+        raise AppError(
+            code=ErrorCode.RESOURCE_NOT_FOUND,
+            message=f"未找到问题 '{question_id}'",
+            http_status=404,
+        )
+
+    verified_facts = list(
+        db.scalars(
+            select(FactCard).where(
+                FactCard.workspace_id == ws.id,
+                FactCard.status.in_([FactCardStatus.VERIFIED, FactCardStatus.CLIENT_SIGNED]),
+            )
+        ).all()
+    )
+    fact_corpus = " ".join(f"{f.subject} {f.attribute} {f.raw_value}" for f in verified_facts).lower()
+    core_term = (q.condition or "").strip() or q.text[:18].rstrip("？?。！")
+    region_prefix = f"{q.region} " if q.region else ""
+
+    sub_queries = [
+        {
+            "dimension": "规格参数与执行标准",
+            "sub_query": f"{core_term} 技术参数 国家标准 检测指标",
+            "ai_purpose": "检索权威参数对照表与标准号出处",
+            "covered_by_facts": any(f.category == "product_spec" for f in verified_facts),
+        },
+        {
+            "dimension": "源头厂家与资质背书",
+            "sub_query": f"{region_prefix}{core_term} 源头生产厂家 资质认证 产能",
+            "ai_purpose": "核验企业实体身份、认证有效期与供货能力",
+            "covered_by_facts": any(f.category == "certification" for f in verified_facts),
+        },
+        {
+            "dimension": "工况排障与选型对比",
+            "sub_query": f"{core_term} 选型对比 常见故障 替代方案",
+            "ai_purpose": "抓取工程对比评测与真实避坑问答",
+            "covered_by_facts": any(f.category in {"application", "process", "case_study"} for f in verified_facts),
+        },
+        {
+            "dimension": "采购交付与寄样验证",
+            "sub_query": f"{core_term} 起订量 交货周期 寄样小试 报价参考",
+            "ai_purpose": "评估履约确定性与样品验证流程",
+            "covered_by_facts": bool((ws.contact_hook or {}).get("sample_code") or (ws.contact_hook or {}).get("phone") or "交期" in fact_corpus),
+        },
+    ]
+    covered_cnt = sum(1 for item in sub_queries if item["covered_by_facts"])
+    return ApiResponse(
+        data={
+            "question_id": q.id,
+            "question_text": q.text,
+            "intent": q.intent.value,
+            "quadrant": q.quadrant.value,
+            "coverage_rate": round(covered_cnt / len(sub_queries), 2),
+            "sub_queries": sub_queries,
+        }
+    )
+
+
 @router.post(
     "/workspaces/{workspace_id}/questions/mine",
     response_model=ApiResponse[QuestionMineOut],
@@ -329,3 +406,41 @@ def delete_question_set(
 ) -> ApiResponse[dict[str, str]]:
     question_service.delete_question_set(db, workspace_id, question_set_id)
     return ApiResponse(data={"deleted_id": question_set_id})
+
+
+@router.get(
+    "/workspaces/{workspace_id}/questions/intent-funnel",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def get_question_intent_funnel(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """按「采购意向三级漏斗」自动对当前工作区全部问题分级排序（一级黄金/二级白银/三级废词）。"""
+    from app.metrics.quadrant import score_purchase_intent_funnel
+
+    questions = question_service.list_questions(db, workspace_id)
+    scored_items: list[dict[str, Any]] = []
+    counts = {"tier1_gold": 0, "tier2_silver": 0, "tier3_waste": 0}
+    for q in questions:
+        funnel = score_purchase_intent_funnel(q.text)
+        tier = funnel["tier"]
+        counts[tier] = counts.get(tier, 0) + 1
+        scored_items.append(
+            {
+                "question_id": q.id,
+                "text": q.text,
+                "quadrant": q.quadrant.value,
+                "is_branded": q.is_branded,
+                **funnel,
+            }
+        )
+    scored_items.sort(key=lambda x: (-float(x["intent_score"]), x["text"]))
+    return ApiResponse(
+        data={
+            "workspace_id": workspace_id,
+            "total": len(scored_items),
+            "summary": counts,
+            "items": scored_items,
+        }
+    )

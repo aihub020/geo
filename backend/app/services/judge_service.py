@@ -31,7 +31,10 @@ from app.db.models import (
     MonitoringRunStatus,
     Question,
 )
-from app.judges.entity_judge import judge_entities_in_answer
+from app.judges.entity_judge import (
+    discover_untracked_competitors,
+    judge_entities_in_answer,
+)
 from app.judges.hallucination_judge import check_claims_against_fact_cards
 from app.judges.url_matcher import match_citation_attribution
 from app.metrics.visibility import compute_emr_rates
@@ -154,6 +157,7 @@ def judge_monitoring_run(
     conflict_total = 0
     negative_total = 0
     emr_samples: list[dict[str, Any]] = []
+    discovered_map: dict[str, dict[str, Any]] = {}
 
     for rec in records:
         rec_cites = cites_by_rec.get(rec.id, [])
@@ -165,6 +169,8 @@ def judge_monitoring_run(
                 action_logs=action_dicts,
                 pack=pack,
                 url_rules=url_rules,
+                final_url=cite.final_url,
+                wechat_fingerprint=cite.wechat_fingerprint,
             )
             cite.normalized_url = attr_info["normalized_url"]
             cite.domain = attr_info["domain"]
@@ -181,8 +187,31 @@ def judge_monitoring_run(
             judge_rules=judge_rules,
         )
 
-        # 仅当实体被提及或需要做事实核验时抽取参数声明
-        claims_checked: list[dict[str, Any]] | None = None
+        # 提取排在我方之前的陌生同行作为候选监控竞品
+        self_ranks_in_rec = [
+            j.rank_position
+            for j in judgments
+            if j.entity_id in self_entity_ids and j.is_mentioned and j.rank_position is not None
+        ]
+        self_best_rank = min(self_ranks_in_rec) if self_ranks_in_rec else None
+        for cand in discover_untracked_competitors(rec.answer_text, entity_dicts):
+            c_rank = int(cand["rank_position"])
+            if self_best_rank is None or c_rank < self_best_rank:
+                c_name = str(cand["candidate_name"])
+                prev_entry = discovered_map.get(c_name)
+                if prev_entry is None:
+                    discovered_map[c_name] = {
+                        "candidate_name": c_name,
+                        "best_rank": c_rank,
+                        "appearances": 1,
+                    }
+                else:
+                    prev_entry["best_rank"] = min(int(prev_entry["best_rank"]), c_rank)
+                    prev_entry["appearances"] = int(prev_entry["appearances"]) + 1
+
+        entity_by_id = {e["id"]: e for e in entity_dicts}
+
+        # 仅当实体被提及或需要做事实核验时抽取参数声明（按实体归属切分防跨厂串味）
         self_mentioned = False
         self_recommended = False
         self_stance = "neutral"
@@ -194,15 +223,15 @@ def judge_monitoring_run(
             else:
                 claim_checks: list[dict[str, Any]] = []
                 if j.is_mentioned and j.entity_id in self_entity_ids:
-                    if claims_checked is None:
-                        claims_checked = check_claims_against_fact_cards(
-                            answer_text=rec.answer_text,
-                            fact_cards=fact_dicts,
-                            pack=pack,
-                            default_tolerance=bundle.settings.judge.numeric_tolerance,
-                            today=today,
-                        )
-                    claim_checks = claims_checked
+                    claim_checks = check_claims_against_fact_cards(
+                        answer_text=rec.answer_text,
+                        fact_cards=fact_dicts,
+                        pack=pack,
+                        default_tolerance=bundle.settings.judge.numeric_tolerance,
+                        today=today,
+                        target_entity=entity_by_id.get(j.entity_id),
+                        all_entities=entity_dicts,
+                    )
 
                 mention_obj = AnswerMention(
                     workspace_id=ws.id,
@@ -255,6 +284,11 @@ def judge_monitoring_run(
             http_status=500,
         ) from exc
 
+    discovered_competitors = sorted(
+        discovered_map.values(),
+        key=lambda item: (-int(item["appearances"]), int(item["best_rank"])),
+    )
+
     db.commit()
     return {
         "run_id": run.id,
@@ -265,6 +299,7 @@ def judge_monitoring_run(
         "self_metrics": self_emr,
         "conflict_count": conflict_total,
         "negative_count": negative_total,
+        "discovered_competitors": discovered_competitors,
     }
 
 
@@ -341,3 +376,43 @@ def list_workspace_hallucinations(
             }
         )
     return items
+
+
+def append_golden_feedback_sample(
+    db: Session,
+    workspace_id: str,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """工业术语金标纠偏飞轮：将人工纠偏后的误判样本持久化沉淀至回归金标库（jsonl）。"""
+    import json
+    from datetime import datetime, timezone
+
+    ws = workspace_service.get_workspace(db, workspace_id)
+    golden_dir = REPO_ROOT / "data" / "golden_feedback"
+    golden_dir.mkdir(parents=True, exist_ok=True)
+    out_file = golden_dir / f"{ws.industry_pack}_feedback.jsonl"
+
+    record = {
+        "recorded_at": datetime.now(timezone.utc).isoformat(),
+        "workspace_id": ws.id,
+        "industry_pack": ws.industry_pack,
+        "answer_record_id": payload.get("answer_record_id"),
+        "entity_name": str(payload.get("entity_name") or "").strip(),
+        "answer_excerpt": str(payload.get("answer_excerpt") or "").strip()[:500],
+        "expected_mentioned": payload.get("expected_mentioned"),
+        "expected_recommended": payload.get("expected_recommended"),
+        "expected_rank": payload.get("expected_rank"),
+        "expected_stance": payload.get("expected_stance"),
+        "correction_note": str(payload.get("correction_note") or "").strip(),
+    }
+    with out_file.open("a", encoding="utf-8") as fp:
+        fp.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+    total_lines = sum(1 for _ in out_file.open("r", encoding="utf-8"))
+    return {
+        "workspace_id": ws.id,
+        "industry_pack": ws.industry_pack,
+        "golden_file": str(out_file),
+        "total_feedback_samples": total_lines,
+        "sample": record,
+    }

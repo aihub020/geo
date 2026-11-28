@@ -2,10 +2,15 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.openapi.docs import get_swagger_ui_html
+from fastapi.responses import HTMLResponse
 
 from app.api.router import api_v1_router
 from app.core.config import get_config_bundle
 from app.core.errors import register_exception_handlers
+
+_SWAGGER_JS_CDN = "https://cdn.bootcdn.net/ajax/libs/swagger-ui/5.17.14/swagger-ui-bundle.min.js"
+_SWAGGER_CSS_CDN = "https://cdn.bootcdn.net/ajax/libs/swagger-ui/5.17.14/swagger-ui.min.css"
 
 
 def create_app() -> FastAPI:
@@ -15,13 +20,24 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title=bundle.settings.app.name,
         version=bundle.settings.app.version,
-        docs_url="/docs",
+        docs_url=None,
         redoc_url="/redoc",
     )
+
+    @application.get("/docs", include_in_schema=False)
+    async def custom_swagger_ui_html() -> HTMLResponse:
+        """使用国内稳定 CDN 加载 Swagger UI，解决海外 jsdelivr 不可达导致的白屏问题。"""
+        return get_swagger_ui_html(
+            openapi_url=application.openapi_url or "/openapi.json",
+            title=f"{application.title} - 接口文档",
+            swagger_js_url=_SWAGGER_JS_CDN,
+            swagger_css_url=_SWAGGER_CSS_CDN,
+        )
 
     application.add_middleware(
         CORSMiddleware,
         allow_origins=bundle.env.cors_origins,
+        allow_origin_regex=r"^(chrome-extension|extension|moz-extension)://.*$",
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

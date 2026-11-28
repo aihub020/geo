@@ -16,7 +16,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_config_bundle
+from app.core.config import get_config_bundle, load_yaml_dict, resolve_project_path
 from app.core.errors import AppError, ErrorCode
 from app.db.models import (
     ActionLog,
@@ -299,12 +299,22 @@ def get_action_ledger_meta(
         db, ws.id, status=AssetStatus.PUBLISHED.value
     )
 
+    pref_path = resolve_project_path("config/platform_preferences.yaml")
+    platform_preferences: list[dict[str, Any]] = []
+    if pref_path.exists():
+        try:
+            pref_data = load_yaml_dict(pref_path)
+            platform_preferences = pref_data.get("platforms", [])
+        except Exception:
+            platform_preferences = []
+
     return {
         "workspace_id": ws.id,
         "industry_pack": ws.industry_pack,
         "action_types": [item.model_dump() for item in bundle.settings.action_ledger.action_types],
         "platforms": platforms,
         "index_platforms": [item.model_dump() for item in bundle.settings.directory.index_platforms],
+        "platform_preferences": platform_preferences,
         "ready_assets": ready_assets_data["assets"],
         "ready_assets_count": ready_assets_data["total_count"],
         "published_assets_count": published_assets_data["total_count"],

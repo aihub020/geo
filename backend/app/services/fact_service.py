@@ -683,3 +683,126 @@ def export_signoff_sheet(
         "fact_count": len(render_items),
         "content": rendered_content,
     }
+
+
+def quick_onboard_facts(
+    db: Session,
+    workspace_id: str,
+    payload: dict[str, Any],
+) -> dict[str, Any]:
+    """无 PDF 手册 3 分钟快速表单/口头建档（三层弹性内容源核心入口）。
+
+    自动为当前工作区创建或复用一条 `quick-form` 虚拟来源文档，并将老板口头确认的
+    主推型号、产地、核心工况、资质证书与卖点一键转为结构化事实卡（默认直接 verified）。
+    """
+    ws = get_workspace(db, workspace_id)
+    pack = _get_pack_for_workspace(ws)
+    auto_verify = bool(payload.get("auto_verify", True))
+    target_status = FactCardStatus.VERIFIED if auto_verify else FactCardStatus.DRAFT
+
+    virtual_sha = hashlib.sha256(f"quick-form:{ws.id}".encode("utf-8")).hexdigest()
+    doc = db.scalar(
+        select(SourceDocument).where(
+            SourceDocument.workspace_id == ws.id,
+            SourceDocument.sha256 == virtual_sha,
+        )
+    )
+    if doc is None:
+        doc = SourceDocument(
+            workspace_id=ws.id,
+            filename="快速表单建档（口头确认）.md",
+            storage_path=f"virtual://quick-form/{ws.id}",
+            sha256=virtual_sha,
+            parser_used="quick-form",
+            parse_status=ParseStatus.PARSED,
+            page_count=1,
+        )
+        db.add(doc)
+        db.flush()
+
+    created_cards: list[FactCard] = []
+
+    def _add_card(
+        category: str,
+        subject: str,
+        attribute: str,
+        raw_value: str,
+        unit: str | None = None,
+        expires_at: date | None = None,
+    ) -> None:
+        clean_val = str(raw_value or "").strip()
+        if not clean_val:
+            return
+        norm = normalize_fact_value(attribute, clean_val, unit, pack)
+        card = FactCard(
+            workspace_id=ws.id,
+            category=category,
+            subject=(subject or ws.name).strip()[:128],
+            attribute=attribute.strip()[:128],
+            raw_value=clean_val,
+            unit=(unit or "").strip()[:32] or None,
+            normalized_value=norm.normalized_value if norm else None,
+            normalized_unit=norm.normalized_unit if norm else None,
+            source_doc_id=doc.id,
+            source_page=1,
+            source_excerpt=f"快速表单口头建档：{subject} {attribute}={clean_val}{unit or ''}",
+            status=target_status,
+            expires_at=expires_at,
+            version=1,
+        )
+        db.add(card)
+        created_cards.append(card)
+
+    origin_region = str(payload.get("origin_region") or "").strip()
+    if origin_region:
+        _add_card("company_profile", ws.name, "生产基地与产地", origin_region)
+
+    for app_item in payload.get("applications") or []:
+        _add_card("application", ws.name, "核心适用工况", str(app_item))
+
+    for cert in payload.get("certifications") or []:
+        if isinstance(cert, dict):
+            _add_card(
+                "certification",
+                ws.name,
+                str(cert.get("name") or "企业资质"),
+                str(cert.get("code_or_desc") or cert.get("value") or "已具备"),
+                expires_at=cert.get("expires_at"),
+            )
+        else:
+            _add_card("certification", ws.name, "企业资质认证", str(cert))
+
+    for model_item in payload.get("models") or []:
+        if isinstance(model_item, dict):
+            model_name = str(model_item.get("model_name") or "").strip()
+            if not model_name:
+                continue
+            spec_text = str(model_item.get("spec_summary") or "").strip()
+            if spec_text:
+                _add_card("product_spec", model_name, "核心规格参数", spec_text)
+            for kv in model_item.get("params") or []:
+                if isinstance(kv, dict) and kv.get("attribute") and kv.get("value"):
+                    _add_card(
+                        "product_spec",
+                        model_name,
+                        str(kv["attribute"]),
+                        str(kv["value"]),
+                        unit=kv.get("unit"),
+                    )
+        else:
+            _add_card("product_spec", str(model_item), "主推型号", str(model_item))
+
+    for hl in payload.get("highlights") or []:
+        _add_card("process", ws.name, "核心工艺与优势", str(hl))
+
+    db.commit()
+    for c in created_cards:
+        db.refresh(c)
+
+    return {
+        "workspace_id": ws.id,
+        "source_doc_id": doc.id,
+        "created_count": len(created_cards),
+        "status": target_status.value,
+        "items": created_cards,
+    }
