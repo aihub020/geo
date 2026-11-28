@@ -24,6 +24,8 @@ export interface SystemHealthData {
   version: string;
   banned_words_count: number;
   engines_health: {
+    direct_web_searcher?: EngineProbeItem & { mode?: string };
+    trafilatura?: EngineProbeItem;
     crawl4ai: EngineProbeItem;
     document_parser: EngineProbeItem;
     searxng: EngineProbeItem;
@@ -90,7 +92,14 @@ export interface FullDiagnosisSummary {
     reachable: boolean;
     target_url: string;
     crawled_page_count: number;
-    crawled_pages?: Array<{ section: string; url: string; label: string; title: string; text_chars: number }>;
+    crawled_pages?: Array<{
+      section: string;
+      url: string;
+      label: string;
+      title: string;
+      text_chars: number;
+      clean_excerpt?: string;
+    }>;
     company_intro?: string;
     products?: string[];
     spec_rows?: Array<{ subject: string; attribute: string; value: string; source_url: string }>;
@@ -152,6 +161,19 @@ export interface FullDiagnosisSummary {
     evidence_urls: Array<{ title: string; url: string; domain: string }>;
     signal_available: boolean;
   }>;
+  citation_map?: {
+    total_cited_urls: number;
+    unique_domains: number;
+    category_breakdown: Array<{ category: string; count: number; share_pct: number }>;
+    top_domains: Array<{
+      domain: string;
+      category: string;
+      hit_count: number;
+      share_pct: number;
+      sample_urls: Array<{ title: string; url: string }>;
+    }>;
+    top_urls: Array<{ title: string; url: string; domain: string; category: string; engine: string }>;
+  };
   stats: {
     crawled_pages: number;
     facts_created: number;
@@ -160,6 +182,7 @@ export interface FullDiagnosisSummary {
     competitors_created: number;
     keywords_created: number;
     blue_ocean_count: number;
+    cited_domains?: number;
   };
 }
 
@@ -178,6 +201,41 @@ export interface CompetitorPageDissection {
 
 export function fetchWorkspacesList(): Promise<WorkspaceItem[]> {
   return requestApiJson<WorkspaceItem[]>(API_ENDPOINTS.WORKSPACES);
+}
+
+export function deleteWorkspaceApi(workspaceId: string): Promise<{ deleted_id: string }> {
+  return requestApiJson<{ deleted_id: string }>(API_ENDPOINTS.workspaceDetail(workspaceId), {
+    method: "DELETE",
+  });
+}
+
+export function updateWorkspaceApi(
+  workspaceId: string,
+  payload: Record<string, unknown>
+): Promise<WorkspaceItem> {
+  return requestApiJson<WorkspaceItem>(API_ENDPOINTS.workspaceDetail(workspaceId), {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function purgeDirtyFactsApi(
+  workspaceId: string
+): Promise<{ deleted_count: number; remaining_count: number }> {
+  return requestApiJson(API_ENDPOINTS.workspaceFactsPurgeDirty(workspaceId), {
+    method: "POST",
+  });
+}
+
+export function fetchConflictCheckApi(workspaceId: string): Promise<{
+  has_conflict: boolean;
+  conflicts: Array<{ other_workspace_name: string; overlapping_products: string[]; reason: string }>;
+}> {
+  return requestApiJson(API_ENDPOINTS.workspaceConflictCheck(workspaceId));
+}
+
+export function fetchIndustryPacksApi(): Promise<Array<Record<string, unknown>>> {
+  return requestApiJson(API_ENDPOINTS.INDUSTRY_PACKS);
 }
 
 export function fetchSystemHealth(): Promise<SystemHealthData> {
@@ -356,13 +414,18 @@ export function compilePlatformAssetApi(
     topic: string;
     competitor_weakness?: string;
     custom_notes?: string;
+    fact_card_ids?: string[];
   }
 ): Promise<{
   platform_key: string;
+  platform_name?: string;
+  strategy_tip?: string;
   title: string;
   content_markdown: string;
   content_html?: string;
   plain_text?: string;
+  word_count?: number;
+  facts_used_count?: number;
   compliance_warnings?: string[];
   asset_id?: string;
 }> {

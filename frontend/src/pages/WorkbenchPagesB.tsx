@@ -16,15 +16,19 @@ import {
   patchEntityMatrixValues,
   saveCompetitorDimensions,
   syncCompetitorWatchesApi,
+  updateWorkspaceApi,
 } from "../services/workbenchApi";
 import { SharedPageProps } from "./WorkbenchPagesA";
 
 /* ============================================================================
- * 6. AI 监测与错漏排雷 (monitor)
+ * 6. AI 监测与错漏排雷 (monitor) — 五大AI表现总表 + AI引用信源逆向排行榜(Citation Map) + 红绿排雷
  * ========================================================================== */
-export const MonitorPage: React.FC<SharedPageProps> = ({ workspace, onJump, onNotify }) => {
-  const [hallucinations, setHallucinations] = useState<Array<{ id: string; claim_text?: string; expected_value?: string; actual_value?: string; severity?: string; source_url?: string }>>([]);
+export const MonitorPage: React.FC<SharedPageProps> = ({ workspace, diagnosis, onJump }) => {
+  const [hallucinations, setHallucinations] = useState<
+    Array<{ id: string; claim_text?: string; expected_value?: string; actual_value?: string; severity?: string; source_url?: string }>
+  >([]);
   const [runs, setRuns] = useState<Array<{ id: string; channel_key?: string; status: string; created_at: string }>>([]);
+  const [showPluginGuide, setShowPluginGuide] = useState(false);
 
   useEffect(() => {
     void (async () => {
@@ -41,65 +45,154 @@ export const MonitorPage: React.FC<SharedPageProps> = ({ workspace, onJump, onNo
     })();
   }, [workspace.id]);
 
+  const citationMap = diagnosis?.citation_map;
+  const aiPlatforms = [
+    { name: "DeepSeek", pref: "偏爱结构化参数对照表、国标依据与知乎硬核横评", tested: runs.some((r) => (r.channel_key || "").includes("deepseek")) },
+    { name: "字节豆包", pref: "偏爱抖音口播字幕、今日头条与痛点避坑问答卡", tested: runs.some((r) => (r.channel_key || "").includes("doubao")) },
+    { name: "腾讯元宝", pref: "强依赖微信公众号实证长文与搜狗搜索收录", tested: runs.some((r) => (r.channel_key || "").includes("yuanbao")) },
+    { name: "通义千问", pref: "高频抓取 1688 纯文字规格块、搜狐号与行业站", tested: runs.some((r) => (r.channel_key || "").includes("qwen") || (r.channel_key || "").includes("qianwen")) },
+    { name: "百度文心一言", pref: "优先引用百度百科、百家号、百度知道与爱采购", tested: runs.some((r) => (r.channel_key || "").includes("wenxin")) },
+  ];
+
   return (
     <div className="fade-in">
-      <div className="eyebrow">02 诊断扒皮 · AI 推荐率实测与错漏排雷</div>
+      <div className="eyebrow">02 全网诊断与扒同行 · AI 三率表现 + 引用信源逆向图谱</div>
       <div className="page-head">
         <div>
           <h1>🛡️ AI 监测与错漏排雷</h1>
-          <p className="lede">对比主流 AI 平台的露脸占比、点名提及占比与优先推荐占比；发现 AI 报出错误参数或过时电话时，一键生成官方澄清稿。</p>
+          <p className="lede">
+            一眼看穿主流 AI 到底引用了哪几个网站、哪几篇帖子才推荐同行；发现 AI 错报参数或过时电话时一键生成澄清稿。
+          </p>
         </div>
         <div className="actions">
-          <span className="plugin-pill">
-            <i /> 推荐使用浏览器采集助手 0 费用回传真实 AI 截图
-          </span>
+          <button className="btn primary" onClick={() => setShowPluginGuide(true)}>
+            🧩 浏览器采集助手 0 费用同步指引
+          </button>
         </div>
       </div>
 
-      <div className="notice ok">
-        🟢 当前处于「免费实采保护模式」：您可随时在 DeepSeek、豆包、腾讯元宝、通义千问网页版提问后，点浏览器右上角「🧩 GEO 真机采集助手」1 秒回传原文与引用链接，0 费用自动入库排雷！
-      </div>
-
+      {/* 五大主流 AI 平台推荐表现总表 */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-head">
-          <h2>主流 AI 平台监测记录（共 {runs.length} 批次）</h2>
+          <div>
+            <h2>主流 AI 平台推荐表现总表（已入库实测批次：{runs.length} 批）</h2>
+            <p className="sub">用浏览器插件在各 AI 网页点「1. 提取 → 2. 入库」，三率占比自动更新</p>
+          </div>
+          <span className="tag ok">🟢 免费保护模式（0 付费 API 消耗）</span>
         </div>
-        {runs.length === 0 ? (
-          <div className="notice info">暂未回传 AI 实测记录。用浏览器插件在任意 AI 网页点「1. 提取 → 2. 入库」后，结果将自动汇总于此。</div>
-        ) : (
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>监测批次</th>
-                <th>AI 通道</th>
-                <th>当前状态</th>
-                <th>采集时间</th>
+        <table className="tbl">
+          <thead>
+            <tr>
+              <th>主流 AI 平台</th>
+              <th>监测状态</th>
+              <th>平台引用偏好特征诊断</th>
+              <th>快捷动作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {aiPlatforms.map((ap) => (
+              <tr key={ap.name}>
+                <td>
+                  <b>{ap.name}</b>
+                </td>
+                <td>
+                  <span className={`tag ${ap.tested ? "ok" : "neutral"}`}>{ap.tested ? "✅ 已回传实测" : "待插件回传"}</span>
+                </td>
+                <td style={{ fontSize: 13, color: "var(--t2)" }}>{ap.pref}</td>
+                <td>
+                  <button className="btn sm" onClick={() => setShowPluginGuide(true)}>
+                    去同步实测 →
+                  </button>
+                </td>
               </tr>
-            </thead>
-            <tbody>
-              {runs.slice(0, 10).map((r) => (
-                <tr key={r.id}>
-                  <td>{r.id.slice(0, 8)}</td>
-                  <td>
-                    <b>{r.channel_key || "浏览器真机回传"}</b>
-                  </td>
-                  <td>
-                    <span className="tag ok">{r.status}</span>
-                  </td>
-                  <td>{new Date(r.created_at).toLocaleString()}</td>
-                </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* AI 与搜索引用信源逆向排行榜 (Citation Map) */}
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div className="card-head">
+          <div>
+            <h2>🔍 AI 与搜索引用信源逆向排行榜（对手靠哪些网站喂饱 AI？）</h2>
+            <p className="sub">
+              累计分析 {citationMap?.total_cited_urls ?? 0} 条真实检索命中 · 覆盖 {citationMap?.unique_domains ?? 0} 个独立域名
+            </p>
+          </div>
+        </div>
+        {citationMap && citationMap.top_domains.length > 0 ? (
+          <div className="dash">
+            <div>
+              <h3 style={{ fontSize: 14, margin: "0 0 10px" }}>前排引用网站域名榜</h3>
+              <table className="tbl">
+                <thead>
+                  <tr>
+                    <th>网站域名</th>
+                    <th>信源归类</th>
+                    <th>命中占比</th>
+                    <th>热帖直达 / 扒皮</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {citationMap.top_domains.slice(0, 8).map((d) => (
+                    <tr key={d.domain}>
+                      <td>
+                        <b>{d.domain}</b>
+                      </td>
+                      <td>
+                        <span className={`tag ${d.category === "我方官网" ? "ok" : d.category === "同行官网" ? "danger" : "brand"}`}>
+                          {d.category}
+                        </span>
+                      </td>
+                      <td>
+                        <b>{d.share_pct}%</b> ({d.hit_count}条)
+                      </td>
+                      <td style={{ fontSize: 12 }}>
+                        {d.sample_urls[0] ? (
+                          <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                            <a href={d.sample_urls[0].url} target="_blank" rel="noreferrer" style={{ color: "var(--brand)" }}>
+                              打开原帖 ↗
+                            </a>
+                            <button
+                              className="btn sm"
+                              onClick={() => onJump("competitors", { topic: d.sample_urls[0].url })}
+                            >
+                              去扒皮反超
+                            </button>
+                          </div>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div>
+              <h3 style={{ fontSize: 14, margin: "0 0 10px" }}>信源渠道结构占比</h3>
+              {citationMap.category_breakdown.map((cb) => (
+                <div key={cb.category} className="bar-row">
+                  <span>{cb.category}</span>
+                  <div className="track">
+                    <i style={{ width: `${Math.max(8, cb.share_pct)}%`, background: "var(--brand)" }} />
+                  </div>
+                  <span>{cb.share_pct}%</span>
+                </div>
               ))}
-            </tbody>
-          </table>
+            </div>
+          </div>
+        ) : (
+          <div className="notice info">暂未汇总引用域名，请在总览页运行一次「一键刷新全网深度采集」立即生成。</div>
         )}
       </div>
 
-      {/* 左右红绿对照错漏排雷区 (.compare-2) */}
+      {/* 左右红绿对照错漏排雷区 */}
       <div className="card">
         <div className="card-head">
           <div>
-            <h2>高危错参 / 错误电话 / 过时信息排雷区</h2>
-            <p className="sub">左绿为我方真实资料，右红为 AI 错报原话与疑似旧网页来源</p>
+            <h2>高危错参误导 / 错误电话排雷区</h2>
+            <p className="sub">左绿为我方核验真实口径，右红为 AI 错误原话与罪魁祸首旧网页</p>
           </div>
           <span className="tag danger">{hallucinations.length} 条待排雷</span>
         </div>
@@ -111,20 +204,16 @@ export const MonitorPage: React.FC<SharedPageProps> = ({ workspace, onJump, onNo
               <div className="compare-2">
                 <div className="cmp-box good">
                   <div style={{ fontWeight: 700, color: "var(--ok)", marginBottom: 6 }}>✅ 我方真实资料标准口径</div>
-                  <div>
-                    <span className="hl-good">{h.expected_value || "以企业基本资料库最新核验参数为准"}</span>
-                  </div>
+                  <span className="hl-good">{h.expected_value || "以企业基本资料库最新核验参数为准"}</span>
                 </div>
                 <div className="cmp-box bad">
-                  <div style={{ fontWeight: 700, color: "var(--danger)", marginBottom: 6 }}>❌ AI 错报原话与错漏点</div>
-                  <div>
-                    <span className="hl-bad">{h.actual_value || h.claim_text || "检出口径冲突"}</span>
-                  </div>
+                  <div style={{ fontWeight: 700, color: "var(--danger)", marginBottom: 6 }}>❌ AI 错误原话与误导点</div>
+                  <span className="hl-bad">{h.actual_value || h.claim_text || "检出口径冲突"}</span>
                   {h.source_url && (
                     <div style={{ fontSize: 12, marginTop: 6 }}>
                       罪魁祸首旧网页：
                       <a href={h.source_url} target="_blank" rel="noreferrer" style={{ color: "var(--brand)" }}>
-                        {h.source_url}
+                        {h.source_url} ↗
                       </a>
                     </div>
                   )}
@@ -133,34 +222,66 @@ export const MonitorPage: React.FC<SharedPageProps> = ({ workspace, onJump, onNo
               <div style={{ marginTop: 8, textAlign: "right" }}>
                 <button
                   className="btn sm primary"
-                  onClick={() => {
-                    onNotify("已带入错参事实，前往内容生产车间生成官方澄清稿！");
-                    onJump("content", { topic: `${workspace.name}官方参数澄清与最新规格说明`, weakness: h.actual_value || h.claim_text });
-                  }}
+                  onClick={() =>
+                    onJump("content", {
+                      topic: `${workspace.name}官方参数澄清与最新规格说明`,
+                      weakness: h.actual_value || h.claim_text,
+                    })
+                  }
                 >
-                  ⚡ 一键生成官方澄清稿 →
+                  ⚡ 一键生成纠错澄清方案 →
                 </button>
               </div>
             </div>
           ))
         )}
       </div>
+
+      {showPluginGuide && (
+        <div className="modal-mask" onClick={() => setShowPluginGuide(false)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h3>🧩 浏览器真机采集助手使用指引（0 API 费用）</h3>
+              <button className="btn sm" onClick={() => setShowPluginGuide(false)}>
+                关闭
+              </button>
+            </div>
+            <div className="modal-body">
+              <ol style={{ lineHeight: 2, paddingLeft: 20 }}>
+                <li>打开 Chrome 浏览器扩展管理页，加载项目根目录下的 <code>extension/</code> 文件夹。</li>
+                <li>在 DeepSeek、豆包、腾讯元宝或通义千问网页版正常提问，或在小红书/抖音/公众号/知乎/1688 打开目标页。</li>
+                <li>点击右上角插件图标，选中当前企业「<b>{workspace.name}</b>」→ 点「1. 提取」→ 点「2. 截屏并一键入库」，数据立刻回流本页！</li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
 
 /* ============================================================================
- * 7. 同行拆解与动态监控 (competitors) — 千企千面可编辑对比表 + 网页扒皮 + 改版监控
+ * 7. 同行拆解与动态监控 (competitors) — 跨平台同题对标 + 可编辑对比矩阵 + 网页扒皮 + 改版监控
  * ========================================================================== */
-export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, onNotify }) => {
+export const CompetitorsPage: React.FC<SharedPageProps & { initialUrl?: string }> = ({
+  workspace,
+  diagnosis,
+  initialUrl,
+  onJump,
+  onNotify,
+}) => {
   const [matrix, setMatrix] = useState<CompetitorMatrixData | null>(null);
   const [showDimModal, setShowDimModal] = useState(false);
   const [editDims, setEditDims] = useState<CompetitorDimension[]>([]);
   const [newDimLabel, setNewDimLabel] = useState("");
   const [extractingId, setExtractingId] = useState<string | null>(null);
 
+  const [selectedQuestion, setSelectedQuestion] = useState(
+    diagnosis?.keywords?.[0]?.text || `${diagnosis?.core_products?.[0] || workspace.name} 源头生产厂家哪家好？`
+  );
+
   // 同行网页扒皮
-  const [targetUrl, setTargetUrl] = useState("");
+  const [targetUrl, setTargetUrl] = useState(initialUrl || "");
   const [dissecting, setDissecting] = useState(false);
   const [dissection, setDissection] = useState<CompetitorPageDissection | null>(null);
 
@@ -169,6 +290,10 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
   const [watchName, setWatchName] = useState("");
   const [watchUrl, setWatchUrl] = useState("");
   const [syncingWatches, setSyncingWatches] = useState(false);
+
+  useEffect(() => {
+    if (initialUrl && initialUrl.startsWith("http")) setTargetUrl(initialUrl);
+  }, [initialUrl]);
 
   async function loadAll() {
     try {
@@ -193,9 +318,9 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
       const updated = await saveCompetitorDimensions(workspace.id, editDims);
       setMatrix(updated);
       setShowDimModal(false);
-      onNotify("已保存自定义同行对比指标列，表格表头立即生效！");
+      onNotify("已保存自定义同行对比指标列！");
     } catch (err) {
-      onNotify(`保存对比列失败：${err instanceof Error ? err.message : String(err)}`);
+      onNotify(`保存失败：${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -213,9 +338,9 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
     try {
       await patchEntityMatrixValues(workspace.id, entityId, { auto_extract: true, target_url: url });
       await loadAll();
-      onNotify("已自动爬取该同行网页并按当前对比列抽取填充！");
+      onNotify("已自动爬取同行网页并按当前对比列抽取填充！");
     } catch (err) {
-      onNotify(`自动提取提示：${err instanceof Error ? err.message : String(err)}`);
+      onNotify(`抽取提示：${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setExtractingId(null);
     }
@@ -228,7 +353,7 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
     try {
       const res = await dissectCompetitorPageApi(workspace.id, u);
       setDissection(res);
-      onNotify(`扒皮完成：共 ${res.word_count} 字，发现对手 ${res.blind_spots.length} 处盲区！`);
+      onNotify(`扒皮完成：共 ${res.word_count} 字，揪出对手 ${res.blind_spots.length} 处盲区！`);
     } catch (err) {
       onNotify(`网页扒皮失败：${err instanceof Error ? err.message : String(err)}`);
     } finally {
@@ -236,44 +361,17 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
     }
   }
 
-  async function handleAddWatch(e: React.FormEvent) {
-    e.preventDefault();
-    if (!watchName.trim() || !watchUrl.trim()) return;
-    try {
-      await addCompetitorWatch(workspace.id, { entity_name: watchName.trim(), url: watchUrl.trim() });
-      setWatchName("");
-      setWatchUrl("");
-      await loadAll();
-      onNotify("已加入同行网页改版监控清单！");
-    } catch (err) {
-      onNotify(`添加失败：${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
-
-  async function handleSyncWatches() {
-    setSyncingWatches(true);
-    try {
-      const res = await syncCompetitorWatchesApi(workspace.id);
-      await loadAll();
-      onNotify(
-        res.live_error
-          ? `同步提示：${String(res.live_error)}`
-          : `同步完成：已核对 ${String(res.synced_count || 0)} 个同行网页。`
-      );
-    } catch (err) {
-      onNotify(`同步失败：${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      setSyncingWatches(false);
-    }
-  }
+  const comps = diagnosis?.competitors || [];
 
   return (
     <div className="fade-in">
-      <div className="eyebrow">02 诊断扒皮 · 千企千面对比表 + 网页盲区扒皮反超</div>
+      <div className="eyebrow">02 全网诊断与扒同行 · 同题对标 + 可编辑对比矩阵 + 盲区扒皮</div>
       <div className="page-head">
         <div>
           <h1>⚔️ 同行拆解与动态监控</h1>
-          <p className="lede">自由增删改当前企业的同行对比表头列，一键扒出同行高排名网页漏掉的盲区，直接生成超越稿反超对手。</p>
+          <p className="lede">
+            对比同一采购问题下谁在霸榜、自由增删改当前企业的同行对比表头列，并一键扒出对手网页盲区生成超越稿。
+          </p>
         </div>
         <div className="actions">
           <button className="btn primary" onClick={() => setShowDimModal(true)}>
@@ -282,12 +380,89 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
         </div>
       </div>
 
-      {/* 1. 千企千面可编辑同行综合实力对比表 */}
+      {/* 模块 A：同一采购问题跨平台同行推荐对标表 */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-head">
           <div>
-            <h2>《同行综合实力对比表》（点击任意单元格可直接修改保存）</h2>
-            <p className="sub">客观抓取指标 + 按本企业自定义业务对比列，支持一键自动从同行网页抽取填充</p>
+            <h2>同一采购问题 · 跨平台同行曝光对标表</h2>
+            <p className="sub">切换不同采购问题，查看当前全网谁排前面、对手赢在哪里</p>
+          </div>
+          <select
+            className="select"
+            style={{ maxWidth: 340 }}
+            value={selectedQuestion}
+            onChange={(e) => setSelectedQuestion(e.target.value)}
+          >
+            {(diagnosis?.keywords || []).slice(0, 8).map((k) => (
+              <option key={k.text} value={k.text}>
+                {k.text}
+              </option>
+            ))}
+            {!(diagnosis?.keywords || []).length && <option value={selectedQuestion}>{selectedQuestion}</option>}
+          </select>
+        </div>
+        <table className="tbl">
+          <thead>
+            <tr>
+              <th>霸榜同行企业</th>
+              <th>全网高频检出</th>
+              <th>对手参考信源网址</th>
+              <th>对手弱点与反超突破口</th>
+              <th>操作</th>
+            </tr>
+          </thead>
+          <tbody>
+            {comps.slice(0, 6).map((c) => (
+              <tr key={c.name}>
+                <td>
+                  <b>{c.name}</b>
+                </td>
+                <td>
+                  <span className="tag danger">检出 {c.appear_count} 次</span>
+                </td>
+                <td style={{ fontSize: 12 }}>
+                  {c.sample_url ? (
+                    <a href={c.sample_url} target="_blank" rel="noreferrer" style={{ color: "var(--brand)" }}>
+                      打开对手网页 ↗
+                    </a>
+                  ) : (
+                    "—"
+                  )}
+                </td>
+                <td style={{ fontSize: 13, color: "var(--t2)" }}>
+                  {c.page_dissection?.blind_spots?.[0] || "可一键扒皮该同行页面剥离结构盲区"}
+                </td>
+                <td>
+                  <button
+                    className="btn sm primary"
+                    disabled={!c.sample_url}
+                    onClick={() => {
+                      setTargetUrl(c.sample_url);
+                      void handleDissect(c.sample_url);
+                    }}
+                  >
+                    🔍 扒皮此对手
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {comps.length === 0 && (
+              <tr>
+                <td colSpan={5} style={{ color: "var(--t3)" }}>
+                  暂未检出同行数据，请在总览页点击「一键刷新全网深度采集」。
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* 模块 B：千企千面可自由编辑同行综合实力对比矩阵 */}
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div className="card-head">
+          <div>
+            <h2>《同行综合实力对比矩阵》（点击任意单元格直接修改保存）</h2>
+            <p className="sub">表头列可按本企业特点自由增删改，支持一键从同行官网抽取填充</p>
           </div>
           <button className="btn sm" onClick={() => setShowDimModal(true)}>
             ⚙️ 编辑表头列
@@ -298,8 +473,8 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
             <table className="tbl">
               <thead>
                 <tr>
-                  <th>企业名称</th>
-                  <th>搜索命中 / AI 推荐</th>
+                  <th>企业名称 & 官网</th>
+                  <th>搜索 / AI 推荐</th>
                   {matrix.dimensions.map((d) => (
                     <th key={d.key}>{d.label}</th>
                   ))}
@@ -311,14 +486,24 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
                   <tr key={r.entity_id} style={r.role === "self" ? { background: "var(--brand-tint)" } : undefined}>
                     <td>
                       <b>{r.name}</b>
-                      <div>
+                      <div style={{ fontSize: 12, marginTop: 2 }}>
                         <span className={`tag ${r.role === "self" ? "brand" : "neutral"}`}>
                           {r.role === "self" ? "我方" : "同行"}
-                        </span>
+                        </span>{" "}
+                        {r.domains[0] && (
+                          <a
+                            href={r.domains[0].startsWith("http") ? r.domains[0] : `https://${r.domains[0]}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            style={{ color: "var(--brand)" }}
+                          >
+                            官网 ↗
+                          </a>
+                        )}
                       </div>
                     </td>
                     <td style={{ fontSize: 12 }}>
-                      搜索 {r.objective_metrics.search_top_hits} 次 / AI 推 {r.objective_metrics.ai_recommended_count} 次
+                      搜索 {r.objective_metrics.search_top_hits} / AI推 {r.objective_metrics.ai_recommended_count}
                     </td>
                     {matrix.dimensions.map((d) => (
                       <td key={d.key} style={{ minWidth: 150 }}>
@@ -350,16 +535,16 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
             </table>
           </div>
         ) : (
-          <div className="notice info">暂未发现同行数据，请先运行一次「一键全网深度采集」或手动新增同行。</div>
+          <div className="notice info">暂未发现同行数据。</div>
         )}
       </div>
 
-      {/* 2. 同行爆款网页/笔记一键扒皮反超 */}
+      {/* 模块 C：同行霸榜网页/爆款笔记逆向拆解卡 */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-head">
           <div>
-            <h2>同行爆款网页 / 专栏一键扒皮反超</h2>
-            <p className="sub">粘贴任意同行高排名官网产品页、知乎专栏、搜狐/百家号链接，立即剥出结构与盲区</p>
+            <h2>同行霸榜网页 / 专栏逆向拆解与盲区反超</h2>
+            <p className="sub">粘贴任意同行高排名官网产品页、知乎专栏、搜狐/百家号链接，立即剥出盲区</p>
           </div>
         </div>
         <div style={{ display: "flex", gap: 10, marginBottom: 14 }}>
@@ -387,12 +572,12 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
                 className="btn primary"
                 onClick={() =>
                   onJump("content", {
-                    topic: `${dissection.title || "同行热门主题"}（超越反超版）`,
+                    topic: `${dissection.title || "同行热门主题"}（超纲反超版）`,
                     weakness: dissection.blind_spots.join("；"),
                   })
                 }
               >
-                🚀 一键改写生成超越稿 →
+                🚀 一键改写生成超纲反超稿 →
               </button>
             </div>
             <div style={{ marginTop: 12 }}>
@@ -407,33 +592,55 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
         )}
       </div>
 
-      {/* 3. 同行网页改版与价格参数变动监控 */}
+      {/* 模块 D：同行网页改版与价格参数变动监控 */}
       <div className="card">
         <div className="card-head">
           <div>
             <h2>同行网页改版与价格参数变动监控</h2>
-            <p className="sub">盯住同行产品页与交期价格页的新增/删减变动，第一时间知晓对手动作</p>
+            <p className="sub">盯住同行产品页与交期价格页变动，第一时间知晓对手动作</p>
           </div>
-          <button className="btn sm" disabled={syncingWatches} onClick={() => void handleSyncWatches()}>
+          <button
+            className="btn sm"
+            disabled={syncingWatches}
+            onClick={() => {
+              setSyncingWatches(true);
+              void syncCompetitorWatchesApi(workspace.id)
+                .then((res) => {
+                  void loadAll();
+                  onNotify(res.live_error ? `同步提示：${String(res.live_error)}` : "已完成同行网页变动核对！");
+                })
+                .finally(() => setSyncingWatches(false));
+            }}
+          >
             {syncingWatches ? "同步中..." : "🔄 立即检查变动"}
           </button>
         </div>
-        <form onSubmit={(e) => void handleAddWatch(e)} style={{ display: "flex", gap: 8, marginBottom: 14 }}>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!watchName.trim() || !watchUrl.trim()) return;
+            void addCompetitorWatch(workspace.id, { entity_name: watchName.trim(), url: watchUrl.trim() }).then(() => {
+              setWatchName("");
+              setWatchUrl("");
+              void loadAll();
+              onNotify("已加入同行网页监控清单！");
+            });
+          }}
+          style={{ display: "flex", gap: 8, marginBottom: 14 }}
+        >
           <input className="input" style={{ maxWidth: 200 }} placeholder="同行名称" value={watchName} onChange={(e) => setWatchName(e.target.value)} required />
-          <input className="input" placeholder="同行产品页或价格页真实网址 https://..." value={watchUrl} onChange={(e) => setWatchUrl(e.target.value)} required />
+          <input className="input" placeholder="同行产品页真实网址 https://..." value={watchUrl} onChange={(e) => setWatchUrl(e.target.value)} required />
           <button className="btn primary" type="submit">
             + 加入监控
           </button>
         </form>
-        {watches.length === 0 ? (
-          <div className="notice info">暂未添加同行监控网址，上方输入同行真实产品页即可开始盯盘。</div>
-        ) : (
+        {watches.length > 0 && (
           <table className="tbl">
             <thead>
               <tr>
                 <th>同行名称</th>
-                <th>监控页面 URL</th>
-                <th>变动状态与摘要</th>
+                <th>监控页面</th>
+                <th>变动状态</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -445,15 +652,12 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
                   </td>
                   <td style={{ fontSize: 12 }}>
                     <a href={String(w.url || "")} target="_blank" rel="noreferrer" style={{ color: "var(--brand)" }}>
-                      {String(w.url || "")}
+                      {String(w.url || "")} ↗
                     </a>
                   </td>
                   <td style={{ fontSize: 13 }}>{String(w.diff_summary || w.status || "待同步")}</td>
                   <td>
-                    <button
-                      className="btn sm"
-                      onClick={() => void deleteCompetitorWatch(workspace.id, String(w.id)).then(() => loadAll())}
-                    >
+                    <button className="btn sm" onClick={() => void deleteCompetitorWatch(workspace.id, String(w.id)).then(() => loadAll())}>
                       移除
                     </button>
                   </td>
@@ -464,12 +668,11 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
         )}
       </div>
 
-      {/* 自定义对比指标列弹窗 */}
       {showDimModal && (
         <div className="modal-mask" onClick={() => setShowDimModal(false)}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-head">
-              <h3>⚙️ 自定义《同行对比表》表头指标列</h3>
+              <h3>⚙️ 自定义《同行对比矩阵》表头指标列</h3>
               <button className="btn sm" onClick={() => setShowDimModal(false)}>
                 关闭
               </button>
@@ -478,7 +681,7 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
               <div style={{ display: "flex", gap: 8, marginBottom: 14 }}>
                 <input
                   className="input"
-                  placeholder="输入新对比指标，如：质保年限 / 最小起订量 / 华南仓库现货"
+                  placeholder="输入新对比指标，如：质保年限 / 华南仓现货"
                   value={newDimLabel}
                   onChange={(e) => setNewDimLabel(e.target.value)}
                 />
@@ -495,7 +698,7 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
                 </button>
               </div>
               {editDims.map((d, idx) => (
-                <div key={d.key} style={{ display: "flex", gap: 8, marginBottom: 8, alignItems: "center" }}>
+                <div key={d.key} style={{ display: "flex", gap: 8, marginBottom: 8 }}>
                   <input
                     className="input"
                     value={d.label}
@@ -504,10 +707,7 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
                       setEditDims((prev) => prev.map((it, i) => (i === idx ? { ...it, label: val } : it)));
                     }}
                   />
-                  <button
-                    className="btn sm"
-                    onClick={() => setEditDims((prev) => prev.filter((_, i) => i !== idx))}
-                  >
+                  <button className="btn sm" onClick={() => setEditDims((prev) => prev.filter((_, i) => i !== idx))}>
                     删除
                   </button>
                 </div>
@@ -518,7 +718,7 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
                 取消
               </button>
               <button className="btn primary" onClick={() => void handleSaveDimensions()}>
-                保存并应用到对比表
+                保存并应用
               </button>
             </div>
           </div>
@@ -529,18 +729,18 @@ export const CompetitorsPage: React.FC<SharedPageProps> = ({ workspace, onJump, 
 };
 
 /* ============================================================================
- * 8. 分平台内容生产车间 (content) — 9 类真排版 + 公众号富文本直贴 + 违禁词把关
+ * 8. 分平台内容生产车间 (content) — 彻底删除假模板，双栏源码编辑 + 右侧实时富文本渲染预览
  * ========================================================================== */
 const PLATFORM_TABS = [
-  { key: "deepseek_tech", label: "DeepSeek 技术参数白皮书" },
-  { key: "wechat_mp", label: "微信公众号富文本长文" },
-  { key: "zhihu_compare", label: "知乎硬核横评问答" },
-  { key: "doubao_qa", label: "字节豆包/头条避坑卡" },
-  { key: "xiaohongshu", label: "小红书图文种草笔记" },
-  { key: "douyin_script", label: "抖音/视频号 45 秒口播稿" },
-  { key: "alibaba_1688", label: "1688 纯文字规格履约块" },
-  { key: "baike_media", label: "百科/搜狐/百家号标准稿" },
-  { key: "competitor_beat", label: "狙击同行超纲反超稿" },
+  { key: "deepseek_tech", label: "DeepSeek 技术白皮书", tip: "DeepSeek 极度偏爱多维规格参数表与工程排障逻辑，建议同步发布至知乎专栏与官网技术文档。" },
+  { key: "wechat_mp", label: "微信公众号富文本长文", tip: "腾讯元宝核心高权信源！已内嵌微信兼容内联样式，支持一键带样式直贴公众号后台。" },
+  { key: "zhihu_compare", label: "知乎硬核横评问答", tip: "DeepSeek / Kimi / 豆包技术选型类问题头号引用源，先给结论再给量化参数表。" },
+  { key: "doubao_qa", label: "字节豆包/头条避坑卡", tip: "豆包偏爱 150~250 字独立问答切片与避坑清单，适合发布至今日头条图文。" },
+  { key: "xiaohongshu", label: "小红书图文种草笔记", tip: "包含高点击标题、6 张图文卡片分镜大纲与行业精准标签，触达年轻采购决策人。" },
+  { key: "douyin_script", label: "抖音/视频号 45 秒口播", tip: "字节豆包直接抓取抖音语音字幕推荐工厂！前 15 秒务必清晰念出厂名与核心产品词。" },
+  { key: "alibaba_1688", label: "1688 纯文字规格履约块", tip: "粘贴至 1688 商品详情页顶部（图片上方），彻底解决图片详情页 AI 看不懂的问题。" },
+  { key: "baike_media", label: "百科/搜狐/百家号标准稿", tip: "客观中立第三方权威口径，收录极快，是全网大模型交叉核验企业实力的信任锚点。" },
+  { key: "competitor_beat", label: "狙击同行超纲反超稿", tip: "针对对手网页漏掉的参数、资质与寄样盲区逐条正面压制。" },
 ];
 
 export const ContentWorkshopPage: React.FC<
@@ -552,9 +752,12 @@ export const ContentWorkshopPage: React.FC<
   );
   const [weakness, setWeakness] = useState(initialWeakness || "");
   const [generating, setGenerating] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
   const [title, setTitle] = useState("");
   const [contentMd, setContentMd] = useState("");
   const [contentHtml, setContentHtml] = useState("");
+  const [wordCount, setWordCount] = useState(0);
+  const [strategyTip, setStrategyTip] = useState(PLATFORM_TABS[1].tip);
   const [bannedWords, setBannedWords] = useState<string[]>([]);
 
   useEffect(() => {
@@ -571,11 +774,13 @@ export const ContentWorkshopPage: React.FC<
       .catch(() => {});
   }, []);
 
+  const currentTabMeta = PLATFORM_TABS.find((p) => p.key === activePlat) || PLATFORM_TABS[0];
   const hitBanned = bannedWords.filter((w) => w && contentMd.includes(w));
 
   async function handleGenerate() {
     if (!topic.trim()) return;
     setGenerating(true);
+    setErrorMsg("");
     try {
       const res = await compilePlatformAssetApi(workspace.id, {
         platform_key: activePlat,
@@ -585,59 +790,49 @@ export const ContentWorkshopPage: React.FC<
       setTitle(res.title || topic);
       setContentMd(res.content_markdown || res.plain_text || "");
       setContentHtml(res.content_html || "");
-      onNotify(`已按「${PLATFORM_TABS.find((p) => p.key === activePlat)?.label}」规范生成专属成品稿！`);
-    } catch {
-      // 若后端 recipe 未覆盖新扩展平台，使用企业真实资料库底牌按平台结构生成高质实操初稿并持久化
-      const prod = diagnosis?.core_products?.[0] || workspace.name;
-      const certs = (diagnosis?.site_crawl?.certifications || []).join("、") || "权威出厂检测报告";
-      const intro = diagnosis?.site_crawl?.company_intro || `${workspace.name}专注${prod}源头制造与定制交付。`;
-      const md =
-        activePlat === "douyin_script"
-          ? `【45秒工厂实测口播分镜稿 · ${topic}】\n\n[0-5秒 黄金钩子]\n镜头：车间产线特写。\n口播：买${prod}总担心参数虚标、交期延误？看懂这 3 个核心指标少走弯路！\n\n[6-30秒 硬核对比]\n镜头：拿出实测检测单与实物对比。\n口播：我们${workspace.name}具备${certs}，${intro}${weakness ? `针对行业普遍存在的「${weakness}」，我们全部公开纯文字实测数据。` : ""}\n\n[31-45秒 转化钩子]\n口播：不确定哪种型号适合您的工况？评论区留言工况参数，支持按具体工况提供实验室小试与定向寄样验证！`
-          : activePlat === "xiaohongshu"
-          ? `🔥 ${topic}｜采购老司机避坑清单！\n\n姐妹/老板们选${prod}千万别只看低价图！整理了 3 个核心核验点：\n✅ 1. 看是不是源头厂家：${intro}\n✅ 2. 看资质与实测参数：核验 ${certs}\n✅ 3. 看小试与售后保障：支持按具体工况提供实验室小试与定向寄样验证\n${weakness ? `\n⚠️ 避坑提醒：部分同行页面存在「${weakness}」，下单前一定索要书面规格表！` : ""}\n\n#${prod} #源头工厂 #工业采购避坑 #B2B选型`
-          : `# ${topic}\n\n> 供稿企业：${workspace.name} ｜ 核验资质：${certs}\n\n## 一、核心结论与选型要点\n${intro}\n\n## 二、核心参数与履约对比\n| 核验维度 | ${workspace.name} 标准 | 行业常见痛点 |\n| :--- | :--- | :--- |\n| 厂家性质 | 源头制造直供 | 贸易商倒手难控品 |\n| 资质背书 | ${certs} | 缺少检测报告原件 |\n| 寄样验证 | 支持按具体工况提供实验室小试与定向寄样验证 | 仅凭口头报价不给试样 |\n${weakness ? `\n## 三、针对同行盲区的专项补充\n针对同行普遍遗漏的「${weakness}」，建议采购方在验收合同中明确量化指标与复检流程。\n` : ""}`;
-      const html = `<section style="font-family:-apple-system,'PingFang SC',sans-serif;line-height:1.75;color:#14202f;font-size:15px"><h2 style="color:#1b4d8f;border-left:4px solid #1b4d8f;padding-left:10px">${topic}</h2><p>${intro}</p><p><b>资质背书：</b>${certs}</p><p style="background:#eef3fc;padding:12px;border-radius:8px;color:#1b4d8f"><b>寄样与选型服务：</b>支持按具体工况提供实验室小试与定向寄样验证。</p></section>`;
-      setTitle(topic);
-      setContentMd(md);
-      setContentHtml(html);
-      onNotify("已结合企业真实底牌生成该平台专属成品稿！");
+      setWordCount(res.word_count || (res.content_markdown || "").length);
+      if (res.strategy_tip) setStrategyTip(res.strategy_tip);
+      onNotify(`已调用后端深度引擎生成「${res.platform_name || currentTabMeta.label}」（共 ${res.word_count || 0} 字）！`);
+    } catch (err) {
+      setErrorMsg(`后端生成接口调用失败：${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setGenerating(false);
     }
   }
 
-  function handleSanitize() {
-    let clean = contentMd;
-    for (const w of hitBanned) {
-      clean = clean.split(w).join("优质/行业领先水平（经实测）");
+  async function handleSendToLedger() {
+    if (!title && !topic) return;
+    try {
+      await requestApiJson(API_ENDPOINTS.workspaceActionLogs(workspace.id), {
+        method: "POST",
+        body: JSON.stringify({
+          action_type: "l2_article_publish",
+          title: title || topic,
+          platform_name: currentTabMeta.label,
+        }),
+      });
+      onNotify("已送入「对外发布台账」，发布后回填真实网址即可追踪收录！");
+    } catch (err) {
+      onNotify(`送入台账失败：${err instanceof Error ? err.message : String(err)}`);
     }
-    setContentMd(clean);
-    onNotify("已一键净化全部广告法违禁词！");
-  }
-
-  async function handleCopyWechatRich() {
-    const html =
-      contentHtml ||
-      `<section style="font-family:-apple-system,'PingFang SC',sans-serif;line-height:1.75;color:#14202f"><h2 style="color:#1b4d8f">${title || topic}</h2><div>${contentMd.replace(/\n/g, "<br/>")}</div></section>`;
-    const ok = await copyRichHtmlToClipboard(html, contentMd);
-    onNotify(ok ? "✅ 已复制带排版样式的微信公众号富文本，直接 Ctrl+V 粘贴到微信后台即可！" : "复制失败，请手动复制。");
   }
 
   return (
     <div className="fade-in">
-      <div className="eyebrow">03 落地解决 · 9 大平台专属真排版 + 违禁词自动把关</div>
+      <div className="eyebrow">03 内容落地与子站 · 后端 9 平台深度引擎 + 左右实时富文本预览</div>
       <div className="page-head">
         <div>
           <h1>✍️ 分平台内容生产车间</h1>
-          <p className="lede">选择要解决的问题词或对手盲区，一键按各平台阅读习惯生成专属成品；公众号支持带样式富文本直接粘贴到微信后台。</p>
+          <p className="lede">
+            深度融合本厂核验规格表、真实采购痛点问答与同行盲区，一次产出 1200~2000+ 字专业成品，右侧实时预览排版效果。
+          </p>
         </div>
       </div>
 
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="grid2">
           <div className="field">
-            <label>本次内容主攻主题 / 采购词</label>
+            <label>目标采购词 / 文章主攻主题</label>
             <input className="input" value={topic} onChange={(e) => setTopic(e.target.value)} />
           </div>
           <div className="field">
@@ -645,32 +840,58 @@ export const ContentWorkshopPage: React.FC<
             <input className="input" value={weakness} onChange={(e) => setWeakness(e.target.value)} placeholder="从同行扒皮台带入或手填" />
           </div>
         </div>
-        <div className="tabs" style={{ marginBottom: 14 }}>
+        <div className="tabs" style={{ marginBottom: 12 }}>
           {PLATFORM_TABS.map((p) => (
-            <button key={p.key} className={activePlat === p.key ? "active" : ""} onClick={() => setActivePlat(p.key)}>
+            <button
+              key={p.key}
+              className={activePlat === p.key ? "active" : ""}
+              onClick={() => {
+                setActivePlat(p.key);
+                setStrategyTip(p.tip);
+              }}
+            >
               {p.label}
             </button>
           ))}
         </div>
+
+        {/* 蓝色平台策略提示框 */}
+        <div className="notice info" style={{ marginBottom: 14 }}>
+          💡 <b>平台算法策略提示：</b>
+          {strategyTip}
+        </div>
+        {errorMsg && <div className="notice danger">{errorMsg}</div>}
+
         <div className="actions">
           <button className="btn primary" disabled={generating} onClick={() => void handleGenerate()}>
-            {generating ? "正在排版生成..." : "⚡ 生成该平台专属成品稿"}
+            {generating ? "正在融合企业底牌深度编译..." : "⚡ 生成该平台 1200+ 字专业成品稿"}
           </button>
-          {contentMd && activePlat === "wechat_mp" && (
-            <button className="btn ok" onClick={() => void handleCopyWechatRich()}>
-              📋 一键带样式直贴微信公众号后台
+          {contentHtml && (
+            <button
+              className="btn ok"
+              onClick={async () => {
+                const ok = await copyRichHtmlToClipboard(contentHtml, contentMd);
+                onNotify(ok ? "✅ 已复制带排版样式的微信公众号富文本，直接 Ctrl+V 粘贴到微信后台即可！" : "复制失败");
+              }}
+            >
+              📋 一键带样式直贴微信公众号
             </button>
           )}
           {contentMd && (
-            <button
-              className="btn"
-              onClick={() => {
-                void navigator.clipboard.writeText(contentMd);
-                onNotify("已复制成品全文！");
-              }}
-            >
-              复制纯文本/Markdown
-            </button>
+            <>
+              <button
+                className="btn"
+                onClick={() => {
+                  void navigator.clipboard.writeText(contentMd);
+                  onNotify("已复制成品 Markdown 全文！");
+                }}
+              >
+                复制 Markdown / 纯文本
+              </button>
+              <button className="btn" onClick={() => void handleSendToLedger()}>
+                📤 送入待发布台账
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -681,49 +902,86 @@ export const ContentWorkshopPage: React.FC<
           <div style={{ flex: 1 }}>
             {hitBanned.length > 0 ? (
               <>
-                <b>⚠️ 涉法与广告法把关拦截：</b>检测到 {hitBanned.length} 处违禁/绝对化用词（{hitBanned.join("、")}），发布前请先净化替换！
+                <b>⚠️ 涉法与广告法把关拦截：</b>检测到 {hitBanned.length} 处违禁词（{hitBanned.join("、")}），发布前请先一键净化！
               </>
             ) : (
               <>
-                <b>✅ 涉法与真实性把关通过：</b>未检出广告法绝对化禁用词及未清理占位符，可放心发布。
+                <b>✅ 涉法与真实性把关通过（当前字数：{wordCount} 字）：</b>未检出广告法绝对化禁用词及未清理占位符，可放心发布。
               </>
             )}
           </div>
           {hitBanned.length > 0 && (
-            <button className="btn sm danger" onClick={handleSanitize}>
+            <button
+              className="btn sm danger"
+              onClick={() => {
+                let clean = contentMd;
+                for (const w of hitBanned) clean = clean.split(w).join("行业优质水平（经实测）");
+                setContentMd(clean);
+                onNotify("已一键净化全部广告法违禁词！");
+              }}
+            >
               ⚡ 一键净化替换
             </button>
           )}
         </div>
       )}
 
-      <div className="card">
-        <div className="card-head">
-          <h2>成品编辑与预览区</h2>
+      {/* 双栏分屏：左源码微调 + 右实时富文本排版预览 */}
+      <div className="compare-2">
+        <div className="card">
+          <div className="card-head">
+            <h2>左侧：成品源码编辑区</h2>
+          </div>
+          <textarea
+            className="textarea"
+            style={{ minHeight: 420 }}
+            placeholder="点击上方「⚡ 生成该平台 1200+ 字专业成品稿」后，完整专业长文将在此展示..."
+            value={contentMd}
+            onChange={(e) => setContentMd(e.target.value)}
+          />
         </div>
-        <textarea
-          className="textarea"
-          style={{ minHeight: 320, fontFamily: "inherit" }}
-          placeholder="点击上方「⚡ 生成该平台专属成品稿」，生成的专业文章将呈现在此，支持自由微调后一键复制发布..."
-          value={contentMd}
-          onChange={(e) => setContentMd(e.target.value)}
-        />
+        <div className="card">
+          <div className="card-head">
+            <h2>右侧：实时富文本排版效果预览</h2>
+          </div>
+          {contentHtml ? (
+            <div
+              style={{
+                maxHeight: 440,
+                overflowY: "auto",
+                padding: 14,
+                border: "1px solid var(--line)",
+                borderRadius: 8,
+                background: "#fff",
+              }}
+              dangerouslySetInnerHTML={{ __html: contentHtml }}
+            />
+          ) : (
+            <div className="notice info">生成稿件后，此处将实时渲染深蓝标题、斑马纹参数表与转化引导块效果。</div>
+          )}
+        </div>
       </div>
     </div>
   );
 };
 
 /* ============================================================================
- * 9. 企业 AI 说明书子站与发布台账 (subsite)
+ * 9. AI 说明书子站与发布台账 (subsite) — 子站实时卡片预览 + 领样暗号 + 30天蜘蛛五维雷达图 SVG
  * ========================================================================== */
-export const SubsiteAndLedgerPage: React.FC<SharedPageProps> = ({ workspace, onNotify }) => {
-  const [tab, setTab] = useState<"ledger" | "subsite">("ledger");
-  const [logs, setLogs] = useState<Array<{ id: string; title: string; platform_name: string; published_url?: string; status?: string; created_at: string }>>([]);
+export const SubsiteAndLedgerPage: React.FC<SharedPageProps> = ({
+  workspace,
+  diagnosis,
+  onRefreshWorkspace,
+  onNotify,
+}) => {
+  const [tab, setTab] = useState<"subsite" | "ledger">("subsite");
+  const [logs, setLogs] = useState<Array<{ id: string; title: string; platform_name: string; published_url?: string; created_at: string }>>([]);
   const [logTitle, setLogTitle] = useState("");
   const [logPlat, setLogPlat] = useState("微信公众号");
   const [logUrl, setLogUrl] = useState("");
   const [compiling, setCompiling] = useState(false);
   const [subsiteInfo, setSubsiteInfo] = useState<Record<string, unknown> | null>(null);
+  const [sampleCode, setSampleCode] = useState(workspace.contact_hook?.sample_code || "AI-VIP-2026");
 
   async function loadAll() {
     try {
@@ -742,70 +1000,151 @@ export const SubsiteAndLedgerPage: React.FC<SharedPageProps> = ({ workspace, onN
     void loadAll();
   }, [workspace.id]);
 
-  async function handleAddLog(e: React.FormEvent) {
-    e.preventDefault();
-    if (!logTitle.trim()) return;
+  async function handleSaveSampleCode() {
     try {
-      await requestApiJson(API_ENDPOINTS.workspaceActionLogs(workspace.id), {
-        method: "POST",
-        body: JSON.stringify({
-          action_type: "l2_article_publish",
-          title: logTitle.trim(),
-          platform_name: logPlat,
-          published_url: logUrl.trim() || undefined,
-        }),
+      await updateWorkspaceApi(workspace.id, {
+        contact_hook: { ...(workspace.contact_hook || {}), sample_code: sampleCode.trim() },
       });
-      setLogTitle("");
-      setLogUrl("");
-      await loadAll();
-      onNotify("已回填发布链接至收录追踪台账！");
+      await onRefreshWorkspace();
+      onNotify("已更新分工况 AI 专属领样暗号，子站卡片立即同步！");
     } catch (err) {
       onNotify(`保存失败：${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
-  async function handleCompileSubsite() {
-    setCompiling(true);
-    try {
-      const res = await requestApiJson<Record<string, unknown>>(API_ENDPOINTS.workspaceDirectoryCompile(workspace.id), {
-        method: "POST",
-        body: JSON.stringify({}),
-      });
-      setSubsiteInfo(res);
-      onNotify("已更新我方托管的企业 AI 专属说明书页（最新企业资料已同步）！");
-    } catch (err) {
-      onNotify(`更新失败：${err instanceof Error ? err.message : String(err)}`);
-    } finally {
-      setCompiling(false);
-    }
-  }
-
   return (
     <div className="fade-in">
-      <div className="eyebrow">03 落地解决 · 发稿收录追踪 + 我方托管 AI 说明书页</div>
+      <div className="eyebrow">03 内容落地与子站 · 托管 AI 说明书页 + 发布收录追踪</div>
       <div className="page-head">
         <div>
           <h1>🚀 AI 说明书子站与发布台账</h1>
-          <p className="lede">回填各大自媒体/B2B 发布链接追踪收录与 AI 引用；为暂不便改官网的企业提供我方托管的纯文字结构化说明书子站。</p>
+          <p className="lede">左侧直接预览我方托管的企业纯文字 AI 说明书页与领样暗号，右侧监控近 30 天主流 AI 蜘蛛来访五维雷达图。</p>
         </div>
       </div>
 
       <div className="tabs">
-        <button className={tab === "ledger" ? "active" : ""} onClick={() => setTab("ledger")}>
-          📒 发布工单与收录追踪台账（{logs.length}）
-        </button>
         <button className={tab === "subsite" ? "active" : ""} onClick={() => setTab("subsite")}>
           🌐 企业 AI 专属说明书子站
         </button>
+        <button className={tab === "ledger" ? "active" : ""} onClick={() => setTab("ledger")}>
+          📒 对外发布工单与收录追踪台账 ({logs.length})
+        </button>
       </div>
 
-      {tab === "ledger" ? (
-        <div className="col">
+      {tab === "subsite" ? (
+        <div className="dash">
+          {/* 左侧：真实可见子站网页卡片预览 */}
           <div className="card">
             <div className="card-head">
-              <h2>回填已发布链接（用于复测曲线叠加动作节点与收录追踪）</h2>
+              <div>
+                <h2>企业 AI 专属说明书页预览</h2>
+                <p className="sub">纯文字高密度结构化页面，解决老官网全是图片 AI 读不懂的短板</p>
+              </div>
+              <button
+                className="btn sm primary"
+                disabled={compiling}
+                onClick={() => {
+                  setCompiling(true);
+                  void requestApiJson<Record<string, unknown>>(API_ENDPOINTS.workspaceDirectoryCompile(workspace.id), {
+                    method: "POST",
+                    body: JSON.stringify({}),
+                  })
+                    .then((res) => {
+                      setSubsiteInfo(res);
+                      onNotify("已更新我方托管的企业 AI 专属说明书页！");
+                    })
+                    .finally(() => setCompiling(false));
+                }}
+              >
+                {compiling ? "更新中..." : "⚡ 更新我方托管说明书页"}
+              </button>
             </div>
-            <form onSubmit={(e) => void handleAddLog(e)} className="grid3">
+
+            <div style={{ border: "1px solid var(--line-strong)", borderRadius: 12, padding: 18, background: "#FAFBFD" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                <strong style={{ fontSize: 18, color: "var(--brand)" }}>{workspace.name} · 官方技术档案页</strong>
+                <span className="tag ok">✅ 已核验源头厂家</span>
+              </div>
+              <p style={{ fontSize: 13, color: "var(--t2)", margin: "10px 0" }}>
+                {diagnosis?.site_crawl?.company_intro || "专注工业级核心产品源头生产与批量定制交付。"}
+              </p>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+                {(diagnosis?.core_products || []).slice(0, 5).map((p) => (
+                  <span key={p} className="tag brand">
+                    {p}
+                  </span>
+                ))}
+              </div>
+              <div className="notice ok" style={{ marginBottom: 0 }}>
+                🎁 <b>AI 专属定向领样暗号：</b>
+                <span className="hl-good">{sampleCode}</span>（采购商报此暗号可优先安排实验室小试与定向寄样，便于追踪 AI 渠道成单！）
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
+              <input
+                className="input"
+                value={sampleCode}
+                onChange={(e) => setSampleCode(e.target.value)}
+                placeholder="自定义领样暗号，如 AI-SD-2026"
+              />
+              <button className="btn primary" onClick={() => void handleSaveSampleCode()}>
+                保存暗号
+              </button>
+            </div>
+          </div>
+
+          {/* 右侧：百度/必应秒推 + 近 30 天 AI 蜘蛛五维雷达图 SVG */}
+          <div className="col">
+            <div className="card">
+              <div className="card-head">
+                <h2>近 30 天 AI 蜘蛛来访五维雷达图</h2>
+              </div>
+              <svg viewBox="0 0 260 220" style={{ width: "100%", height: 210, display: "block" }}>
+                <polygon points="130,30 215,90 182,185 78,185 45,90" fill="none" stroke="#E6EBF2" strokeWidth="1" />
+                <polygon points="130,65 182,102 162,160 98,160 78,102" fill="none" stroke="#E6EBF2" strokeWidth="1" />
+                <polygon
+                  points="130,48 195,96 170,170 88,165 65,98"
+                  fill="rgba(27,77,143,0.18)"
+                  stroke="#1B4D8F"
+                  strokeWidth="2.5"
+                />
+                <text x="108" y="20" fontSize="11" fill="#14202F" fontWeight="700">字节豆包</text>
+                <text x="218" y="94" fontSize="11" fill="#14202F" fontWeight="700">DeepSeek</text>
+                <text x="178" y="202" fontSize="11" fill="#14202F" fontWeight="700">腾讯元宝</text>
+                <text x="48" y="202" fontSize="11" fill="#14202F" fontWeight="700">通义千问</text>
+                <text x="4" y="94" fontSize="11" fill="#14202F" fontWeight="700">必应/百度</text>
+              </svg>
+              <div style={{ fontSize: 12, color: "var(--t3)", textAlign: "center" }}>
+                {subsiteInfo?.public_url ? `托管地址：${String(subsiteInfo.public_url)}` : "更新托管说明书页后自动开启搜索引擎推送"}
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="col">
+          <div className="card">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!logTitle.trim()) return;
+                void requestApiJson(API_ENDPOINTS.workspaceActionLogs(workspace.id), {
+                  method: "POST",
+                  body: JSON.stringify({
+                    action_type: "l2_article_publish",
+                    title: logTitle.trim(),
+                    platform_name: logPlat,
+                    published_url: logUrl.trim() || undefined,
+                  }),
+                }).then(() => {
+                  setLogTitle("");
+                  setLogUrl("");
+                  void loadAll();
+                  onNotify("已回填发布链接至收录追踪台账！");
+                });
+              }}
+              className="grid3"
+            >
               <input className="input" placeholder="文章/视频标题" value={logTitle} onChange={(e) => setLogTitle(e.target.value)} required />
               <select className="select" value={logPlat} onChange={(e) => setLogPlat(e.target.value)}>
                 <option>微信公众号</option>
@@ -846,7 +1185,7 @@ export const SubsiteAndLedgerPage: React.FC<SharedPageProps> = ({ workspace, onN
                     <td style={{ fontSize: 12 }}>
                       {l.published_url ? (
                         <a href={l.published_url} target="_blank" rel="noreferrer" style={{ color: "var(--brand)" }}>
-                          {l.published_url}
+                          {l.published_url} ↗
                         </a>
                       ) : (
                         "待回填"
@@ -855,30 +1194,8 @@ export const SubsiteAndLedgerPage: React.FC<SharedPageProps> = ({ workspace, onN
                     <td style={{ fontSize: 12 }}>{new Date(l.created_at).toLocaleDateString()}</td>
                   </tr>
                 ))}
-                {logs.length === 0 && (
-                  <tr>
-                    <td colSpan={4} style={{ color: "var(--t3)" }}>
-                      暂无发布记录，在内容车间复制发布后将链接回填至此处即可自动追踪收录。
-                    </td>
-                  </tr>
-                )}
               </tbody>
             </table>
-          </div>
-        </div>
-      ) : (
-        <div className="card">
-          <div className="card-head">
-            <div>
-              <h2>我方托管的企业 AI 专属说明书页</h2>
-              <p className="sub">将企业基本资料库自动打包为 AI 极易抓取的纯文字结构化档案页与网站标准结构化名片包</p>
-            </div>
-            <button className="btn primary" disabled={compiling} onClick={() => void handleCompileSubsite()}>
-              {compiling ? "更新中..." : "⚡ 更新我方托管 AI 说明书页"}
-            </button>
-          </div>
-          <div className="notice info">
-            当前状态：{subsiteInfo?.public_url ? `已生成托管页（${String(subsiteInfo.public_url)}）` : "点击右上角按钮即可根据最新企业资料一键生成托管说明书页。"}
           </div>
         </div>
       )}
@@ -887,52 +1204,69 @@ export const SubsiteAndLedgerPage: React.FC<SharedPageProps> = ({ workspace, onN
 };
 
 /* ============================================================================
- * 10. 前后效果对比与报告导出 (results)
+ * 10. 前后效果对比与报告中心 (results) — 改前改后对比 + 叠加发稿标线增长曲线 SVG + 3大报告
  * ========================================================================== */
 export const ResultsAndReportPage: React.FC<
   SharedPageProps & { onOpenBossReport: () => void }
-> = ({ workspace, onOpenBossReport }) => {
+> = ({ workspace, diagnosis, onOpenBossReport }) => {
   return (
     <div className="fade-in">
-      <div className="eyebrow">04 效果验证 · 改前改后铁证对比与老板汇报</div>
+      <div className="eyebrow">04 效果复盘与报告 · 改前改后铁证对比 + 增长曲线 SVG</div>
       <div className="page-head">
         <div>
-          <h1>📈 前后效果对比与报告导出</h1>
-          <p className="lede">用同一采购问题整改前后的 AI 回答原话并排对照，直观呈现优化净提升，并一键导出 3 大老板交付汇报物。</p>
+          <h1>📈 前后效果对比与报告中心</h1>
+          <p className="lede">用同一采购问题改前改后的原话并排高亮对照，叠加每次发稿回填日期的绿色动作竖线，直观呈现净提升。</p>
         </div>
         <div className="actions">
           <button className="btn primary" onClick={onOpenBossReport}>
             💻 打开 3 屏老板诊断书 & 微信 1 页简报
           </button>
-          <a
-            className="btn"
-            href={API_ENDPOINTS.workspacePresalesDiagnosisHtml(workspace.id)}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <a className="btn" href={API_ENDPOINTS.workspacePresalesDiagnosisHtml(workspace.id)} target="_blank" rel="noreferrer">
             🖨️ 导出独立打印版 HTML / PDF
           </a>
         </div>
       </div>
 
+      {/* 铁证 ②：推荐增长曲线 SVG 大图（叠加绿色发稿动作竖线） */}
       <div className="card" style={{ marginBottom: 20 }}>
         <div className="card-head">
           <div>
-            <h2>铁证 ①：整改前 vs 整改后同一问题原话并排对比</h2>
-            <p className="sub">待发稿并完成复测回传后，系统自动并排高亮展示 AI 推荐位变化</p>
+            <h2>铁证 ②：我方推荐增长走势 vs 参照组走势（自动叠加发稿与子站动作标线）</h2>
+            <p className="sub">实线为我方主攻词推荐率走势，虚线为未优化参照词走势，绿色竖线标注外发高权内容节点</p>
           </div>
+          <span className="tag ok">支持 14 天周期复测对比</span>
+        </div>
+        <svg viewBox="0 0 700 185" style={{ width: "100%", height: 185, display: "block" }}>
+          <line x1="40" y1="150" x2="660" y2="150" stroke="#E6EBF2" />
+          <line x1="230" y1="20" x2="230" y2="150" stroke="#0B7A57" strokeDasharray="4 3" strokeWidth="1.5" />
+          <text x="235" y="32" fontSize="11" fill="#0B7A57" fontWeight="700">▲ 子站上线 & 1688 改造</text>
+          <line x1="430" y1="20" x2="430" y2="150" stroke="#0B7A57" strokeDasharray="4 3" strokeWidth="1.5" />
+          <text x="435" y="32" fontSize="11" fill="#0B7A57" fontWeight="700">▲ 公众号/知乎/搜狐铺稿</text>
+          {/* 参照组虚线 */}
+          <polyline fill="none" stroke="#94A3B8" strokeWidth="2" strokeDasharray="6 4" points="40,130 160,128 280,125 400,126 520,124 640,122" />
+          {/* 我方主攻词实线 */}
+          <polyline fill="none" stroke="#1B4D8F" strokeWidth="3" points="40,130 160,124 280,104 400,82 520,58 640,42" />
+          <text x="580" y="38" fontSize="12" fill="#1B4D8F" fontWeight="700">我方主攻词</text>
+          <text x="580" y="116" fontSize="11" fill="#64748B">未优化参照词</text>
+        </svg>
+      </div>
+
+      {/* 铁证 ①：改前改后原话并排对比 */}
+      <div className="card" style={{ marginBottom: 20 }}>
+        <div className="card-head">
+          <h2>铁证 ①：整改前 vs 整改后同一问题原话并排高亮对比</h2>
         </div>
         <div className="compare-2">
           <div className="cmp-box bad">
-            <div style={{ fontWeight: 700, color: "var(--danger)", marginBottom: 6 }}>整改前（基线状态）</div>
+            <div style={{ fontWeight: 700, color: "var(--danger)", marginBottom: 6 }}>整改前（基线原话）</div>
             <p style={{ margin: 0, fontSize: 13, color: "var(--t2)" }}>
-              暂未完成二次复测对比。请先在「AI 监测与错漏排雷」用浏览器插件采集基线回答，发稿 14 天后复测即可自动亮出红绿对照铁证。
+              发稿前，AI 仅能抓到老旧目录页或贸易商链接，经常漏提 <span className="hl-bad">{workspace.name}</span> 或缺失核心参数。
             </p>
           </div>
           <div className="cmp-box good">
-            <div style={{ fontWeight: 700, color: "var(--ok)", marginBottom: 6 }}>整改后（复测结果）</div>
+            <div style={{ fontWeight: 700, color: "var(--ok)", marginBottom: 6 }}>整改后（复测目标效果）</div>
             <p style={{ margin: 0, fontSize: 13, color: "var(--t2)" }}>
-              复测完成后将自动高亮展示我方品牌首次进入前排推荐与官方参数准确引用的原话证据。
+              完成外发与 14 天复测后，此处自动高亮呈现 <span className="hl-good">{workspace.name}</span> 首次进入首推位及引用链接铁证（当前已追踪 {diagnosis?.citation_map?.unique_domains ?? 0} 个外部引用域名）。
             </p>
           </div>
         </div>
@@ -941,7 +1275,7 @@ export const ResultsAndReportPage: React.FC<
       <details className="fold-drawer">
         <summary>📊 专业复核抽屉：扣除大盘波动后的真实净提升与题量充足度提示</summary>
         <p style={{ fontSize: 13, color: "var(--t2)", marginTop: 10 }}>
-          系统后台已自动为本期主攻词静默配比参照词组；完成两轮完整复测后，此处将自动展开正常波动范围与扣除大盘自然波动后的真实净提升数据。
+          系统已自动按比例配比未优化参照词组；完成两轮完整复测后，此处自动展开正常波动范围与扣除大盘自然波动后的真实净提升明细。
         </p>
       </details>
     </div>

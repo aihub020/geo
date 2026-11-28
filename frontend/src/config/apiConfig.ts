@@ -42,6 +42,8 @@ export const API_ENDPOINTS = {
     `${API_PREFIX}/workspaces/${workspaceId}/facts`,
   workspaceFactDetail: (workspaceId: string, factId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/facts/${factId}`,
+  workspaceFactsPurgeDirty: (workspaceId: string) =>
+    `${API_PREFIX}/workspaces/${workspaceId}/facts/purge-dirty`,
   workspaceFactExpiryAlerts: (workspaceId: string) =>
     `${API_PREFIX}/workspaces/${workspaceId}/facts/expiry-alerts`,
   workspaceFactExportSignoff: (workspaceId: string) =>

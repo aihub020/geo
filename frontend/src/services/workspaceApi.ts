@@ -16,6 +16,7 @@ export interface ContactHook {
   email?: string;
   website?: string;
   cta_text?: string;
+  sample_code?: string;
 }
 
 export interface WorkspaceItem {
