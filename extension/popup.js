@@ -1,4 +1,4 @@
-const STORAGE_KEYS = ["apiBase", "workspaceId", "platform", "captureMode", "capturePurpose"];
+const STORAGE_KEYS = ["apiBase", "workspaceId", "platform", "captureMode", "capturePurpose", "calibrationRunId", "calibrationQuestionId"];
 
 function isSocialOrB2bUrl(url) {
   const lower = (url || "").toLowerCase();
@@ -15,6 +15,8 @@ function syncModeUi() {
   const mode = document.getElementById("captureMode")?.value || "ai_answer";
   const wrap = document.getElementById("socialPurposeWrap");
   if (wrap) wrap.style.display = mode === "social_b2b" ? "block" : "none";
+  const calWrap = document.getElementById("calibrationTaskWrap");
+  if (calWrap) calWrap.style.display = mode === "ai_answer" ? "block" : "none";
 }
 
 function setStatus(msg, isError = false) {
@@ -94,10 +96,72 @@ async function loadWorkspaces() {
     const targetId = list.some((w) => w.id === cfg.workspaceId) ? cfg.workspaceId : list[0].id;
     wsSelect.value = targetId;
     await saveConfig({ workspaceId: targetId });
+    await loadCalibrationRuns(targetId);
     setStatus(`已连接本地工作台（共 ${list.length} 家企业），点击「1. 提取当前页完整回答」即可开始。`);
   } catch (err) {
     wsSelect.innerHTML = `<option value="">未连接本地后端 (localhost:8000)</option>`;
     setStatus(`无法连接本地工作台：${err.message || err}（请先启动 dev_start.ps1）`, true);
+  }
+}
+
+async function loadCalibrationRuns(workspaceId) {
+  const cfg = await getConfig();
+  const runSel = document.getElementById("calibrationRunSelect");
+  const qSel = document.getElementById("calibrationQuestionSelect");
+  if (!runSel || !qSel) return;
+  runSel.innerHTML = `<option value="">自由快速采集（不绑定校准批次）</option>`;
+  qSel.style.display = "none";
+  qSel.innerHTML = `<option value="">请选择待核对题目...</option>`;
+  if (!workspaceId) return;
+  try {
+    const resp = await fetch(`${cfg.apiBase}/api/v1/workspaces/${encodeURIComponent(workspaceId)}/calibration/runs`);
+    const json = await resp.json();
+    if (!resp.ok || json.code !== 0) return;
+    const runs = json.data || [];
+    runs.forEach((r) => {
+      const opt = document.createElement("option");
+      opt.value = r.id;
+      opt.textContent = `${r.platform || r.channel_name || "校准任务"}（已采 ${r.captured_count || 0}/${r.target_count || 0}）`;
+      runSel.appendChild(opt);
+    });
+  } catch {
+    // ignore
+  }
+}
+
+async function loadCalibrationQuestions(workspaceId, runId) {
+  const cfg = await getConfig();
+  const qSel = document.getElementById("calibrationQuestionSelect");
+  if (!qSel) return;
+  if (!workspaceId || !runId) {
+    qSel.style.display = "none";
+    qSel.innerHTML = `<option value="">请选择待核对题目...</option>`;
+    return;
+  }
+  try {
+    const resp = await fetch(
+      `${cfg.apiBase}/api/v1/workspaces/${encodeURIComponent(workspaceId)}/calibration/runs/${encodeURIComponent(runId)}/board`
+    );
+    const json = await resp.json();
+    if (!resp.ok || json.code !== 0) return;
+    const tasks = json.data?.tasks || [];
+    qSel.innerHTML = `<option value="">请选择待核对题目...</option>`;
+    tasks.forEach((t) => {
+      const opt = document.createElement("option");
+      opt.value = t.question_id;
+      opt.textContent = `${t.captured ? "✅ " : "⏳ "}${(t.question_text || "").slice(0, 38)}`;
+      opt.dataset.questionText = t.question_text || "";
+      qSel.appendChild(opt);
+    });
+    qSel.style.display = "block";
+    const firstPending = tasks.find((t) => !t.captured);
+    if (firstPending) {
+      qSel.value = firstPending.question_id;
+      const qInput = document.getElementById("questionText");
+      if (qInput && !qInput.value.trim()) qInput.value = firstPending.question_text || "";
+    }
+  } catch {
+    qSel.style.display = "none";
   }
 }
 
@@ -130,6 +194,24 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   await loadWorkspaces();
 
+  document.getElementById("tabCapture")?.addEventListener("click", () => {
+    document.getElementById("capturePanel").style.display = "block";
+    document.getElementById("publishPanel").style.display = "none";
+    document.getElementById("tabCapture").style.background = "#165dff";
+    document.getElementById("tabCapture").style.color = "#fff";
+    document.getElementById("tabPublish").style.background = "#e8f3ff";
+    document.getElementById("tabPublish").style.color = "#165dff";
+  });
+  document.getElementById("tabPublish")?.addEventListener("click", () => {
+    document.getElementById("capturePanel").style.display = "none";
+    document.getElementById("publishPanel").style.display = "block";
+    document.getElementById("tabPublish").style.background = "#165dff";
+    document.getElementById("tabPublish").style.color = "#fff";
+    document.getElementById("tabCapture").style.background = "#e8f3ff";
+    document.getElementById("tabCapture").style.color = "#165dff";
+    if (window.__GEO_LOAD_PENDING_TASKS__) void window.__GEO_LOAD_PENDING_TASKS__();
+  });
+
   document.getElementById("captureMode").addEventListener("change", (e) => {
     syncModeUi();
     void saveConfig({ captureMode: e.target.value });
@@ -141,6 +223,18 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("btnRefreshWs").addEventListener("click", () => void loadWorkspaces());
   document.getElementById("workspaceSelect").addEventListener("change", (e) => {
     void saveConfig({ workspaceId: e.target.value });
+    void loadCalibrationRuns(e.target.value);
+  });
+  document.getElementById("calibrationRunSelect")?.addEventListener("change", async (e) => {
+    const cfg = await getConfig();
+    await loadCalibrationQuestions(cfg.workspaceId, e.target.value);
+  });
+  document.getElementById("calibrationQuestionSelect")?.addEventListener("change", (e) => {
+    const sel = e.target;
+    const opt = sel.options[sel.selectedIndex];
+    if (opt?.dataset?.questionText) {
+      document.getElementById("questionText").value = opt.dataset.questionText;
+    }
   });
   document.getElementById("platform").addEventListener("change", (e) => {
     void saveConfig({ platform: e.target.value });
@@ -287,20 +381,41 @@ document.addEventListener("DOMContentLoaded", async () => {
         .map((line) => line.trim())
         .filter(Boolean);
 
-      const resp = await fetch(`${cfg.apiBase}/api/v1/calibration/quick-capture`, {
+      const calRunId = (document.getElementById("calibrationRunSelect")?.value || "").trim();
+      const calQuestionId = (document.getElementById("calibrationQuestionSelect")?.value || "").trim();
+      const useFormalCapture = Boolean(calRunId && calQuestionId);
+      const endpoint = useFormalCapture
+        ? `${cfg.apiBase}/api/v1/calibration/capture`
+        : `${cfg.apiBase}/api/v1/calibration/quick-capture`;
+      const reqBody = useFormalCapture
+        ? {
+            workspace_id: cfg.workspaceId,
+            run_id: calRunId,
+            question_id: calQuestionId,
+            platform: cfg.platform || "deepseek_web",
+            captured_at: new Date().toISOString(),
+            page_url: tab?.url || "",
+            answer_text: answerText,
+            citations,
+            followup_questions: followups,
+            screenshot_base64: screenshotB64,
+          }
+        : {
+            workspace_id: cfg.workspaceId,
+            platform: cfg.platform || "deepseek_web",
+            question_text: questionText || "网页真机实测提问",
+            captured_at: new Date().toISOString(),
+            page_url: tab?.url || "",
+            answer_text: answerText,
+            citations,
+            followup_questions: followups,
+            screenshot_base64: screenshotB64,
+          };
+
+      const resp = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          workspace_id: cfg.workspaceId,
-          platform: cfg.platform || "deepseek_web",
-          question_text: questionText || "网页真机实测提问",
-          captured_at: new Date().toISOString(),
-          page_url: tab?.url || "",
-          answer_text: answerText,
-          citations,
-          followup_questions: followups,
-          screenshot_base64: screenshotB64,
-        }),
+        body: JSON.stringify(reqBody),
       });
       const json = await resp.json();
       if (!resp.ok || json.code !== 0) {
@@ -308,8 +423,11 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
       }
       const d = json.data;
+      if (useFormalCapture) {
+        await loadCalibrationQuestions(cfg.workspaceId, calRunId);
+      }
       setStatus(
-        `🎉 已一键入库并完成自动判定！共保存 ${d.citation_count || 0} 条引用网址，可在工作台「03 商机词库 & AI 监测排雷」立即查看原文！`
+        `🎉 已${useFormalCapture ? "按校准任务打卡" : "一键"}入库并完成自动判定！共保存 ${d.citation_count || 0} 条引用网址，可在工作台「5. AI 排名与纠错监测」立即查看原文！`
       );
     } catch (err) {
       setStatus(`上报网络错误：${err.message || err}`, true);

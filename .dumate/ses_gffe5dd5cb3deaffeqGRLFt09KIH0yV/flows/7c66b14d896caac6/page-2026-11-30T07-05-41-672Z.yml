@@ -1,0 +1,22 @@
+- generic [active]:
+  - generic:
+    - generic:
+      - generic:
+        - banner [ref=e1]:
+          - generic [ref=e2]:
+            - generic [ref=e3]: GEO 获客实战工作台
+            - generic [ref=e4]: /
+            - generic [ref=e5]: 工作台首页
+          - generic [ref=e6]:
+            - button "⚡ 一键抢单诊断" [ref=e7] [cursor=pointer]
+            - generic [ref=e8]: 🧩 浏览器采集助手就绪
+            - generic [ref=e10]:
+              - button "🛠️ 实战解决工作台" [ref=e11] [cursor=pointer]
+              - button "🎯 抢单诊断报告" [disabled] [ref=e12] [cursor=pointer]
+              - button "⚙️ 系统管理后台" [ref=e13] [cursor=pointer]
+        - main [ref=e14]:
+          - generic [ref=e15]:
+            - generic [ref=e16]:
+              - heading "👋 欢迎使用 GEO 获客实战工作台" [level=2] [ref=e17]
+              - paragraph [ref=e18]: 当前尚未建档任何企业，输入第一家企业名称与官网即可 10 秒免费深爬开启全网诊断！
+            - button "⚡ 立即输入第一家企业开启全网深度诊断" [ref=e19] [cursor=pointer]

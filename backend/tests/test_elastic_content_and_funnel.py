@@ -84,7 +84,18 @@ def test_quick_onboard_and_omni_pack_and_comparison_matrix(client_env: TestClien
     assert onboard_resp.status_code == 201
     ob_data = onboard_resp.json()["data"]
     assert ob_data["created_count"] >= 6
-    assert ob_data["status"] == "verified"
+    assert ob_data["status"] == "draft"
+    # 人工核验签收后，状态流转为 verified 并记录操作人与签收时间
+    for item in ob_data["items"]:
+        verify_resp = client_env.patch(
+            f"/api/v1/workspaces/{ws_id}/facts/{item['id']}",
+            json={"status": "verified", "signed_by": "测试核验员"},
+        )
+        assert verify_resp.status_code == 200
+        v_data = verify_resp.json()["data"]
+        assert v_data["status"] == "verified"
+        assert v_data["signed_by"] == "测试核验员"
+        assert v_data["signed_at"] is not None
 
     # 2. 一源四态同源编译（爱采购 / 公众号 / 知乎 / 抖音口播）
     omni_resp = client_env.post(

@@ -2,13 +2,14 @@ import { API_ENDPOINTS, REQUEST_CONFIG } from "../config/apiConfig";
 import { requestApiJson } from "./apiClient";
 
 export type RunType = "baseline" | "retest" | "explore" | "calibration";
-export type ExecutionMode = "mock" | "live";
 
 export interface ChannelSummaryItem {
   id: string;
   channel_key: string;
   name: string;
   kind: "api_proxy" | "consumer_manual" | "search_probe";
+  mode_group?: "api_live" | "plugin_calibration" | "search_probe";
+  mode_label?: string;
   provider: string;
   model_id: string;
   is_active: boolean;
@@ -84,7 +85,7 @@ export interface MonitoringRunItem {
     valid_rate?: number;
     total_records?: number;
     valid_records?: number;
-    execution_mode?: ExecutionMode;
+    execution_mode?: string;
     outage_check?: {
       is_suspected_outage: boolean;
       drop_reasons: string[];
@@ -98,7 +99,77 @@ export interface AnswerCitationItem {
   id: string;
   raw_url: string;
   normalized_url: string;
+  final_url?: string | null;
   domain: string;
+  platform_type?: string | null;
+  matched_entity_id?: string | null;
+  matched_entity_name?: string | null;
+}
+
+export interface AsyncRunTaskStatus {
+  task_id: string;
+  workspace_id: string;
+  question_set_id: string;
+  channel_keys: string[];
+  status: "running" | "completed" | "failed";
+  phase: "sampling" | "judging" | "completed" | "failed";
+  total_calls: number;
+  completed_calls: number;
+  progress_pct: number;
+  current_channel: string;
+  current_question: string;
+  completed_channels: number;
+  failed_channels: number;
+  total_actual_cost_cny: number;
+  errors: Array<{ channel_key: string; error: string }>;
+  discovered_competitors: DiscoveredCompetitorItem[];
+}
+
+export interface PlatformTopDomainItem {
+  domain: string;
+  count: number;
+  share_pct: number;
+}
+
+export interface PlatformPerformanceRow {
+  channel_key: string;
+  channel_name: string;
+  provider: string;
+  model_id: string;
+  kind: string;
+  mode_group: "api_live" | "plugin_calibration" | "search_probe";
+  mode_label: string;
+  is_active: boolean;
+  has_api_key: boolean;
+  run_count: number;
+  latest_run_id: string | null;
+  latest_run_at: string | null;
+  tested: boolean;
+  valid_sample_count: number;
+  mention_count: number;
+  recommend_count: number;
+  mention_rate: number | null;
+  mention_ci_wilson: [number, number] | null;
+  recommendation_rate: number | null;
+  recommendation_ci_wilson: [number, number] | null;
+  citation_share: number | null;
+  total_citations: number;
+  self_citations: number;
+  top_cited_domains: PlatformTopDomainItem[];
+}
+
+export interface PlatformPerformanceResult {
+  workspace_id: string;
+  total_completed_runs: number;
+  tested_platforms_count: number;
+  platforms: PlatformPerformanceRow[];
+}
+
+export interface DiscoveredCompetitorItem {
+  candidate_name: string;
+  appearances: number;
+  best_rank: number;
+  sample_record_id?: string;
 }
 
 export interface AnswerRecordDetail {
@@ -151,7 +222,6 @@ export function createAndExecuteRun(
     channel_key: string;
     run_type: RunType;
     repeats: number;
-    execution_mode: ExecutionMode;
     confirm_live_cost: boolean;
   }
 ): Promise<MonitoringRunItem> {
@@ -162,6 +232,31 @@ export function createAndExecuteRun(
       body: JSON.stringify(payload),
     },
     Math.max(REQUEST_CONFIG.DEFAULT_TIMEOUT_MS, 60000)
+  );
+}
+
+export function fetchRunTaskStatus(workspaceId: string, taskId: string): Promise<AsyncRunTaskStatus> {
+  return requestApiJson<AsyncRunTaskStatus>(API_ENDPOINTS.workspaceRunTaskStatus(workspaceId, taskId));
+}
+
+export function fetchPlatformPerformance(workspaceId: string): Promise<PlatformPerformanceResult> {
+  return requestApiJson<PlatformPerformanceResult>(API_ENDPOINTS.workspaceMetricsPlatforms(workspaceId));
+}
+
+export function fetchDiscoveredCompetitors(workspaceId: string): Promise<DiscoveredCompetitorItem[]> {
+  return requestApiJson<DiscoveredCompetitorItem[]>(API_ENDPOINTS.workspaceDiscoveredCompetitors(workspaceId));
+}
+
+export function confirmDiscoveredCompetitors(
+  workspaceId: string,
+  names: string[]
+): Promise<{ created_count: number; skipped: string[] }> {
+  return requestApiJson<{ created_count: number; skipped: string[] }>(
+    API_ENDPOINTS.workspaceDiscoveredCompetitorsConfirm(workspaceId),
+    {
+      method: "POST",
+      body: JSON.stringify({ names }),
+    }
   );
 }
 

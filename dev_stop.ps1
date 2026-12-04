@@ -4,7 +4,7 @@ $PidFile = Join-Path $RepoRoot ".dev_pids.json"
 
 if (Test-Path $PidFile) {
     $data = Get-Content $PidFile -Raw | ConvertFrom-Json
-    foreach ($procId in @($data.backend_pid, $data.frontend_pid)) {
+    foreach ($procId in @($data.backend_pid, $data.huey_pid, $data.frontend_pid)) {
         if ($procId) {
             Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
             Get-CimInstance Win32_Process -Filter "ParentProcessId=$procId" -ErrorAction SilentlyContinue | ForEach-Object {
@@ -28,8 +28,8 @@ foreach ($port in @(8000, 5173)) {
         }
     }
 }
-Get-Process python, node, uvicorn -ErrorAction SilentlyContinue | Where-Object {
-    $_.Path -like "*GEO*" -or $_.CommandLine -like "*uvicorn*" -or $_.CommandLine -like "*vite*"
+Get-Process python, node, uvicorn, huey_consumer -ErrorAction SilentlyContinue | Where-Object {
+    $_.Path -like "*GEO*" -or $_.CommandLine -like "*uvicorn*" -or $_.CommandLine -like "*vite*" -or $_.CommandLine -like "*huey_app*"
 } | ForEach-Object {
     Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
 }

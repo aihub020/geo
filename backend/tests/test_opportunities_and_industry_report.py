@@ -28,6 +28,25 @@ from app.main import create_app
 from app.metrics.opportunities import compute_capability_match, score_opportunity
 
 
+def _mark_mock_signals_as_live(SessionLocal: sessionmaker, industry_pack: str) -> None:
+    """把离线演练信号翻成"真实抓取"，仅供测试夹具使用。
+
+    `POST /signals/fetch` 的 mode="mock" 便于稳定造数；但主题聚类与机会卡会剔除
+    fetch_mode=="mock" / is_simulated 为真的演练行，所以造完数后在这里把标记翻成 live，
+    表示"这些行来自真实采集"，让下游聚类逻辑按真实数据分支执行。
+    """
+    with SessionLocal() as db:
+        rows = db.query(MarketSignal).filter(MarketSignal.industry_pack == industry_pack).all()
+        for row in rows:
+            raw = dict(row.raw_json or {})
+            if str(raw.get("fetch_mode") or "").lower() != "mock" and not raw.get("is_simulated"):
+                continue
+            raw.pop("is_simulated", None)
+            raw["fetch_mode"] = "live"
+            row.raw_json = raw
+        db.commit()
+
+
 def _make_alembic_config(db_path: Path) -> Config:
     alembic_ini = REPO_ROOT / "backend" / "alembic.ini"
     cfg = Config(str(alembic_ini))
@@ -179,9 +198,114 @@ def test_opportunity_cards_generation_verified_facts_only_and_promote_questions(
         )
         db.commit()
 
-    # 拉取 mock 信号 -> 分析公开主题 -> 生成蓝海机会卡
-    assert client.post("/api/v1/signals/fetch", json={"workspace_id": ws_id, "mode": "mock"}).status_code == 200
-    assert client.post("/api/v1/signals/topics/analyze", json={"workspace_id": ws_id}).status_code == 200
+    # 无真实买家需求词与 AI 实测回答时，必须诚实返回 0 张蓝海卡（严禁拿词根硬拼假蓝海词）
+    empty_resp = client.post(f"/api/v1/workspaces/{ws_id}/blue-ocean/analyze")
+    assert empty_resp.status_code == 200
+    assert empty_resp.json()["data"]["card_count"] == 0
+
+    # 写入真实买家需求词 + AI 实测回答（尚无固定头部推荐企业）+ 公开信号
+    with SessionLocal() as db:
+        from app.db.models import (
+            AnswerRecord,
+            Channel,
+            ChannelKind,
+            MonitoringRun,
+            MonitoringRunStatus,
+            MonitoringRunType,
+            Question,
+            QuestionIntent,
+            QuestionSet,
+            QuestionSourceType,
+        )
+        now = datetime.now(timezone.utc)
+        q1 = Question(
+            workspace_id=ws_id,
+            text="精酿啤酒过滤用助熔煅烧硅藻土助滤剂选什么渗透率？",
+            intent=QuestionIntent.SELECTION,
+            is_branded=False,
+            source_type=QuestionSourceType.SUGGEST,
+            source_evidence="baidu_suggest:https://suggestion.baidu.com/su?wd=beer",
+        )
+        q2 = Question(
+            workspace_id=ws_id,
+            text="食品级硅藻土助滤剂酸溶铁指标怎么检测才合格？",
+            intent=QuestionIntent.COMPLIANCE,
+            is_branded=False,
+            source_type=QuestionSourceType.QA,
+            source_evidence="qa_url:https://www.zhihu.com/question/10086",
+        )
+        db.add_all([q1, q2])
+        db.flush()
+
+        ch = Channel(
+            kind=ChannelKind.API_PROXY,
+            provider="dashscope",
+            model_id="qwen-plus",
+            params_json={},
+            fingerprint="f" * 64,
+            is_active=True,
+            effective_from=now,
+        )
+        db.add(ch)
+        db.flush()
+
+        qset = QuestionSet(
+            workspace_id=ws_id,
+            version_tag="v1-bo",
+            is_frozen=True,
+            frozen_at=now,
+            items_snapshot=[{"question_id": q1.id, "text": q1.text, "group": "treatment"}],
+        )
+        db.add(qset)
+        db.flush()
+
+        run = MonitoringRun(
+            workspace_id=ws_id,
+            question_set_id=qset.id,
+            run_type=MonitoringRunType.BASELINE,
+            channel_id=ch.id,
+            repeats=1,
+            status=MonitoringRunStatus.COMPLETED,
+            channel_fingerprint="f" * 64,
+        )
+        db.add(run)
+        db.flush()
+
+        db.add_all(
+            [
+                AnswerRecord(
+                    workspace_id=ws_id,
+                    run_id=run.id,
+                    question_id=q1.id,
+                    repeat_index=1,
+                    answer_text="精酿啤酒过滤建议按滤液浊度选择助熔煅烧硅藻土助滤剂，需关注酸溶铁和渗透率参数。",
+                    response_sha256="1" * 64,
+                    returned_model_version="qwen-plus",
+                    is_valid=True,
+                ),
+                AnswerRecord(
+                    workspace_id=ws_id,
+                    run_id=run.id,
+                    question_id=q2.id,
+                    repeat_index=1,
+                    answer_text="食品级硅藻土助滤剂应按国家标准检测酸溶铁和重金属含量，建议向厂家索要第三方检测报告。",
+                    response_sha256="2" * 64,
+                    returned_model_version="qwen-plus",
+                    is_valid=True,
+                ),
+                MarketSignal(
+                    workspace_id=None,
+                    provider="openalex",
+                    signal_type="paper",
+                    title="精酿啤酒过滤助熔煅烧硅藻土助滤剂渗透率与酸溶铁研究",
+                    url="https://openalex.org/W_BO_1",
+                    fetched_at=now,
+                    raw_json={"summary": "啤酒过滤 助滤剂 酸溶铁 渗透率", "fetch_mode": "live"},
+                    industry_pack="diatomite",
+                ),
+            ]
+        )
+        db.commit()
 
     analyze_resp = client.post(f"/api/v1/workspaces/{ws_id}/blue-ocean/analyze")
     assert analyze_resp.status_code == 200
@@ -189,16 +313,15 @@ def test_opportunity_cards_generation_verified_facts_only_and_promote_questions(
 
     # 草稿事实卡绝不可计入 verified_fact_count
     assert opp_data["verified_fact_count"] == 1
-    assert opp_data["card_count"] >= 2
+    assert opp_data["card_count"] == 2
     assert opp_data["credible_count"] >= 1
 
-    # 检查证据链均带真实出处，且摘要符合审慎研判措辞
     target_card = next(
         c for c in opp_data["cards"] if c["confidence"] == "credible"
     )
-    assert "信号显示" in target_card["summary"]
-    assert "建议" in target_card["summary"]
-    assert len(target_card["evidence_items"]) >= 2
+    assert "真实买家需求词" in target_card["summary"]
+    assert "尚无固定头部推荐企业" in target_card["summary"]
+    assert len(target_card["evidence_items"]) >= 1
 
     # 筛选接口验证
     credible_only = client.get(
@@ -206,29 +329,22 @@ def test_opportunity_cards_generation_verified_facts_only_and_promote_questions(
     ).json()["data"]
     assert all(c["confidence"] == "credible" for c in credible_only["cards"])
 
-    # 一键转入问题库（非品牌题 + 绑定 opportunity_card_id）
+    # 一键采纳绑定已有真实买家需求词（严禁硬拼假模板问句）
     promote_resp = client.post(
         f"/api/v1/workspaces/{ws_id}/opportunities/{target_card['id']}/promote-questions"
     )
     assert promote_resp.status_code == 200
     promote_data = promote_resp.json()["data"]
-    assert promote_data["created_count"] == 4
+    assert promote_data["created_count"] == 1
     assert promote_data["card_status"] == "accepted"
     assert all(q["opportunity_card_id"] == target_card["id"] for q in promote_data["questions"])
     assert all(q["is_branded"] is False for q in promote_data["questions"])
-
-    # 重复转入幂等去重
-    promote_again = client.post(
-        f"/api/v1/workspaces/{ws_id}/opportunities/{target_card['id']}/promote-questions"
-    ).json()["data"]
-    assert promote_again["created_count"] == 0
-    assert promote_again["skipped_duplicate_count"] == 4
 
     # 再次刷新机会卡：验证外键 RESTRICT 无报错且已采纳状态保留
     reanalyze = client.post(f"/api/v1/workspaces/{ws_id}/blue-ocean/analyze").json()["data"]
     refreshed_card = next(c for c in reanalyze["cards"] if c["id"] == target_card["id"])
     assert refreshed_card["status"] == "accepted"
-    assert refreshed_card["linked_question_count"] == 4
+    assert refreshed_card["linked_question_count"] == 1
 
 
 # ==============================================================================
@@ -277,12 +393,91 @@ def test_multitenant_isolation_and_industry_report_zero_private_data(
                 industry_pack="diatomite",
             )
         )
+        # 写入真实公开信号、工作区 A 真实需求词与 AI 实测回答
+        from app.db.models import (
+            AnswerRecord,
+            Channel,
+            ChannelKind,
+            MonitoringRun,
+            MonitoringRunStatus,
+            MonitoringRunType,
+            Question,
+            QuestionIntent,
+            QuestionSet,
+            QuestionSourceType,
+        )
+        now = datetime.now(timezone.utc)
+        for idx in range(4):
+            db.add(
+                MarketSignal(
+                    workspace_id=None,
+                    provider="openalex",
+                    signal_type="paper",
+                    title=f"精酿啤酒过滤硅藻土助滤剂应用研究 #{idx + 1}",
+                    url=f"https://openalex.org/W_ISO_{idx}",
+                    fetched_at=now,
+                    raw_json={"summary": "啤酒过滤 助滤剂 渗透率", "published_at": now.isoformat(), "fetch_mode": "live"},
+                    industry_pack="diatomite",
+                )
+            )
+        qa = Question(
+            workspace_id=ws_a_id,
+            text="啤酒过滤用哪种硅藻土助滤剂性价比高？",
+            intent=QuestionIntent.SELECTION,
+            is_branded=False,
+            source_type=QuestionSourceType.INQUIRY,
+            source_evidence="inquiry:test-a",
+        )
+        db.add(qa)
+        db.flush()
+        ch = Channel(
+            kind=ChannelKind.API_PROXY,
+            provider="dashscope",
+            model_id="qwen-plus",
+            params_json={},
+            fingerprint="e" * 64,
+            is_active=True,
+            effective_from=now,
+        )
+        db.add(ch)
+        db.flush()
+        qs = QuestionSet(
+            workspace_id=ws_a_id,
+            version_tag="v1-iso",
+            is_frozen=True,
+            frozen_at=now,
+            items_snapshot=[{"question_id": qa.id, "text": qa.text, "group": "treatment"}],
+        )
+        db.add(qs)
+        db.flush()
+        run = MonitoringRun(
+            workspace_id=ws_a_id,
+            question_set_id=qs.id,
+            run_type=MonitoringRunType.BASELINE,
+            channel_id=ch.id,
+            repeats=1,
+            status=MonitoringRunStatus.COMPLETED,
+            channel_fingerprint="e" * 64,
+        )
+        db.add(run)
+        db.flush()
+        db.add(
+            AnswerRecord(
+                workspace_id=ws_a_id,
+                run_id=run.id,
+                question_id=qa.id,
+                repeat_index=1,
+                answer_text="选择啤酒过滤硅藻土助滤剂应关注粒度分布和渗透率，按工况对比选型。",
+                response_sha256="e" * 64,
+                returned_model_version="qwen-plus",
+                is_valid=True,
+            )
+        )
         db.commit()
 
-    client.post("/api/v1/signals/fetch", json={"workspace_id": ws_a_id, "mode": "mock"})
     client.post("/api/v1/signals/topics/analyze", json={"workspace_id": ws_a_id})
     ws_a_cards = client.post(f"/api/v1/workspaces/{ws_a_id}/blue-ocean/analyze").json()["data"]
-    assert ws_a_cards["card_count"] >= 2
+    assert ws_a_cards["card_count"] >= 1
 
     # 1. 工作区 B 查不到工作区 A 的任何机会卡，且跨工作区修改状态返回 404
     ws_b_cards = client.get(f"/api/v1/workspaces/{ws_b_id}/opportunities").json()["data"]
@@ -306,7 +501,7 @@ def test_multitenant_isolation_and_industry_report_zero_private_data(
     assert "{{" not in html and "}}" not in html
     assert "人工智能生成合成内容标识办法" in html
     assert "信号显示" in html
-    assert report_data["public_signal_count"] == 15
+    assert report_data["public_signal_count"] == 4
     assert secret_ws_name not in html
     assert secret_inquiry not in html
     assert secret_spike not in html

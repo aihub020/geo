@@ -48,7 +48,6 @@ _EN_STOPWORDS = frozenset(
 )
 
 _GENERIC_STEM_MAP = {
-    "diatomaceous": "diatomite",
     "batteries": "battery",
     "lithium-ion": "lithium",
     "separators": "separator",

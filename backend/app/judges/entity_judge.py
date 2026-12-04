@@ -33,8 +33,8 @@ _CN_NUM_MAP = {
 }
 
 _UNTRACKED_CANDIDATE_RE = re.compile(
-    r"^\s*(?:(\d{1,2})\s*[\.、\)）]|[（(](\d{1,2})[）)]|([一二三四五六七八九十]{1,2})\s*、)\s*"
-    r"(?:\*{1,2})?([^：:（(，,。\n]{2,26}?)(?:\*{1,2})?(?:[：:（(，,。]|\s|$)"
+    r"^\s*(?:(\d{1,2})\s*[\.、\)）]|[（(](\d{1,2})[）)]|([一二三四五六七八九十]{1,2})\s*、|[-*•●]\s+|#{2,4}\s*(?:\d{1,2}[\.、]\s*)?)\s*"
+    r"(?:\*{1,2})?([^：:（(，,。\n]{2,32}?)(?:\*{1,2})?(?:[：:（(，,。]|\s|$)"
 )
 
 
@@ -65,7 +65,7 @@ def _extract_explicit_list_rank(seg_text: str) -> tuple[int | None, bool]:
 
 
 _COMPANY_NAME_HINT_RE = re.compile(
-    r"(有限公司|有限责任公司|股份有限公司|集团|制造厂|机械厂|材料厂|设备厂|科技厂|助滤剂厂|助滤厂|化工|药业|矿业|实业|高科|科技|精密|自动化|重工|阀门|陶瓷|新材|Co\.|Ltd|Inc|Corp)",
+    r"(有限公司|有限责任公司|股份有限公司|集团|制造厂|机械厂|材料厂|设备厂|科技厂|制品厂|加工厂|生产厂|剂厂|化工|药业|矿业|实业|高科|科技|精密|自动化|重工|阀门|陶瓷|新材|Co\.|Ltd|Inc|Corp)",
     re.IGNORECASE,
 )
 
@@ -90,6 +90,7 @@ def discover_untracked_competitors(
 
     discovered: list[dict[str, Any]] = []
     seen_names: set[str] = set()
+    implicit_rank = 0
     for line in re.split(r"[\r\n]+", answer_text or ""):
         m = _UNTRACKED_CANDIDATE_RE.match(line)
         if not m:
@@ -103,7 +104,7 @@ def discover_untracked_competitors(
         )
         candidate = (m.group(4) or "").strip(" *-—·【】[]《》\"'")
         cand_low = candidate.lower()
-        if not candidate or len(candidate) < 3 or rank is None or cand_low in seen_names:
+        if not candidate or len(candidate) < 3 or cand_low in seen_names:
             continue
         # 必须具备明确的企业/品牌命名特征，且不能是操作步骤/建议类短语
         if not _COMPANY_NAME_HINT_RE.search(candidate):
@@ -112,8 +113,9 @@ def discover_untracked_competitors(
             continue
         if any(term in cand_low or cand_low in term for term in tracked_terms):
             continue
+        implicit_rank += 1
         seen_names.add(cand_low)
-        discovered.append({"rank_position": rank, "candidate_name": candidate})
+        discovered.append({"rank_position": rank or implicit_rank, "candidate_name": candidate})
     return discovered
 
 

@@ -137,13 +137,13 @@ class MockAIProvider(BaseAIProvider):
             citations = [
                 AICitation(
                     index=1,
-                    title="中国粉体网 · 硅藻土助滤剂选型与行业标准",
+                    title="中国工业信息网 · 工业材料选型与行业标准参考",
                     url=f"https://www.cnpowder.com.cn/news/mock-{question_id[:8]}.html",
                     domain="cnpowder.com.cn",
                 ),
                 AICitation(
                     index=2,
-                    title="搜狐行业观察 · 工业过滤硅藻土厂家与技术解析",
+                    title="搜狐行业观察 · 工业源头厂家与技术参数解析",
                     url=f"https://www.sohu.com/a/mock-{question_id[:8]}",
                     domain="sohu.com",
                 ),
@@ -158,8 +158,7 @@ class MockAIProvider(BaseAIProvider):
         else:
             answer_text = (
                 f"【离线模拟演练 · 样本#{repeat_index}】针对「{question_text}」，"
-                "建议优先核对 JC/T 414-2017 与 GB 14936 标准中的渗透率（Darcy）、"
-                "325目/45微米粒度分布及酸溶铁指标，并优先考察具备食品级资质的源头工厂（如森大硅藻土、长白山助滤剂等）。"
+                "建议优先核对相关国标/行业标准中的关键工艺参数、精度与纯度指标，并优先考察具备完整检测资质的源头工厂。"
             )
 
         in_tok = 420
@@ -260,14 +259,9 @@ class LiveHTTPProvider(BaseAIProvider):
 
 def get_provider(
     channel_cfg: ChannelItemConfig,
-    execution_mode: Literal["mock", "live"] = "mock",
-    *,
-    simulate_outage: bool = False,
 ) -> BaseAIProvider:
-    """按运行模式构造通道插件实例。"""
-    if execution_mode == "live":
-        return LiveHTTPProvider(
-            channel_cfg,
-            timeout_s=float(get_config_bundle().settings.crawl.timeout_s) * 3.0,
-        )
-    return MockAIProvider(channel_cfg, simulate_outage=simulate_outage)
+    """构造真实在线 API 采集通道实例（MockAIProvider 仅限 pytest 内存测试直接导入注入）。"""
+    return LiveHTTPProvider(
+        channel_cfg,
+        timeout_s=float(get_config_bundle().settings.crawl.timeout_s) * 3.0,
+    )

@@ -345,8 +345,96 @@ def parse_pdf_with_mineru(
         )
 
 
+def _ocr_pdf_page_with_rapidocr(page: object) -> list[str]:
+    """当 PDF 单页纯文本过少时，使用 RapidOCR 对渲染页面图像进行扫描件文字识别。"""
+    try:
+        import io
+        from rapidocr_onnxruntime import RapidOCR  # type: ignore[import-not-found]
+    except ImportError:
+        return []
+
+    try:
+        rendered = page.to_image(resolution=150)  # type: ignore[attr-defined]
+        pil_img = getattr(rendered, "original", None)
+        if pil_img is None:
+            return []
+        buf = io.BytesIO()
+        pil_img.save(buf, format="PNG")
+        ocr_engine = RapidOCR()
+        result, _ = ocr_engine(buf.getvalue())
+    except Exception:
+        return []
+
+    if not result:
+        return []
+    lines: list[str] = []
+    for item in result:
+        if isinstance(item, (list, tuple)) and len(item) >= 2:
+            txt = str(item[1] or "").strip()
+            if txt:
+                lines.append(txt)
+    return lines
+
+
+def parse_pdf_with_pdfplumber(file_path: Path) -> ParsedDocument:
+    """使用 pdfplumber + RapidOCR 解析 PDF（提取文本与原生表格，扫描页自动 OCR）。"""
+    try:
+        import pdfplumber  # type: ignore[import-not-found]
+    except ImportError as exc:
+        raise ParserDependencyError(
+            "当前环境未安装 pdfplumber，无法解析 PDF 文件。"
+        ) from exc
+
+    pages: list[ParsedPage] = []
+    table_seq = 0
+    used_ocr = False
+
+    with pdfplumber.open(str(file_path)) as pdf:
+        for pno, page in enumerate(pdf.pages, start=1):
+            raw_text = (page.extract_text() or "").strip()
+            paragraphs = [line.strip() for line in raw_text.splitlines() if line.strip()]
+
+            tables: list[ParsedTable] = []
+            for raw_tbl in page.extract_tables() or []:
+                norm_rows = [
+                    [("" if cell is None else str(cell)).strip().replace("\n", " ") for cell in row]
+                    for row in raw_tbl
+                    if row and any((cell or "").strip() for cell in row)
+                ]
+                if not norm_rows:
+                    continue
+                table_seq += 1
+                tables.append(
+                    ParsedTable(
+                        table_index=table_seq,
+                        page_number=pno,
+                        headers=norm_rows[0],
+                        rows=norm_rows[1:],
+                    )
+                )
+
+            # 纯文本过少且无原生表格时，自动触发 RapidOCR 识别扫描件文字
+            if len(raw_text) < 20 and not tables:
+                ocr_lines = _ocr_pdf_page_with_rapidocr(page)
+                if ocr_lines:
+                    used_ocr = True
+                    paragraphs.extend(ocr_lines)
+
+            pages.append(ParsedPage(page_number=pno, paragraphs=paragraphs, tables=tables))
+
+    if not pages:
+        pages = [ParsedPage(page_number=1)]
+
+    return ParsedDocument(
+        filename=file_path.name,
+        parser_used="pdfplumber+rapidocr" if used_ocr else "pdfplumber",
+        page_count=len(pages),
+        pages=pages,
+    )
+
+
 class DefaultDocumentParser:
-    """默认文档解析器路由器：按配置优先级分发到 MinerU / Docling+RapidOCR / python-docx / Text。"""
+    """默认文档解析器路由器：按配置优先级分发到 MinerU / Docling / pdfplumber+RapidOCR。"""
 
     def parse(self, file_path: Path) -> ParsedDocument:
         suffix = file_path.suffix.lower()
@@ -366,8 +454,17 @@ class DefaultDocumentParser:
                         )
                     if eng == "docling":
                         return parse_pdf_with_docling(file_path)
+                    if eng == "pdfplumber":
+                        return parse_pdf_with_pdfplumber(file_path)
                 except ParserDependencyError as exc:
                     errors.append(f"[{eng}] {exc}")
+
+            # 兜底：当 MinerU / Docling 未安装时自动使用内置 pdfplumber + RapidOCR
+            try:
+                return parse_pdf_with_pdfplumber(file_path)
+            except ParserDependencyError as exc:
+                errors.append(f"[pdfplumber] {exc}")
+
             raise ParserDependencyError(
                 "所有已配置的 PDF 解析引擎均暂未就绪：" + "；".join(errors)
                 + "（可直接先上传 .docx / .md / .txt，或使用无手册快速建档）"

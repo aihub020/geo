@@ -9,6 +9,14 @@ thresholds:
   min_social_monthly_posts: 4
   min_seo_indexed_pages: 20
 
+whitebox_weights:
+  robots_ai_allow: 25
+  schema_jsonld: 25
+  js_render_loss: 25
+  html_table_params: 25
+  llms_txt_bonus: 5
+  max_sample_product_pages: 4
+
 masking:
   phone_placeholder: "[手机号已脱敏]"
   email_placeholder: "[邮箱已脱敏]"
@@ -28,7 +36,7 @@ rules:
     dimension: "website"
     severity: "high"
     title: "官网页面缺少 <title> 标题标签"
-    business_impact: "搜索引擎和 AI 不知道该页面主营什么产品，无法按「硅藻土助滤剂」等采购词匹配展示。"
+    business_impact: "搜索引擎和 AI 不知道该页面主营什么产品，无法按「核心产品与源头厂家」等采购词匹配展示。"
     deduction: 15
     recommendation: "为首页与核心产品页补充包含「品牌名 + 核心产品词 + 应用工况」的标准 Title 标题。"
   - code: "WEB_DUPLICATE_TITLE"
@@ -82,11 +90,11 @@ rules:
     recommendation: "采用服务端渲染或静态 HTML 预渲染，或配合 L1 工业企业 AI 档案库提供零 JS 障碍的纯文本信源。"
   - code: "WEB_MISSING_ROBOTS"
     dimension: "website"
-    severity: "medium"
-    title: "站点根目录缺少 robots.txt 爬虫指引文件"
-    business_impact: "无法主动引导 AI 搜索与搜索引擎抓取站点地图，抓取效率偏低。"
-    deduction: 8
-    recommendation: "在官网根目录新增 robots.txt，明确放行主流搜索引擎与 AI 爬虫并指向 sitemap.xml。"
+    severity: "low"
+    title: "站点根目录未配置 robots.txt（按协议默认放行，不扣分）"
+    business_impact: "未配置 robots.txt 时爬虫默认放行全部页面，不会拦截 AI 抓取；补充 robots.txt 可进一步指引 sitemap 位置。"
+    deduction: 0
+    recommendation: "可选在官网根目录新增 robots.txt，显式声明放行主流搜索引擎与 AI 爬虫并指向 sitemap.xml。"
   - code: "WEB_ROBOTS_BLOCK_AI_BOT"
     dimension: "website"
     severity: "critical"
@@ -118,8 +126,8 @@ rules:
   - code: "B2B_MISSING_HIGH_PRIORITY"
     dimension: "b2b"
     severity: "high"
-    title: "未入驻行业高权重 B2B 平台（爱采购 / 1688 / 中国粉体网等）"
-    business_impact: "国内大模型搜「硅藻土厂家」时极高频引用爱采购、1688、粉体网等平台，缺席等于拱手把推荐位让给同行。"
+    title: "未入驻行业高权重 B2B 平台（爱采购 / 1688 / 行业垂直站等）"
+    business_impact: "国内大模型搜「行业产品源头厂家」时极高频引用爱采购、1688 等高权重平台，缺席等于拱手把推荐位让给同行。"
     deduction: 25
     recommendation: "优先补齐行业包清单中的 high 优先级 B2B 店铺并同步最新已核验事实卡参数。"
   - code: "B2B_FACT_INCONSISTENT"

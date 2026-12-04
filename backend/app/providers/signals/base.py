@@ -11,10 +11,10 @@ from typing import Any, Literal
 
 from sqlalchemy.orm import Session
 
-from app.core.config import AppConfigBundle, IndustryPackConfig, resolve_project_path
+from app.core.config import AppConfigBundle, IndustryPackConfig
 
 SignalScope = Literal["public", "workspace"]
-FetchMode = Literal["mock", "live"]
+FetchMode = Literal["live", "mock"]
 ProviderStatus = Literal["ok", "degraded", "skipped"]
 
 
@@ -52,7 +52,7 @@ class SignalFetchContext:
     bundle: AppConfigBundle
     industry_pack_id: str
     pack: IndustryPackConfig
-    mode: FetchMode = "mock"
+    mode: FetchMode = "live"
     workspace_id: str | None = None
     db: Session | None = None
 
@@ -85,22 +85,19 @@ class SignalProvider(ABC):
 
     @abstractmethod
     def fetch(self, context: SignalFetchContext) -> ProviderFetchResult:
-        """执行信号采集（支持 mock 离线演练与 live 联网实时采集）。"""
+        """执行真实信号采集（外部服务未启动或无真实信号时诚实返回空列表）。"""
 
 
-def load_signal_fixtures(
-    bundle: AppConfigBundle,
-    industry_pack_id: str,
-    provider_key: str,
-) -> list[dict[str, Any]]:
-    """从配置指定的脱敏 fixture 文件加载演练信号样本。"""
-    fixture_file = resolve_project_path(bundle.settings.signals.fixture_path)
-    if not fixture_file.exists():
-        return []
-    raw = json.loads(fixture_file.read_text(encoding="utf-8"))
-    pack_data = raw.get(industry_pack_id, {})
-    items = pack_data.get(provider_key, [])
-    return [dict(item) for item in items if isinstance(item, dict)]
+def is_simulated_raw(raw_json: dict[str, Any] | None) -> bool:
+    """判断一条信号是否来自离线演练（mock）采集。
+
+    离线演练信号的标题与链接由模板生成、并非真实抓取，严禁参与主题聚类、
+    机会卡生成与任何对用户展示的证据链接。
+    """
+    raw = raw_json or {}
+    if raw.get("is_simulated"):
+        return True
+    return str(raw.get("fetch_mode") or "").strip().lower() == "mock"
 
 
 def parse_datetime_safe(raw: str | int | float | None) -> datetime:

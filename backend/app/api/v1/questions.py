@@ -7,9 +7,17 @@ from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
+from sqlalchemy import select
+
 from app.core.errors import ApiResponse
 from app.db import get_db
-from app.db.models import BuyerRole, QuestionIntent, QuestionQuadrant, QuestionSourceType
+from app.db.models import (
+    AnswerRecord,
+    BuyerRole,
+    QuestionIntent,
+    QuestionQuadrant,
+    QuestionSourceType,
+)
 from app.services import question_service
 
 router = APIRouter(tags=["问题库与四象限"])
@@ -29,6 +37,7 @@ class QuestionCreate(BaseModel):
     is_branded: bool | None = None
     quadrant: QuestionQuadrant | None = None
     source_type: QuestionSourceType | None = None
+    source_evidence: str | None = Field(default=None, max_length=1000)
     cluster_id: str | None = None
 
 
@@ -57,7 +66,11 @@ class QuestionOut(BaseModel):
     is_branded: bool
     quadrant: QuestionQuadrant
     source_type: QuestionSourceType
+    source_evidence: str | None = None
+    is_ai_rewrite_candidate: bool = False
+    parent_question_id: str | None = None
     opportunity_card_id: str | None
+    has_answer_record: bool = False
     created_at: datetime
     updated_at: datetime
 
@@ -65,6 +78,7 @@ class QuestionOut(BaseModel):
 class QuestionMineRequest(BaseModel):
     include_inquiries: bool = True
     sales_form_texts: list[str] = Field(default_factory=list)
+    mine_web_signals: bool = False
     expand_from_pack: bool = False
     intents: list[QuestionIntent] | None = None
     products: list[str] | None = None
@@ -156,7 +170,30 @@ def list_questions(
         is_branded=is_branded,
         search=search,
     )
-    return ApiResponse(data=[QuestionOut.model_validate(r) for r in rows])
+    # 计算每个问题是否存在有效实测记录（is_valid=True），供前端「同行拆解」默认选中真实有数据的问题
+    question_ids = [r.id for r in rows]
+    answered_ids: set[str] = set()
+    if question_ids:
+        answered_ids = set(
+            db.scalars(
+                select(AnswerRecord.question_id)
+                .where(
+                    AnswerRecord.workspace_id == workspace_id,
+                    AnswerRecord.question_id.in_(question_ids),
+                    AnswerRecord.is_valid.is_(True),
+                )
+                .distinct()
+            ).all()
+        )
+    out_items = []
+    for r in rows:
+        item = QuestionOut.model_validate(r)
+        item.has_answer_record = r.id in answered_ids
+        ev = r.source_evidence or ""
+        item.is_ai_rewrite_candidate = r.source_type == QuestionSourceType.LLM_EXPAND
+        item.parent_question_id = ev.removeprefix("ai_rewrite_of:") if ev.startswith("ai_rewrite_of:") else None
+        out_items.append(item)
+    return ApiResponse(data=out_items)
 
 
 @router.post(

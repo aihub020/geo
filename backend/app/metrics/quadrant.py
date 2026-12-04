@@ -13,74 +13,28 @@ from typing import Any
 
 VALID_QUESTION_SET_GROUPS: frozenset[str] = frozenset({"treatment", "control", "explore"})
 
-_GOLD_PURCHASE_KEYWORDS: tuple[str, ...] = (
-    "源头厂家",
-    "生产厂家",
-    "供应商",
-    "厂家推荐",
-    "哪家靠谱",
-    "哪家好",
-    "哪家稳定",
-    "寄样",
-    "打样",
-    "多少钱",
-    "价格",
-    "报价",
-    "替代",
-    "平替",
-    "进口",
-    "批发",
-    "定制",
-    "资质",
-    "SC证",
-    "涉水批件",
-    "食品级",
-    "源头工厂",
-    "厂家",
-)
-
-_SILVER_TECHNICAL_KEYWORDS: tuple[str, ...] = (
-    "工况",
-    "选型",
-    "型号",
-    "配比",
-    "渗透率",
-    "白度",
-    "粒度",
-    "目数",
-    "微米",
-    "压差",
-    "跑浑",
-    "浑浊",
-    "耐酸",
-    "耐高温",
-    "怎么解决",
-    "如何控制",
-    "超标",
-    "标准",
-    "检测报告",
-    "煅烧",
-    "涂覆",
-    "载体",
-    "过滤",
-    "区别",
-    "差异",
-)
-
-_WASTE_INFO_KEYWORDS: tuple[str, ...] = (
-    "是什么",
-    "形成历史",
-    "起源",
-    "百度百科",
-    "定义",
-    "概念",
-    "成分是什么",
-    "怎么形成的",
-    "英文怎么说",
-)
+_FALLBACK_INTENT_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "gold": (
+        "源头厂家", "生产厂家", "供应商", "厂家推荐", "哪家靠谱", "哪家好", "哪家稳定",
+        "寄样", "打样", "多少钱", "价格", "报价", "替代", "平替", "进口", "批发",
+        "定制", "资质", "SC证", "涉水批件", "食品级", "源头工厂", "厂家",
+    ),
+    "silver": (
+        "工况", "选型", "型号", "配比", "渗透率", "白度", "粒度", "目数", "微米",
+        "压差", "跑浑", "浑浊", "耐酸", "耐高温", "怎么解决", "如何控制", "超标",
+        "标准", "检测报告", "煅烧", "涂覆", "载体", "过滤", "区别", "差异",
+    ),
+    "waste": (
+        "是什么", "形成历史", "起源", "百度百科", "定义", "概念",
+        "成分是什么", "怎么形成的", "英文怎么说",
+    ),
+}
 
 
-def score_purchase_intent_funnel(question_text: str) -> dict[str, Any]:
+def score_purchase_intent_funnel(
+    question_text: str,
+    intent_keywords: Mapping[str, Sequence[str]] | None = None,
+) -> dict[str, Any]:
     """跨行业通用的「采购意向三级漏斗」纯函数打分器。
 
     - tier1_gold（一级黄金词）：直接寻源拿单型（采购正在找厂、比价、查资质、找国产替代）；
@@ -88,9 +42,14 @@ def score_purchase_intent_funnel(question_text: str) -> dict[str, Any]:
     - tier3_waste（三级废词）：纯科普好奇型（0 预算，建议直接打入放弃区省算力）。
     """
     text = (question_text or "").strip()
-    gold_hits = [kw for kw in _GOLD_PURCHASE_KEYWORDS if kw in text]
-    silver_hits = [kw for kw in _SILVER_TECHNICAL_KEYWORDS if kw in text]
-    waste_hits = [kw for kw in _WASTE_INFO_KEYWORDS if kw in text]
+    kw_source = intent_keywords or _FALLBACK_INTENT_KEYWORDS
+    gold_kws = kw_source.get("gold") or _FALLBACK_INTENT_KEYWORDS["gold"]
+    silver_kws = kw_source.get("silver") or _FALLBACK_INTENT_KEYWORDS["silver"]
+    waste_kws = kw_source.get("waste") or _FALLBACK_INTENT_KEYWORDS["waste"]
+
+    gold_hits = [kw for kw in gold_kws if kw in text]
+    silver_hits = [kw for kw in silver_kws if kw in text]
+    waste_hits = [kw for kw in waste_kws if kw in text]
 
     if gold_hits:
         score = min(1.0, round(0.85 + 0.05 * min(len(gold_hits), 3), 2))

@@ -44,7 +44,7 @@ def _parse_bing_cn(query: str, timeout_s: float) -> list[SearchHit]:
     hits: list[SearchHit] = []
     url = f"https://cn.bing.com/search?q={quote_plus(query)}&ensearch=0"
     try:
-        with httpx.Client(timeout=timeout_s, follow_redirects=True, headers=_BROWSER_HEADERS) as client:
+        with httpx.Client(timeout=timeout_s, follow_redirects=True, headers=_BROWSER_HEADERS, trust_env=False) as client:
             resp = client.get(url)
             if resp.status_code >= 400 or not resp.text:
                 return hits
@@ -76,7 +76,7 @@ def _parse_so360(query: str, timeout_s: float) -> list[SearchHit]:
     hits: list[SearchHit] = []
     url = f"https://www.so.com/s?q={quote_plus(query)}"
     try:
-        with httpx.Client(timeout=timeout_s, follow_redirects=True, headers=_BROWSER_HEADERS) as client:
+        with httpx.Client(timeout=timeout_s, follow_redirects=True, headers=_BROWSER_HEADERS, trust_env=False) as client:
             resp = client.get(url)
             if resp.status_code >= 400 or not resp.text:
                 return hits
@@ -115,7 +115,7 @@ def _parse_sogou_web(query: str, timeout_s: float) -> list[SearchHit]:
     hits: list[SearchHit] = []
     url = f"https://www.sogou.com/web?query={quote_plus(query)}"
     try:
-        with httpx.Client(timeout=timeout_s, follow_redirects=True, headers=_BROWSER_HEADERS) as client:
+        with httpx.Client(timeout=timeout_s, follow_redirects=True, headers=_BROWSER_HEADERS, trust_env=False) as client:
             resp = client.get(url)
             if resp.status_code >= 400 or not resp.text:
                 return hits
@@ -155,7 +155,7 @@ def _parse_sogou_weixin(query: str, timeout_s: float) -> list[SearchHit]:
     hits: list[SearchHit] = []
     url = f"https://weixin.sogou.com/weixin?type=2&query={quote_plus(query)}"
     try:
-        with httpx.Client(timeout=timeout_s, follow_redirects=True, headers=_BROWSER_HEADERS) as client:
+        with httpx.Client(timeout=timeout_s, follow_redirects=True, headers=_BROWSER_HEADERS, trust_env=False) as client:
             resp = client.get(url)
             if resp.status_code >= 400 or not resp.text:
                 return hits
@@ -188,7 +188,7 @@ def _parse_sogou_zhihu(query: str, timeout_s: float) -> list[SearchHit]:
     hits: list[SearchHit] = []
     url = f"https://zhihu.sogou.com/zhihu?query={quote_plus(query)}"
     try:
-        with httpx.Client(timeout=timeout_s, follow_redirects=True, headers=_BROWSER_HEADERS) as client:
+        with httpx.Client(timeout=timeout_s, follow_redirects=True, headers=_BROWSER_HEADERS, trust_env=False) as client:
             resp = client.get(url)
             if resp.status_code >= 400 or not resp.text:
                 return hits
@@ -259,9 +259,9 @@ class DirectWebSearcher:
 
         return SearchResponse(
             query=clean_q,
-            available=True,
+            available=bool(all_hits),
             hits=all_hits[: max(1, max_results)],
-            error=None if all_hits else "原生公开搜索引擎暂未返回命中（可能触发网络限流）",
+            error=None if all_hits else "原生公开搜索引擎未返回命中（可能触发网络限流或断网，诚实标记不可用）",
         )
 
 

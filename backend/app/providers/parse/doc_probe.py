@@ -1,7 +1,6 @@
 """阶段 0 企业产品手册与参数表解析探针模块。
 
-针对当前尚未接入真实硅藻土客户 PDF 画册的情况：
-1. 若 data/sample_docs/ 为空，自动生成一份贴合硅藻土国标（JC/T 414-2017 / GB 14936）的模拟企业技术参数表 (.docx)，确保表格结构化抽取链路 100% 可验证；
+1. 若 data/sample_docs/ 为空，根据当前配置的行业知识包自动生成模拟企业技术参数表 (.docx)，确保表格结构化抽取链路 100% 可验证；
 2. 若目录中放入了真实 .docx 或 .pdf 画册，则自动调用 python-docx / Docling 执行解析并统计耗时与提取行数。
 """
 
@@ -14,6 +13,8 @@ from typing import Any
 
 from docx import Document
 from pydantic import BaseModel, Field
+
+from app.core.config import get_config_bundle
 
 
 class ParsedTableSummary(BaseModel):
@@ -39,45 +40,52 @@ class DocumentProbeResult(BaseModel):
 LiteralStatus = str  # 'parsed' | 'skipped_missing_dep' | 'failed'
 
 
-def ensure_synthetic_diatomite_sample(sample_dir: Path) -> Path:
-    """当尚无真实客户资料时，生成一份标准模拟硅藻土产品规格书（用于验证表格参数抽取）。"""
+def _select_sample_pack(industry_pack: str | None = None):
+    packs = get_config_bundle().industry_packs
+    if industry_pack and industry_pack in packs:
+        return packs[industry_pack]
+    for pack in packs.values():
+        if pack.benchmark_enterprise is not None:
+            return pack
+    return next(iter(packs.values()))
+
+
+def _format_unit_label(unit: str) -> str:
+    return "Darcy" if unit.lower() == "darcy" else unit
+
+
+def ensure_synthetic_industrial_sample(sample_dir: Path, industry_pack: str | None = None) -> Path:
+    """当尚无真实客户资料时，按行业知识包生成标准模拟产品规格书（用于验证表格参数抽取）。"""
     sample_dir.mkdir(parents=True, exist_ok=True)
-    target_path = sample_dir / "simulated_diatomite_datasheet.docx"
+    pack = _select_sample_pack(industry_pack)
+    target_path = sample_dir / f"simulated_{pack.pack_id}_datasheet.docx"
     if target_path.exists():
         return target_path
 
+    standards = " / ".join(pack.entity_anchors.standards[:3]) or "ISO 9001"
+    key_params = pack.units.key_parameters[:8]
+
     doc = Document()
-    doc.add_heading("【模拟内测样本】长白精制硅藻土助滤剂与功能填料技术规格书", level=1)
+    doc.add_heading(f"【模拟内测样本】{pack.name}技术规格书", level=1)
     doc.add_paragraph(
         "声明：本文件为阶段 0 系统自检生成的模拟工业产品参数样本（非真实客户私密资料），"
-        "用于验证多牌号参数表格、渗透率（Darcy）、目数/粒径、全铁与酸溶铁指标的结构化解析。"
+        "用于验证多牌号参数表格与核心工艺指标的结构化解析。"
     )
-    doc.add_paragraph(
-        "执行标准：JC/T 414-2017《硅藻土助滤剂》、GB 14936-2012《食品安全国家标准 硅藻土》；"
-        "质量体系：ISO 9001 / ISO 22000 / 涉水产品卫生许可批件。"
-    )
+    doc.add_paragraph(f"执行标准与质量体系：{standards}。")
 
-    table = doc.add_table(rows=1, cols=8)
-    headers = [
-        "产品牌号",
-        "加工工艺",
-        "渗透率 (Darcy)",
-        "中位径 D50 (μm) / 目数",
-        "SiO2含量 (%)",
-        "白度 (%)",
-        "Fe2O3含量 (%)",
-        "酸溶铁 (mg/kg)",
-    ]
+    headers = ["产品牌号", "加工工艺", *[f"{kp.name} ({_format_unit_label(kp.canonical_unit)})" for kp in key_params]]
+    table = doc.add_table(rows=1, cols=len(headers))
     for idx, text in enumerate(headers):
         table.rows[0].cells[idx].text = text
 
-    sample_rows = [
-        ["CD-100", "煅烧提纯", "0.18", "16 μm (800目)", "90.5", "86.0", "1.20", "25"],
-        ["CD-300", "助熔煅烧", "1.15", "45 μm (325目)", "91.2", "90.5", "1.10", "22"],
-        ["CD-500", "高温助熔煅烧", "2.80", "63 μm (250目)", "91.8", "92.0", "1.05", "18"],
-        ["SF-600", "精细气流分级", "0.08", "10 μm (1250目)", "92.4", "93.5", "0.95", "15"],
-    ]
-    for row_vals in sample_rows:
+    processes = pack.seed_keywords.processes or ["标准加工", "精密提纯", "高温处理", "精细分级"]
+    for row_idx in range(4):
+        grade = f"STD-{(row_idx + 1) * 100}"
+        proc = processes[row_idx % len(processes)]
+        row_vals = [grade, proc]
+        for col_idx, kp in enumerate(key_params):
+            val = round(0.5 + (row_idx + 1) * 0.6 + col_idx * 0.25, 2)
+            row_vals.append(str(val))
         cells = table.add_row().cells
         for idx, val in enumerate(row_vals):
             cells[idx].text = val
@@ -158,8 +166,8 @@ def _parse_pdf_file(file_path: Path) -> DocumentProbeResult:
     )
 
 
-def probe_sample_documents(sample_dir: Path) -> list[DocumentProbeResult]:
-    """扫描 sample_dir 下的文档；若尚无真实客户画册则自动生成模拟硅藻土规格书并完成解析验证。"""
+def probe_sample_documents(sample_dir: Path, industry_pack: str | None = None) -> list[DocumentProbeResult]:
+    """扫描 sample_dir 下的文档；若尚无真实客户画册则自动按行业包生成模拟规格书并完成解析验证。"""
     sample_dir.mkdir(parents=True, exist_ok=True)
     real_files = [
         p
@@ -171,7 +179,7 @@ def probe_sample_documents(sample_dir: Path) -> list[DocumentProbeResult]:
 
     results: list[DocumentProbeResult] = []
     if not real_files:
-        syn_path = ensure_synthetic_diatomite_sample(sample_dir)
+        syn_path = ensure_synthetic_industrial_sample(sample_dir, industry_pack=industry_pack)
         results.append(_parse_docx_file(syn_path, is_synthetic=True))
         return results
 

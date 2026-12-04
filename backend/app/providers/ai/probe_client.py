@@ -275,8 +275,8 @@ def parse_openai_compat_response(
     out_tok = int(usage.get("completion_tokens") or usage.get("output_tokens") or 0)
     sanitized = sanitize_secrets(raw_json, known_secrets)
     canonical_bytes = json.dumps(sanitized, ensure_ascii=False, sort_keys=True).encode("utf-8")
-    # 兼容接口开启 enable_search 时可能不单独回传 citations 列表，只要成功返回正文即视为联网已生效
-    search_triggered = len(citations) > 0 or bool(channel.params.get("enable_search", False) and answer_text)
+    # 强制锁定：0 条引用链接严禁标记为已触发联网
+    search_triggered = len(citations) > 0
 
     return ProbeAnswerResult(
         channel_key=channel.channel_key,
@@ -314,7 +314,7 @@ def build_simulated_result(
             citations.append(
                 CitationRecord(
                     index=idx,
-                    title=f"【模拟信源】硅藻土技术资料与选型参考 - {dom}",
+                    title=f"【模拟信源】工业产品技术资料与选型参考 - {dom}",
                     url=f"https://{dom}/article/{question.id.lower()}",
                     domain=dom,
                 )
@@ -322,8 +322,7 @@ def build_simulated_result(
 
     sim_answer = (
         f"【模拟演练回答 · 非真实API返回】针对「{question.text}」，工业选型通常依据 "
-        "JC/T 414-2017 与 GB 14936 标准核对渗透率（Darcy）、中位径（微米/目数）、"
-        "SiO2含量及酸溶铁指标。"
+        "国家或行业标准核对关键工艺参数、粒径/精度指标、纯度含量及合规检测报告。"
     )
     in_tok = 180
     out_tok = 320

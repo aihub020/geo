@@ -228,9 +228,11 @@ def test_dynamic_competitor_matrix_and_no_fake_watch_urls() -> None:
         db.close()
 
 
-def test_platforms_catalog_and_extension_social_capture_api() -> None:
+def test_platforms_catalog_and_extension_social_capture_api(
+    isolated_client: TestClient,
+) -> None:
     """验证 25+ 平台字典接口与浏览器插件自媒体/B2B 一键吸取接口。"""
-    client = TestClient(create_app())
+    client = isolated_client
 
     # 1. 平台字典读取（5 大类 25+ 平台）
     resp = client.get("/api/v1/system/platforms")

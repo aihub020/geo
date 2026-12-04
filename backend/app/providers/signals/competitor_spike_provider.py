@@ -229,64 +229,6 @@ class CompetitorSpikeSignalProvider(SignalProvider):
                 items=items,
             )
 
-        if context.mode == "mock":
-            demo_comp_name = (
-                competitors[0].name
-                if competitors
-                else (
-                    context.pack.benchmark_enterprise.sample_competitors[0]
-                    if context.pack.benchmark_enterprise and context.pack.benchmark_enterprise.sample_competitors
-                    else "同业竞品示例企业"
-                )
-            )
-            demo_comp_id = competitors[0].id if competitors else f"sim-comp-{context.workspace_id}"
-            sample_n = max(cfg.min_valid_samples, 10)
-            prev_stats = [
-                EntityRunStat(
-                    entity_id=demo_comp_id,
-                    entity_name=demo_comp_name,
-                    role="competitor",
-                    valid_samples=sample_n,
-                    mentioned_count=1,
-                    recommended_count=0,
-                )
-            ]
-            curr_stats = [
-                EntityRunStat(
-                    entity_id=demo_comp_id,
-                    entity_name=demo_comp_name,
-                    role="competitor",
-                    valid_samples=sample_n,
-                    mentioned_count=max(2, int(round(sample_n * 0.5))),
-                    recommended_count=max(1, int(round(sample_n * 0.3))),
-                )
-            ]
-            spikes = detect_competitor_sov_spikes(
-                prev_stats,
-                curr_stats,
-                min_valid_samples=cfg.min_valid_samples,
-                min_delta_mention_rate=cfg.min_delta_mention_rate,
-                high_delta_mention_rate=cfg.high_delta_mention_rate,
-                min_relative_growth=cfg.min_relative_growth,
-            )
-            items = _spikes_to_signals(
-                spikes,
-                provider_key=self.provider_key,
-                signal_type=self.signal_type,
-                prev_run_id="demo-prev-run",
-                curr_run_id="demo-curr-run",
-                is_simulated=True,
-            )
-            return ProviderFetchResult(
-                provider=self.provider_key,
-                display_name=self.display_name,
-                signal_type=self.signal_type,
-                scope="workspace",
-                status="ok",
-                message=f"当前工作区真实已完成批次不足 2 轮，离线演练生成 {len(items)} 条竞品声量异动演示预警",
-                items=items,
-            )
-
         return ProviderFetchResult(
             provider=self.provider_key,
             display_name=self.display_name,

@@ -76,7 +76,33 @@
     </style>
   </head>
   <body>
-    <h3>🧩 GEO 真机采集助手（AI 实测 + 自媒体/B2B 吸取）</h3>
+    <h3>🧩 GEO 真机助手（采集实测 + 一键填表发布）</h3>
+    <div class="btn-row" style="margin-top:4px;margin-bottom:8px">
+      <button id="tabCapture" type="button" style="background:#165dff;color:#fff">🧲 采集实测</button>
+      <button id="tabPublish" type="button" style="background:#e8f3ff;color:#165dff">📤 待发布任务</button>
+    </div>
+
+    <label for="workspaceSelect">选择客户企业</label>
+    <div class="btn-row" style="margin-top: 4px; margin-bottom: 8px">
+      <select id="workspaceSelect" style="flex: 3; margin-top: 0">
+        <option value="">正在连接本地工作台...</option>
+      </select>
+      <button id="btnRefreshWs" type="button" style="flex: 1; background: #edf2ff; color: #1b4d8f; padding: 6px">
+        🔄 刷新
+      </button>
+    </div>
+
+    <div id="publishPanel" style="display:none">
+      <div class="hint">在公众号/知乎/头条/百家号/1688 编辑页点击「一键填入」，人工检查发布后点「一键回传网址」（不保存任何平台密码）。</div>
+      <div class="btn-row" style="margin-top:4px;margin-bottom:8px">
+        <button id="btnRefreshTasks" type="button" style="background:#edf2ff;color:#1b4d8f">🔄 刷新待发布工单</button>
+      </div>
+      <div id="pendingTaskList"></div>
+      <label for="callbackUrlOverride">回传网址微调（选填，留空则自动读取当前标签页 URL）</label>
+      <input id="callbackUrlOverride" type="text" placeholder="https://..." />
+    </div>
+
+    <div id="capturePanel">
     <div class="hint">自动识别当前网页：AI 平台抓回答，小红书/抖音/公众号/知乎/1688 一键吸取证据、同行靶子与痛点词。</div>
 
     <label for="captureMode">① 采集模式（自动切换）</label>
@@ -94,23 +120,23 @@
       </select>
     </div>
 
-    <label for="workspaceSelect">② 选择要入库的客户企业</label>
-    <div class="btn-row" style="margin-top: 4px">
-      <select id="workspaceSelect" style="flex: 3; margin-top: 0">
-        <option value="">正在连接本地工作台...</option>
-      </select>
-      <button id="btnRefreshWs" type="button" style="flex: 1; background: #edf2ff; color: #1b4d8f; padding: 6px">
-        🔄 刷新
-      </button>
-    </div>
-
-    <label for="platform">② 当前 AI 平台（自动识别）</label>
+    <label for="platform">③ 当前 AI 平台（自动识别）</label>
     <select id="platform">
       <option value="deepseek_web">DeepSeek 网页版 (deepseek_web)</option>
       <option value="doubao_web">豆包网页版 (doubao_web)</option>
       <option value="yuanbao_web">腾讯元宝网页版 (yuanbao_web)</option>
       <option value="qianwen_web">通义千问网页版 (qianwen_web)</option>
     </select>
+
+    <div id="calibrationTaskWrap">
+      <label for="calibrationRunSelect">④ 关联待核对校准任务（选填，选定后走正式 /calibration/capture）</label>
+      <select id="calibrationRunSelect">
+        <option value="">自由快速采集（不绑定校准批次）</option>
+      </select>
+      <select id="calibrationQuestionSelect" style="display: none; margin-top: 6px">
+        <option value="">请选择待核对题目...</option>
+      </select>
+    </div>
 
     <div class="btn-row">
       <button id="btnExtract" type="button">1. 提取当前页完整回答</button>
@@ -133,8 +159,10 @@
       <summary style="cursor: pointer">高级设置（本地后端地址）</summary>
       <input id="apiBase" type="text" value="http://localhost:8000" />
     </details>
+    </div>
 
     <div id="status"></div>
     <script src="popup.js"></script>
+    <script src="publish_tab.js"></script>
   </body>
 </html>

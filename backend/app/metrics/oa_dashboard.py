@@ -69,7 +69,7 @@ def build_channel_health_cards(
 
         if dim == "ai_overview":
             if ai_recommend_pct is not None:
-                score = max(15, min(98, int(round(ai_recommend_pct * 100))))
+                score = max(0, min(100, int(round(ai_recommend_pct * 100))))
                 status_label = "推荐良好" if score >= 60 else ("急需抢占" if score >= 30 else "严重缺席")
             else:
                 status_label = "待实测"
@@ -84,7 +84,7 @@ def build_channel_health_cards(
                 score = 0
                 status_label = "已下线"
             else:
-                score = 20
+                score = None
                 status_label = "待上线编译"
         else:
             audit_item = audit_scores.get(dim)

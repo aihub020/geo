@@ -181,6 +181,7 @@ def test_metrics_pure_functions_accuracy_and_bounds() -> None:
 
 def test_metrics_overview_diff_fingerprint_and_report_export(
     isolated_env: tuple[TestClient, sessionmaker],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     client, SessionLocal = isolated_env
 
@@ -224,7 +225,23 @@ def test_metrics_overview_diff_fingerprint_and_report_export(
         },
     ).json()["data"]["id"]
 
-    # 3. 跑基线与复测两轮 Mock 实测并全部执行判定
+    # 3. 通过 pytest 内存注入 MockAIProvider 跑基线与复测两轮并全部执行判定
+    from app.providers.ai.registry import MockAIProvider
+    from app.services import citation_content_service, run_service
+
+    monkeypatch.setattr(run_service, "get_provider", lambda ch_cfg: MockAIProvider(ch_cfg))
+    monkeypatch.setattr(
+        citation_content_service,
+        "fetch_and_archive_citation",
+        lambda db, wid, url, **kw: {
+            "fetch_status": "unfetched",
+            "reason": "test_offline",
+            "final_url": url,
+            "title": "",
+            "text": "",
+            "source_doc_id": None,
+        },
+    )
     run1_id = client.post(
         f"/api/v1/workspaces/{ws1_id}/runs",
         json={
@@ -232,7 +249,7 @@ def test_metrics_overview_diff_fingerprint_and_report_export(
             "channel_key": "dashscope_qwen_search",
             "run_type": "baseline",
             "repeats": 2,
-            "execution_mode": "mock",
+            "confirm_live_cost": True,
         },
     ).json()["data"]["id"]
     run2_id = client.post(
@@ -242,7 +259,7 @@ def test_metrics_overview_diff_fingerprint_and_report_export(
             "channel_key": "dashscope_qwen_search",
             "run_type": "retest",
             "repeats": 2,
-            "execution_mode": "mock",
+            "confirm_live_cost": True,
         },
     ).json()["data"]["id"]
     assert client.post(f"/api/v1/runs/{run1_id}/judge").status_code == 200

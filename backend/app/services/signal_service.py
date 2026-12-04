@@ -76,7 +76,7 @@ def fetch_and_store_signals(
     industry_pack: str | None = None,
     workspace_id: str | None = None,
     providers: list[str] | None = None,
-    mode: FetchMode = "mock",
+    mode: FetchMode = "live",
 ) -> dict[str, Any]:
     """执行多源商情信号采集、幂等去重并按多租户隔离规则落库。"""
     bundle = get_config_bundle()

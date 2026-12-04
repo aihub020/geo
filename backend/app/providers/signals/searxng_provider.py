@@ -27,30 +27,6 @@ class SearxngSignalProvider(SignalProvider):
         seed_queries = [
             q.strip() for q in context.pack.signal_sources.suggest_seed_queries if q.strip()
         ]
-        if context.mode == "mock":
-            mock_items = [
-                CollectedSignal(
-                    provider=self.provider_key,
-                    signal_type=self.signal_type,
-                    title=f"{q} 2026年工业选型厂家推荐与采购参数要求",
-                    url=f"https://b2b.baidu.com/q/mock-{idx}",
-                    published_at=None,
-                    summary=f"离线演练模式生成的 SearXNG 聚合检索线索：{q} 下游工况需求升温。",
-                    raw_payload={"query": q, "engine": "mock_searxng", "fetch_mode": "mock"},
-                    scope="public",
-                )
-                for idx, q in enumerate(seed_queries[:4], start=1)
-            ]
-            return ProviderFetchResult(
-                provider=self.provider_key,
-                display_name=self.display_name,
-                signal_type=self.signal_type,
-                scope="public",
-                status="ok",
-                message=f"离线演练模式已加载 {len(mock_items)} 条 SearXNG 多引擎搜索线索",
-                items=mock_items,
-            )
-
         cfg = context.bundle.settings.signals.searxng
         max_items = context.bundle.settings.signals.max_items_per_provider
         client = SearxngClient(

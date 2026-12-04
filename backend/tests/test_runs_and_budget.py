@@ -186,8 +186,18 @@ def _prepare_frozen_question_set(client: TestClient, workspace_id: str) -> str:
 
 def test_runs_budget_gate_outage_detection_and_isolation(
     isolated_env: tuple[TestClient, sessionmaker],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from app.providers.ai.registry import MockAIProvider
+    from app.services import run_service
+
     client, SessionLocal = isolated_env
+    outage_flag = {"on": False}
+    monkeypatch.setattr(
+        run_service,
+        "get_provider",
+        lambda ch_cfg: MockAIProvider(ch_cfg, simulate_outage=outage_flag["on"]),
+    )
 
     # 1. 建「森大硅藻土」与隔离工作区
     ws1 = client.post(
@@ -230,7 +240,7 @@ def test_runs_budget_gate_outage_detection_and_isolation(
     assert est["would_exceed_budget"] is False
     assert est["mde_snapshot"]["n_questions"] == 4
 
-    # 4. 未二次确认发起 live 模式必须被拦截（绝不误扣费）
+    # 4. 未二次确认发起实测必须被拦截（绝不误扣费）
     live_guard = client.post(
         f"/api/v1/workspaces/{ws1_id}/runs",
         json={
@@ -238,13 +248,12 @@ def test_runs_budget_gate_outage_detection_and_isolation(
             "channel_key": "dashscope_qwen_search",
             "run_type": "baseline",
             "repeats": 1,
-            "execution_mode": "live",
             "confirm_live_cost": False,
         },
     )
     assert live_guard.status_code == 400
 
-    # 5. Mock 模式正常执行一轮（4 题 × 2 次 = 8 条不可变存证 + 引用入库 + 实际费用回写）
+    # 5. 通过 pytest 内存注入 MockAIProvider 正常执行一轮（4 题 × 2 次 = 8 条不可变存证 + 引用入库 + 实际费用回写）
     run_resp = client.post(
         f"/api/v1/workspaces/{ws1_id}/runs",
         json={
@@ -252,7 +261,7 @@ def test_runs_budget_gate_outage_detection_and_isolation(
             "channel_key": "dashscope_deepseek_v3_search",
             "run_type": "baseline",
             "repeats": 2,
-            "execution_mode": "mock",
+            "confirm_live_cost": True,
         },
     )
     assert run_resp.status_code == 201
@@ -277,6 +286,7 @@ def test_runs_budget_gate_outage_detection_and_isolation(
         db.rollback()
 
     # 6. 模拟同通道第二次采样发生故障 -> 自动标记 suspected_outage
+    outage_flag["on"] = True
     outage_resp = client.post(
         f"/api/v1/workspaces/{ws1_id}/runs",
         json={
@@ -284,10 +294,10 @@ def test_runs_budget_gate_outage_detection_and_isolation(
             "channel_key": "dashscope_qwen_search",
             "run_type": "retest",
             "repeats": 1,
-            "execution_mode": "mock",
-            "simulate_outage": True,
+            "confirm_live_cost": True,
         },
     )
+    outage_flag["on"] = False
     assert outage_resp.status_code == 201
     assert outage_resp.json()["data"]["status"] == "suspected_outage"
 
@@ -300,10 +310,10 @@ def test_runs_budget_gate_outage_detection_and_isolation(
         f"/api/v1/workspaces/{ws1_id}/runs",
         json={
             "question_set_id": qs_id,
-            "channel_key": "dashscope_qwen_search",
+            "channel_key": "dashscope_deepseek_v3_search",
             "run_type": "retest",
             "repeats": 5,
-            "execution_mode": "mock",
+            "confirm_live_cost": True,
         },
     )
     assert rejected_resp.status_code == 400

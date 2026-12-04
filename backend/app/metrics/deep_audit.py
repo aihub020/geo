@@ -35,11 +35,11 @@ def compute_enterprise_health_score(
         round(sum(valid_presence) / len(valid_presence), 1) if valid_presence else None
     )
 
-    # 3. 蓝海新市场储备与承接准备度（20%）
+    # 3. 蓝海新市场储备与承接准备度（20%，无机会数据时诚实记 0 分，不编造 25 分保底）
     if opportunity_count > 0:
         blue_val = round(min(100.0, 45.0 + opportunity_count * 8.0 + credible_opportunity_count * 12.0), 1)
     else:
-        blue_val = 25.0
+        blue_val = 0.0
 
     # 4. 企业官网技术底盘（15% — 退居辅助底盘，不喧宾夺主）
     web_val = float(website_score) if website_score is not None else 0.0
@@ -55,30 +55,30 @@ def compute_enterprise_health_score(
     elif overall >= 65:
         grade, grade_label, verdict = "B", "具备基础", "已有一定全网声量，但核心卖点与高利润工况尚未占领 AI 首推位。"
     elif overall >= 45:
-        grade, grade_label, verdict = "C", "明显掉队", "采购商在 AI 搜源头厂家时，大量询盘正被东北矿企及高权平台同行截胡，急需补齐免费高权信源。"
+        grade, grade_label, verdict = "C", "明显掉队", "采购商在 AI 搜源头厂家时，大量询盘正被高权平台同行截胡，急需补齐真实高权信源与硬参数证据。"
     else:
-        grade, grade_label, verdict = "D", "高危隐身", "企业真实硬实力（矿山/现货/资质）在 AI 世界几乎不可见，当务之急不是花钱改官网，而是立刻铺设免费高权信源 + 改造 1688 文字参数！"
+        grade, grade_label, verdict = "D", "高危隐身", "企业真实硬实力（产线/参数/检测资质）在 AI 世界几乎不可见，当务之急是立刻铺设结构化高权信源并改造纯文字参数表。"
 
-    # 按投入产出比（零冤枉钱原则）生成 P0 / P1 / P2 战略整改路线图
+    # 按投入产出比生成 P0 / P1 / P2 战略整改路线图
     action_plan: list[dict[str, str]] = []
 
     if ai_recommendation_rate is not None and ai_recommendation_rate < 0.30:
         action_plan.append(
             {
                 "priority": "P0（第 1 周立刻做 · 零会员费）",
-                "module": "铺设免费高权信源（绕开付费爱采购）",
+                "module": "铺设免费高权信源",
                 "problem": f"当前 AI 推荐率仅 {round(ai_recommendation_rate * 100, 1)}%，实测发现已有 {untracked_competitor_count} 家同行正在抢占前排推荐位。",
-                "action": "不花冤枉钱买爱采购年费！立刻把企业真实底牌（自有矿山、华南仓现货、SC/ISO 资质、免费寄样）用「一源四态」发到免费高权阵地：搜狐号 + 知乎 + 中国供应商 + 百度知道 + 公众号 + 抖音 45 秒实测口播。",
+                "action": "立刻把企业真实底牌（核验规格参数、资质认证、交期/起订量边界与量化案例）发布到高权阵地：知乎 + 搜狐号 + B2B 平台 + 微信公众号 + 短视频实测口播。",
             }
         )
 
     if blind_spot_count > 0:
         action_plan.append(
             {
-                "priority": "P0（第 1–2 周 · 盘活现有 1688）",
-                "module": "1688 详情页文字化改造 + 补齐 AI 认知盲区",
-                "problem": f"企业填报的核心优势中，有 {blind_spot_count} 项在 AI 回答里完全未被提及（AI 根本读不懂 1688 里的纯图片详情页）。",
-                "action": "保留现有 1688 成交主阵地，把热销品顶部补充纯文字「型号 + 渗透率/白度/粒度 + SC资质 + 华南仓现货 + 免费寄样」结构化参数表，实现 1688 接单 + 阿里千问抓取一鱼两吃。",
+                "priority": "P0（第 1–2 周 · 盘活现有平台）",
+                "module": "详情页纯文字参数化改造 + 补齐 AI 认知盲区",
+                "problem": f"企业填报的核心优势中，有 {blind_spot_count} 项在 AI 回答里完全未被提及（AI 难以读取纯图片详情页）。",
+                "action": "在官网与 B2B 店铺热销品顶部补充纯文字「型号 + 核心数字规格参数 + 权威认证编号 + 交期与试样说明」结构化参数表，便于 AI 与搜索引擎直接抽取。",
             }
         )
 
@@ -97,8 +97,8 @@ def compute_enterprise_health_score(
             {
                 "priority": "P1（第 2–4 周 · 跳出红海内卷）",
                 "module": "切入高利润蓝海细分赛道",
-                "problem": "传统过滤助滤剂与普通填料红海竞争激烈、利润薄，但高纯/特种工况目前 AI 回答中头部尚未垄断。",
-                "action": "依托「自有矿山 + SC/ISO + 免费寄样」优势，优先制作 2 篇《国产平替进口 Celite 牌号对照表》与《精酿啤酒/锂电隔膜/硫酸钒载体选型参数表》，卡位高毛利细分询盘。",
+                "problem": "传统通用产品红海竞争激烈、利润薄，但高纯/特种工况细分领域目前 AI 回答中头部尚未垄断。",
+                "action": "依托「源头产能 + 权威资质 + 免费寄样」优势，优先制作 2 篇《国产平替进口标杆牌号对照表》与《高毛利细分工况选型参数表》，卡位高意向细分询盘。",
             }
         )
 

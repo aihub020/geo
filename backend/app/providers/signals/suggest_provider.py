@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-from urllib.parse import quote_plus
 
 import httpx
 
@@ -14,7 +13,6 @@ from app.providers.signals.base import (
     ProviderFetchResult,
     SignalFetchContext,
     SignalProvider,
-    load_signal_fixtures,
 )
 
 _BAIDU_SUG_RE = re.compile(r"s:\s*(\[.*?\])\s*\}?\s*\)\s*;?\s*$")
@@ -47,32 +45,6 @@ class SuggestSignalProvider(SignalProvider):
         return f"每次最多探测 {cfg.max_queries} 个种子词"
 
     def fetch(self, context: SignalFetchContext) -> ProviderFetchResult:
-        if context.mode == "mock":
-            fixtures = load_signal_fixtures(context.bundle, context.industry_pack_id, self.provider_key)
-            items = [
-                CollectedSignal(
-                    provider=self.provider_key,
-                    signal_type=self.signal_type,
-                    title=str(row.get("title", "")).strip(),
-                    url=row.get("url"),
-                    published_at=row.get("published_at"),
-                    summary=str(row.get("summary", "")).strip(),
-                    raw_payload={**row, "fetch_mode": "mock"},
-                    scope="public",
-                )
-                for row in fixtures
-                if str(row.get("title", "")).strip()
-            ]
-            return ProviderFetchResult(
-                provider=self.provider_key,
-                display_name=self.display_name,
-                signal_type=self.signal_type,
-                scope="public",
-                status="ok",
-                message=f"离线演练模式已加载 {len(items)} 条搜索联想词线索",
-                items=items,
-            )
-
         cfg = context.bundle.settings.signals.suggest
         timeout_s = context.bundle.settings.signals.http_timeout_s
         seed_queries = (
@@ -101,20 +73,25 @@ class SuggestSignalProvider(SignalProvider):
                     if not suggestions:
                         continue
                     top_text = "、".join(suggestions[:4])
-                    summary = f"种子词「{seed}」公开搜索下拉联想出 {len(suggestions)} 条高频长尾词：{top_text}。"
+                    request_url = str(resp.request.url)
+                    summary = (
+                        f"种子词「{seed}」在公开搜索联想接口实际返回 {len(suggestions)} 条联想词：{top_text}。"
+                        "（联想词为接口原样返回，未代表搜索量或竞争度）"
+                    )
                     collected.append(
                         CollectedSignal(
                             provider=self.provider_key,
                             signal_type=self.signal_type,
                             title=f"搜索联想词发现：{suggestions[0]}",
-                            url=f"https://www.baidu.com/s?wd={quote_plus(seed)}",
+                            url=request_url,
                             published_at=None,
                             summary=summary,
                             raw_payload={
                                 "seed_query": seed,
                                 "suggestions": suggestions,
                                 "summary": summary,
-                                "source_name": "公开搜索联想词",
+                                "source_name": "公开搜索联想接口原始返回",
+                                "source_url": request_url,
                                 "fetch_mode": "live",
                             },
                             scope="public",

@@ -10,7 +10,7 @@
 > **核心原则**：**客户零门槛秒懂、操作员 OA 级顺滑**、**原骨架核心武器零遗失**、**数据 100% 真实可溯源零幻听（严禁套话通用稿）**、**AI 科学算词 + 人工微调**、**同源多态编译抗 AI 演进（拒绝传统 SEO 铺软文）**、**越用越懂企业（且绝不索要企业成本/利润商业机密）**。  
 > **版本演进与汇总说明（v4.0 针对初版实测痛点的架构级纠偏升级）**：
 > - **保留并强化 v3.5 全部硬核底座**：①「蓝海情报 + GEO」双引擎并行 ②「API 代理通道 + C 端浏览器插件真机采集」双通道与漂移感知 ③ 重复采样、Bootstrap/Wilson 区间、MDE 提示与对照组 DiD ④「企业 AI 专属档案子站（L1）+ 高权重外部平台（L2）+ 客户官网（L3）」三层载体 ⑤ 21 张表封顶、纯函数指标单一计算源、不可变原始记录与开源最强工具栈（`MinerU`、`SearXNG`、`Crawl4AI`、`RSSHub`）。
-> - **根治初版四大实测痛点（v4.0 核心升级）**：① **前后台职责彻底归位**：纠正旧版把日常办公重模块塞进管理员后台、前台右侧堆砌工程自检黑话（`E1-E4`、`T1.2`、`MetricPoint`）的错位，重构为「零黑话员工日常 OA 作战前台（5组13页）+ 低频超管引擎控制后台（5模块）+ 3屏高信任度商业体检报告」；② **原骨架 6 大明珠完整归位**：确保浏览器插件自动抓取（`extension/`）、AI 档案子站全套能力（秒推收录+蜘蛛日志+暗号钩子）、同行霸榜网页 `Crawl4AI` 逆向拆解反超、3分钟无手册极速建档、内部询盘与销售 SOP 诊断、微信 1 页破冰简报在前台显性串联；③ **注入「越用越懂企业」的四层认知决策引擎**：企业四维动态基因图谱（产品技术标准/市场竞争定位/弹性全渠道开关/脱敏线索反馈，*绝不索要企业成本与利润机密*）+ 业务结果反哺贝叶斯权重飞轮 + 四维交叉因果推理引擎 + 平台引用偏好漂移感知；④ **弹性全渠道按需增减**：支持根据不同企业实际情况动态开启/增减营销渠道模块。
+> - **根治初版四大实测痛点（v4.0 核心升级）**：① **前后台职责彻底归位**：纠正旧版把日常办公重模块塞进管理员后台、前台右侧堆砌工程自检黑话（`E1-E4`、`T1.2`、`MetricPoint`）的错位，重构为「零黑话员工日常 OA 作战前台（5组13页）+ 低频超管引擎控制后台（5模块）+ 《接地气版一键抢单诊断报告》（四块实战真相）」；② **原骨架 6 大明珠完整归位**：确保浏览器插件自动抓取（`extension/`）、AI 档案子站全套能力（秒推收录+蜘蛛日志+暗号钩子）、同行霸榜网页 `Crawl4AI` 逆向拆解反超、3分钟无手册极速建档、内部询盘与销售 SOP 诊断、一键抢单诊断报告（替代旧 3 屏刺痛与微信破冰简报）在前台显性串联；③ **注入「越用越懂企业」的四层认知决策引擎**：企业四维动态基因图谱（产品技术标准/市场竞争定位/弹性全渠道开关/脱敏线索反馈，*绝不索要企业成本与利润机密*）+ 业务结果反哺贝叶斯权重飞轮 + 四维交叉因果推理引擎 + 平台引用偏好漂移感知；④ **弹性全渠道按需增减**：支持根据不同企业实际情况动态开启/增减营销渠道模块。
 
 > [!NOTE]
 > 标注【待实测】的条目来自公开资料，厂商能力/价格变化快，**必须在阶段 0 用真实账号验证**后再编码，AI 开发不得直接当事实写死。
@@ -257,7 +257,7 @@ $D$ 为需求强度、$G$ 为趋势加速度、$C$ 为竞争强度、$V_{\text{g
 | B2B 平台 | 是否入驻目标高权平台（1688/爱采购/行业垂直网）、文字化规格完整度、与企业大脑事实是否一致 | 平台补全与文字化改造清单 |
 | 百科/工商 | 百科词条、企查查等公开平台的成立年份/资质/经营范围与企业事实卡一致性 | 纠错清单 |
 | 自媒体与短视频 | 公众号/视频号/知乎/抖音是否存在、活跃度及同行内容对标 | 分平台内容规划建议 |
-| AI 可见度与同行底牌 | 3.1–3.5（含多模型逐题交叉对比、错参/负面排雷及同行霸榜网页 `Crawl4AI` 实测参数拆解） | 3 屏深度体检沙盘报告 |
+| AI 可见度与同行底牌 | 3.1–3.5（含多模型逐题交叉对比、错参/负面排雷及同行霸榜网页 `Crawl4AI` 实测参数拆解） | 一键抢单诊断报告（四块实战真相） |
 
 体检结果汇总为《网络营销整体规划书》（增值交付物），问题码字典进配置。
 
@@ -473,7 +473,7 @@ output_schema: "EntityMentionJudgment"  # 对应 Pydantic Schema 类名
 | 蓝海情报 | `GET /signals/providers`、`POST /signals/fetch`、`GET /signals`、`POST /signals/topics/analyze`、`GET /signals/topics`、`POST /workspaces/{id}/blue-ocean/analyze`、`GET /workspaces/{id}/opportunities`、`PATCH /workspaces/{id}/opportunities/{card_id}`、`POST /workspaces/{id}/opportunities/{card_id}/promote-questions`、`POST /blue-ocean/industry-report` |
 | 问题库 | `POST /workspaces/{id}/questions/mine`、`POST /workspaces/{id}/questions/cluster`、`POST /workspaces/{id}/question-sets/freeze` |
 | 实测与校准 | `POST /workspaces/{id}/runs/estimate`、`POST /workspaces/{id}/runs`、`GET /runs/{run_id}`、`POST /calibration/capture` |
-| 判定与指标 | `POST /runs/{run_id}/judge`、`GET /workspaces/{id}/oa-home`、`GET /workspaces/{id}/metrics/overview`、`GET /workspaces/{id}/metrics/diff`、`GET /workspaces/{id}/metrics/timeline`、`POST /workspaces/{id}/reports/visibility-audit`、`POST /workspaces/{id}/reports/monthly-assessment`、`POST /workspaces/{id}/reports/wechat-icebreaker` |
+| 判定与指标 | `POST /runs/{run_id}/judge`、`GET /workspaces/{id}/oa-home`、`GET /workspaces/{id}/metrics/overview`、`GET /workspaces/{id}/metrics/diff`、`GET /workspaces/{id}/metrics/timeline`、`POST /workspaces/{id}/reports/visibility-audit`、`GET /workspaces/{id}/reports/grab-order`、`GET /workspaces/{id}/reports/grab-order/html`、`POST /workspaces/{id}/reports/monthly-assessment` |
 | 资产与台账 | `GET /assets/generators`、`POST/GET /workspaces/{id}/assets`、`POST /workspaces/{id}/assets/generate`、`POST /assets/{asset_id}/compliance-check`、`PATCH /workspaces/{id}/assets/{asset_id}/status`、`GET /workspaces/{id}/directory`、`POST /workspaces/{id}/directory/compile`、`PATCH /workspaces/{id}/directory/index-submissions`、`GET /workspaces/{id}/action-logs/meta`、`POST/GET /workspaces/{id}/action-logs`、`PATCH/DELETE /workspaces/{id}/action-logs/{log_id}`、`POST /workspaces/{id}/action-logs/sync-citations` |
 
 ### 5.5 C 端校准插件 (`extension/`) 与 L1 档案库静态编译规格
@@ -525,7 +525,7 @@ output_schema: "EntityMentionJudgment"  # 对应 Pydantic Schema 类名
   - **08 基建整改与台账（`execution`）**：绑定 `SiteFixPackAssetGenerator` 与 `action_logs`。① **官网傻瓜成品工具**：一键吐出填好本厂真实参数的**纯文字 HTML 规格表格代码、修正后页面 TDK 与简介、`Schema.org JSON-LD` 代码块、`robots.txt`、`llms.txt` 与 `catalog.json`**，复制粘贴即用；② **发布工单与收录引用台账**：回填外发 URL，经 `SearXNG` 查收录并在复测后同步 AI 引用命中；展示后台已托管上线的企业官方数字档案页预览链接与专属领样暗号。
 - **【验证 `09–10`】**
   - **09 前后效果对比（`results`）**：直接绑定 `/metrics/diff` 与 `/metrics/timeline`。选择基线批次 vs 复测批次，逐题左右并排高亮对比 AI 完整原话差异，并在真实多轮复测曲线上叠加 `action_logs` 动作日期竖线（仅有单轮基线时诚实展示首轮原话存证与待复测提示，折叠区收起对照组 DiD 统计明细）。
-  - **10 项目交付报告（`reports`）**：绑定真实诊断与考核生成器，一键预览并打印导出《3 屏老板夺单深度诊断书（HTML/PDF）》、《月度效果考核复盘报告》与《行业增量机会月报》。
+  - **10 项目交付报告（`reports`）**：绑定真实诊断与考核生成器，一键预览并打印导出《接地气版一键抢单诊断报告（四块实战真相，HTML/PDF）》、《月度效果考核复盘报告》与《行业增量机会月报》。
 
 #### 2. 系统超管控制后台（右上角 `⚙️ 系统管理后台` · 5 大独立控制塔）
 1. **企业诊断档案大厅与专属客户端开关**（搜索筛选全部企业、级联物理删除测试脏工作区、生成 `?client_token=` 客户专属端链接）；

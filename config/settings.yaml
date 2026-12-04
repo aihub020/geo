@@ -1,174 +1,277 @@
-# 工业 B2B · GEO 与蓝海获客智能工作台 核心系统配置
-# 警告：所有阈值、权重、衰减系数与路径统一在此维护，业务代码严禁硬编码
-
 app:
-  name: "工业 B2B · GEO 与蓝海获客智能工作台"
-  version: "0.1.0"
-  api_prefix: "/api/v1"
-  default_industry_pack: "diatomite"
-
+  name: 工业 B2B · GEO 与蓝海获客智能工作台
+  version: 0.1.0
+  api_prefix: /api/v1
+  default_industry_pack: diatomite
 sampling:
   repeats_default: 5
   alpha: 0.05
-  power: 0.80
+  power: 0.8
   bootstrap_iters: 2000
-  min_answer_chars: 20            # OQ-01裁决(方案A): 低于20字视为无效废样本
+  min_answer_chars: 20
   refusal_keywords:
-    - "无法回答"
-    - "抱歉，我无法"
-    - "不能提供"
-    - "不符合安全规范"
-    - "无法满足该请求"
-    - "我无法为您提供"
-
+  - 无法回答
+  - 抱歉，我无法
+  - 不能提供
+  - 不符合安全规范
+  - 无法满足该请求
+  - 我无法为您提供
 visibility:
-  position_decay: 0.90
-
+  position_decay: 0.9
 design:
-  control_ratio_min: 0.30
-
+  control_ratio_min: 0.3
 calibration:
   questions_per_round: 10
-  api_mention_threshold: 0.50     # API 同题多次采样提及比例 >= 50% 判为 API 端提及（多数表决）
-
+  api_mention_threshold: 0.5
 channel:
-  health_drop_threshold: 0.30     # 相对上次批次骤降超 30% 判为疑似通道故障
-
+  health_drop_threshold: 0.3
 budget:
   monthly_default_cny: 300.0
-
+  allow_paid_ai: true
 judge:
-  numeric_tolerance: 0.05         # 数值比对默认 5% 容差（行业包有专属容差时优先使用行业包）
-  entity_fuzzy_threshold: 88      # rapidfuzz 模糊匹配阈值 (0-100)
-
+  numeric_tolerance: 0.05
+  entity_fuzzy_threshold: 88
 opportunity:
   weights:
     demand: 0.25
     growth: 0.25
     low_comp: 0.15
-    v_gap: 0.20
+    v_gap: 0.2
     match: 0.15
   min_evidence_types: 2
-
 trend:
   window_weeks: 8
   min_docs: 5
   cluster_similarity_threshold: 0.22
   top_keywords_per_topic: 6
   max_topics: 20
-
 quadrant:
   thresholds:
-    visibility_mid: 0.30
-    demand_mid: 0.50
+    visibility_mid: 0.3
+    demand_mid: 0.5
     hhi_mid: 0.25
-    avg_brands_blue_ocean_max: 1.5  # OQ-02裁决(方案A): 平均每条回答提及品牌数<1.5才判真蓝海
-
+    avg_brands_blue_ocean_max: 1.5
+  intent_keywords:
+    gold:
+    - 源头厂家
+    - 生产厂家
+    - 供应商
+    - 厂家推荐
+    - 哪家靠谱
+    - 哪家好
+    - 哪家稳定
+    - 寄样
+    - 打样
+    - 多少钱
+    - 价格
+    - 报价
+    - 替代
+    - 平替
+    - 进口
+    - 批发
+    - 定制
+    - 资质
+    - SC证
+    - 涉水批件
+    - 食品级
+    - 源头工厂
+    - 厂家
+    silver:
+    - 工况
+    - 选型
+    - 型号
+    - 配比
+    - 渗透率
+    - 白度
+    - 粒度
+    - 目数
+    - 微米
+    - 压差
+    - 跑浑
+    - 浑浊
+    - 耐酸
+    - 耐高温
+    - 怎么解决
+    - 如何控制
+    - 超标
+    - 标准
+    - 检测报告
+    - 煅烧
+    - 涂覆
+    - 载体
+    - 过滤
+    - 区别
+    - 差异
+    waste:
+    - 是什么
+    - 形成历史
+    - 起源
+    - 百度百科
+    - 定义
+    - 概念
+    - 成分是什么
+    - 怎么形成的
+    - 英文怎么说
+  invalid_keywords:
+  - 招聘
+  - 股票代码
+  - 老板是谁
+  - 官网登录
+  - 客服电话多少
 question_mining:
   cluster_similarity_threshold: 0.62
   max_template_expand_default: 30
   min_question_chars: 5
   source_demand_scores:
-    inquiry: 0.90
+    inquiry: 0.9
     sales_form: 0.85
-    tender: 0.80
+    tender: 0.8
     ai_followup: 0.72
     qa: 0.65
-    suggest: 0.60
+    suggest: 0.6
     competitor: 0.55
-    llm_expand: 0.50
-
+    llm_expand: 0.5
 retest:
   interval_days: 14
-
 directory:
-  min_facts_for_index: 10         # 少于 10 条已核验事实强制 noindex
-  base_url: "https://archive.example.com"
-  output_dir: "dist/directory"
+  min_facts_for_index: 10
+  base_url: https://archive.example.com
+  output_dir: dist/directory
   index_platforms:
-    - { key: "baidu", name: "百度搜索资源平台", url: "https://ziyuan.baidu.com/" }
-    - { key: "toutiao", name: "头条搜索站长平台", url: "https://zhanzhang.toutiao.com/" }
-    - { key: "sogou", name: "搜狗站长平台", url: "https://zhanzhang.sogou.com/" }
-    - { key: "so360", name: "360站长平台", url: "https://zhanzhang.so.com/" }
-    - { key: "bing_indexnow", name: "必应 IndexNow", url: "https://www.bing.com/webmasters" }
-
+  - key: baidu
+    name: 百度搜索资源平台
+    url: https://ziyuan.baidu.com/
+  - key: toutiao
+    name: 头条搜索站长平台
+    url: https://zhanzhang.toutiao.com/
+  - key: sogou
+    name: 搜狗站长平台
+    url: https://zhanzhang.sogou.com/
+  - key: so360
+    name: 360站长平台
+    url: https://zhanzhang.so.com/
+  - key: bing_indexnow
+    name: 必应 IndexNow
+    url: https://www.bing.com/webmasters
 crawl:
   max_pages: 50
   timeout_s: 15
   enable_crawl4ai: true
   crawl4ai_timeout_s: 25
-
 fact:
   cert_expiry_warn_days: 30
   max_upload_size_mb: 50
-  allowed_extensions: [".pdf", ".docx", ".txt", ".md"]
-  pdf_parser_priority: ["mineru", "docling"]
-  mineru_backend: "pipeline"
-  mineru_api_url: ""
+  allowed_extensions:
+  - .pdf
+  - .docx
+  - .txt
+  - .md
+  pdf_parser_priority:
+  - mineru
+  - docling
+  mineru_backend: pipeline
+  mineru_api_url: ''
   allowed_categories:
-    - "product_spec"
-    - "certification"
-    - "company_profile"
-    - "application"
-    - "process"
-    - "case_study"
-
+  - product_spec
+  - certification
+  - company_profile
+  - application
+  - process
+  - case_study
+  - unsuitable_scene
+  vague_terms:
+  - 高品质
+  - 价格面议
+  - 面议
+  - 电议
+  - 详谈
+  - 行业领先
+  - 质量最好
+  - 最好
+  - 最佳
+  - 最优
+  - 极好
+  - 优质
+  - 高端
+  - 超强
+  - 物美价廉
+  - 性价比最高
+  - 一流
+  - 顶级
+  - 极佳
+  - 卓越
+  - 第一
+  - 唯一
 report:
-  font_path: "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
-
+  font_path: /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
 ui:
-  theme_tokens: "config/theme_tokens.yaml"
-
+  theme_tokens: config/theme_tokens.yaml
 paths:
-  channels_config: "config/channels.yaml"
-  industry_packs_dir: "config/industry_packs"
-  banned_words_file: "config/compliance/banned_words.txt"
-  compliance_rules_config: "config/compliance/rules.yaml"
-  url_normalize_config: "config/url_normalize.yaml"
-  ai_bot_ua_config: "config/ai_bot_user_agents.yaml"
-  audit_rules_config: "config/audit_rules.yaml"
-  uploads_dir: "data/uploads"
-  exports_dir: "data/exports"
-  assets_dir: "data/assets"
-  screenshots_dir: "data/screenshots"
-
+  channels_config: config/channels.yaml
+  industry_packs_dir: config/industry_packs
+  banned_words_file: config/compliance/banned_words.txt
+  compliance_rules_config: config/compliance/rules.yaml
+  url_normalize_config: config/url_normalize.yaml
+  ai_bot_ua_config: config/ai_bot_user_agents.yaml
+  audit_rules_config: config/audit_rules.yaml
+  uploads_dir: data/uploads
+  exports_dir: data/exports
+  assets_dir: data/assets
+  screenshots_dir: data/screenshots
 signals:
   http_timeout_s: 10
   max_items_per_provider: 20
-  fixture_path: "backend/tests/fixtures/stage3_signals.json"
+  fixture_path: backend/tests/fixtures/stage3_signals.json
   openalex:
-    base_url: "https://api.openalex.org/works"
-    mailto: "geo-workbench@example.com"
+    base_url: https://api.openalex.org/works
+    mailto: geo-workbench@example.com
     per_query_limit: 5
   rsshub:
-    base_url: "http://127.0.0.1:1200"
+    base_url: http://127.0.0.1:1200
     per_route_limit: 10
   searxng:
-    base_url: "http://127.0.0.1:18080"
-    engines: ["baidu", "sogou"]
+    base_url: http://127.0.0.1:18080
+    engines:
+    - baidu
+    - sogou
     max_results_per_query: 10
     timeout_s: 25
   changedetection:
-    base_url: "http://127.0.0.1:5000"
+    base_url: http://127.0.0.1:5000
     max_watches: 20
   suggest:
-    endpoint_url: "https://suggestion.baidu.com/su"
+    endpoint_url: https://suggestion.baidu.com/su
     max_queries: 6
     per_query_limit: 8
   competitor_spike:
     min_valid_samples: 3
     min_delta_mention_rate: 0.15
-    high_delta_mention_rate: 0.30
-    min_relative_growth: 0.50
-
+    high_delta_mention_rate: 0.3
+    min_relative_growth: 0.5
 action_ledger:
   action_types:
-    - { key: "l1_directory_publish", label: "L1 档案页上线/更新", default_layer: "L1" }
-    - { key: "l2_article_publish", label: "L2 行业选型稿件发布", default_layer: "L2" }
-    - { key: "l2_b2b_update", label: "L2 B2B 平台资料补全", default_layer: "L2" }
-    - { key: "l2_wiki_fix", label: "L2 百科/工商参数纠错", default_layer: "L2" }
-    - { key: "l3_site_fix", label: "L3 客户官网改造上线", default_layer: "L3" }
-    - { key: "other_action", label: "其他 GEO 优化动作", default_layer: "other" }
+  - key: l1_directory_publish
+    label: L1 档案页上线/更新
+    default_layer: L1
+  - key: l2_article_publish
+    label: L2 行业选型稿件发布
+    default_layer: L2
+  - key: l2_b2b_update
+    label: L2 B2B 平台资料补全
+    default_layer: L2
+  - key: l2_wiki_fix
+    label: L2 百科/工商参数纠错
+    default_layer: L2
+  - key: l3_site_fix
+    label: L3 客户官网改造上线
+    default_layer: L3
+  - key: other_action
+    label: 其他 GEO 优化动作
+    default_layer: other
   default_platforms:
-    - { name: "L1 工业企业 AI 档案库", domain: "archive.example.com", category: "L1" }
-    - { name: "客户官网", domain: "", category: "L3" }
+  - name: L1 工业企业 AI 档案库
+    domain: archive.example.com
+    category: L1
+  - name: 客户官网
+    domain: ''
+    category: L3

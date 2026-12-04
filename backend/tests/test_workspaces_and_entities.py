@@ -254,10 +254,7 @@ def test_entities_crud_and_multi_tenant_isolation(api_client: TestClient) -> Non
     assert cross_delete.status_code == 404
     assert cross_delete.json()["code"] == ErrorCode.RESOURCE_NOT_FOUND
 
-    # 3. 仍存在实体时删除工作区 A 应被保护拦截（409），删除实体后方可删除工作区
-    blocked_ws_del = api_client.delete(f"/api/v1/workspaces/{ws_a['id']}")
-    assert blocked_ws_del.status_code == 409
-
+    # 3. 更新、删除实体，且删除工作区 A 时自动连根级联清理其下实体
     ok_patch = api_client.patch(
         f"/api/v1/workspaces/{ws_a['id']}/entities/{ent_a['id']}",
         json={"domains": ["senda-diatomite.example.com"]},
@@ -265,13 +262,8 @@ def test_entities_crud_and_multi_tenant_isolation(api_client: TestClient) -> Non
     assert ok_patch.status_code == 200
     assert ok_patch.json()["data"]["domains"] == ["senda-diatomite.example.com"]
 
-    assert (
-        api_client.delete(
-            f"/api/v1/workspaces/{ws_a['id']}/entities/{ent_a['id']}"
-        ).status_code
-        == 200
-    )
     assert api_client.delete(f"/api/v1/workspaces/{ws_a['id']}").status_code == 200
+    assert api_client.get(f"/api/v1/workspaces/{ws_a['id']}").status_code == 404
 
 
 def test_bootstrap_benchmark_entities_idempotent(api_client: TestClient) -> None:

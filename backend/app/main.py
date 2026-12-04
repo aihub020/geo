@@ -8,6 +8,7 @@ from fastapi.responses import HTMLResponse
 from app.api.router import api_v1_router
 from app.core.config import get_config_bundle
 from app.core.errors import register_exception_handlers
+from app.core.runtime_log import configure_logging
 
 _SWAGGER_JS_CDN = "https://cdn.bootcdn.net/ajax/libs/swagger-ui/5.17.14/swagger-ui-bundle.min.js"
 _SWAGGER_CSS_CDN = "https://cdn.bootcdn.net/ajax/libs/swagger-ui/5.17.14/swagger-ui.min.css"
@@ -16,6 +17,8 @@ _SWAGGER_CSS_CDN = "https://cdn.bootcdn.net/ajax/libs/swagger-ui/5.17.14/swagger
 def create_app() -> FastAPI:
     """构建并初始化 FastAPI 实例；若配置校验失败则在启动阶段立即报错退出。"""
     bundle = get_config_bundle()
+    # 先把标准库日志接到 data/logs/app.log，避免出问题只能翻控制台
+    configure_logging()
 
     application = FastAPI(
         title=bundle.settings.app.name,

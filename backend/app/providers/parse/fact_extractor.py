@@ -25,6 +25,14 @@ _DATE_EXPIRY_PATTERN = re.compile(
     r"(?:有效期至|有效期限|到期日|截止日期|valid\s*(?:until|thru|to)|expires?\s*(?:at|on)?)\s*[:：]?\s*(\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?)",
     re.IGNORECASE,
 )
+_GENERIC_CERT_PATTERN = re.compile(
+    r"\b(?:ISO\s*\d{4,5}(?:[-:]\d{4})?|GB/?T?\s*\d{3,6}(?:[-.]\d{4})?|CE|FDA|UL|RoHS|REACH|SGS|HACCP|GMP|IATF\s*16949)\b"
+    r"|(?:高新技术企业|专精特新|实用新型专利|发明专利|涉水批件|SC\s*证|排污许可证|安全生产许可证)"
+)
+_PRICE_PATTERN = re.compile(
+    r"(?:参考价|报价|价格|单价|出厂价|批发价)[：:\s]*([¥￥$]?\s*\d+(?:\.\d+)?(?:\s*[-~至]\s*\d+(?:\.\d+)?)?\s*(?:元|万元|美元)/(?:吨|kg|千克|台|套|件|米|平方米|m2)?|[¥￥$]\s*\d+(?:\.\d+)?(?:\s*[-~至]\s*\d+(?:\.\d+)?)?)"
+)
+_CASE_PATTERN = re.compile(r"(?:典型案例|客户案例|应用案例|合作项目|成功案例)[：:\s]+([^\n。；;]{8,120})")
 
 
 class ExtractedFactCandidate(BaseModel):
@@ -160,9 +168,10 @@ def _extract_from_paragraph(
     expiry_match = _DATE_EXPIRY_PATTERN.search(paragraph)
     detected_expiry = _parse_cn_date(expiry_match.group(1)) if expiry_match else None
 
-    # 1. 识别行业标准与认证（来自行业包 entity_anchors.standards）
-    for std in pack.entity_anchors.standards:
-        if std.lower() in paragraph.lower():
+    # 1. 识别行业标准与通用认证
+    cert_candidates = list(pack.entity_anchors.standards) + [m.group(0).strip() for m in _GENERIC_CERT_PATTERN.finditer(paragraph)]
+    for std in cert_candidates:
+        if std and std.lower() in paragraph.lower():
             key = ("certification", default_subject, std)
             if key not in seen_keys:
                 seen_keys.add(key)
@@ -217,26 +226,61 @@ def _extract_from_paragraph(
                     )
                 )
 
-    # 4. 识别键值对样式文本中的核心物理指标（如 "渗透率：1.15 Darcy" / "粒度：325目"）
-    kv_pattern = re.compile(r"([A-Za-z0-9\u4e00-\u9fff]+)\s*[:：]\s*([^\s；;，,。]+(?:\s*(?:μm|µm|um|mm|mg/kg|ppm|mD|Darcy|darcy|目数|目|mesh|%|％|℃|°C))?)")
+    # 4. 识别键值对样式文本中的核心物理指标及通用量化参数
+    kv_pattern = re.compile(r"([A-Za-z0-9\u4e00-\u9fff]{2,16})\s*[:：]\s*([^\s；;，,。]+(?:\s*(?:μm|µm|um|mm|cm|m|mg/kg|ppm|mD|Darcy|darcy|目数|目|mesh|%|％|℃|°C|MPa|kW|V|Hz|rpm|kg|t/h|L/min))?)")
     for attr_raw, val_raw in kv_pattern.findall(paragraph):
         matched_param = resolve_key_parameter(attr_raw, pack)
-        if not matched_param:
+        has_digit = bool(re.search(r"\d", val_raw))
+        if not matched_param and not has_digit:
             continue
+        attr_name = matched_param.name if matched_param else attr_raw.strip()
         unit_hint = _infer_unit_from_value(val_raw)
-        norm = normalize_fact_value(matched_param.name, val_raw, unit_hint, pack)
-        key = ("product_spec", default_subject, f"{matched_param.name}:{val_raw}")
+        norm = normalize_fact_value(attr_name, val_raw, unit_hint, pack)
+        key = ("product_spec", default_subject, f"{attr_name}:{val_raw}")
         if key not in seen_keys:
             seen_keys.add(key)
             results.append(
                 ExtractedFactCandidate(
                     category="product_spec",
                     subject=default_subject,
-                    attribute=matched_param.name,
+                    attribute=attr_name,
                     raw_value=val_raw.strip(),
                     unit=unit_hint,
                     normalized_value=norm.normalized_value,
                     normalized_unit=norm.normalized_unit,
+                    source_page=page_number,
+                    source_excerpt=paragraph,
+                )
+            )
+
+    # 5. 识别价格区间与典型应用案例
+    for pm in _PRICE_PATTERN.finditer(paragraph):
+        pval = pm.group(1).strip()
+        key = ("product_spec", default_subject, f"参考价格:{pval}")
+        if key not in seen_keys:
+            seen_keys.add(key)
+            results.append(
+                ExtractedFactCandidate(
+                    category="product_spec",
+                    subject=default_subject,
+                    attribute="参考价格区间",
+                    raw_value=pval,
+                    source_page=page_number,
+                    source_excerpt=paragraph,
+                )
+            )
+
+    for cm in _CASE_PATTERN.finditer(paragraph):
+        cval = cm.group(1).strip()
+        key = ("case_study", default_subject, cval[:40])
+        if key not in seen_keys:
+            seen_keys.add(key)
+            results.append(
+                ExtractedFactCandidate(
+                    category="case_study",
+                    subject=default_subject,
+                    attribute="客户应用案例",
+                    raw_value=cval,
                     source_page=page_number,
                     source_excerpt=paragraph,
                 )

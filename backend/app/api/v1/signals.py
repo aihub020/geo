@@ -20,7 +20,8 @@ class SignalFetchRequest(BaseModel):
     industry_pack: str | None = None
     workspace_id: str | None = None
     providers: list[str] | None = None
-    mode: Literal["mock", "live"] = "mock"
+    # 默认走真实联网采集：mock 模式写入的是模板生成的演练数据，绝不可作为默认口径
+    mode: Literal["mock", "live"] = "live"
 
 
 class TopicAnalyzeRequest(BaseModel):

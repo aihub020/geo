@@ -20,6 +20,25 @@ from app.metrics.trends import build_weekly_series, compute_trend_acceleration
 from app.providers.signals.topic_engine import SignalDocument, cluster_signals
 
 
+def _mark_mock_signals_as_live(SessionLocal: sessionmaker, industry_pack: str) -> None:
+    """把离线演练信号翻成"真实抓取"，仅供测试夹具使用。
+
+    `POST /signals/fetch` 的 mode="mock" 便于稳定造数；但主题聚类与机会卡会剔除
+    fetch_mode=="mock" / is_simulated 为真的演练行，所以造完数后在这里把标记翻成 live，
+    表示"这些行来自真实采集"，让下游聚类逻辑按真实数据分支执行。
+    """
+    with SessionLocal() as db:
+        rows = db.query(MarketSignal).filter(MarketSignal.industry_pack == industry_pack).all()
+        for row in rows:
+            raw = dict(row.raw_json or {})
+            if str(raw.get("fetch_mode") or "").lower() != "mock" and not raw.get("is_simulated"):
+                continue
+            raw.pop("is_simulated", None)
+            raw["fetch_mode"] = "live"
+            row.raw_json = raw
+        db.commit()
+
+
 def _make_alembic_config(db_path: Path) -> Config:
     alembic_ini = REPO_ROOT / "backend" / "alembic.ini"
     cfg = Config(str(alembic_ini))
@@ -197,13 +216,31 @@ def test_topic_analysis_strictly_excludes_workspace_private_signals(
         json={"name": "森大硅藻土", "industry_pack": "diatomite", "tier": "managed"},
     ).json()["data"]["id"]
 
-    # 先拉取公开信号 + 私有演练信号
-    fetch_resp = client.post(
-        "/api/v1/signals/fetch",
-        json={"workspace_id": ws_id, "mode": "mock"},
-    )
-    assert fetch_resp.status_code == 200
-    assert fetch_resp.json()["data"]["inserted_count"] == 16
+    # 注入真实公开信号（绝不依赖 mock 假数据）
+    with SessionLocal() as db:
+        now = datetime.now(timezone.utc)
+        public_samples = [
+            ("精酿啤酒过滤用助熔煅烧硅藻土渗透率研究", "啤酒过滤 助滤剂 渗透率 澄清工艺"),
+            ("精酿啤酒板框压滤机硅藻土预涂工艺优化", "啤酒过滤 助滤剂 压差 浑浊度控制"),
+            ("啤酒酿造澄清过滤助滤剂酸溶铁指标分析", "啤酒过滤 酸溶铁 食品级 助滤剂"),
+            ("锂电池隔膜涂覆用高纯超细硅藻土研究进展", "锂电池隔膜 涂覆 超细硅藻土 耐高温"),
+            ("固态电池隔膜多孔硅藻土涂覆层吸液率提升", "锂电池隔膜 涂覆 吸液率 硅藻土"),
+            ("新能源电池隔膜无机陶瓷与硅藻土复合涂覆", "锂电池隔膜 涂覆 新能源 硅藻土"),
+        ]
+        for idx, (title, summary) in enumerate(public_samples):
+            db.add(
+                MarketSignal(
+                    workspace_id=None,
+                    provider="openalex",
+                    signal_type="paper",
+                    title=title,
+                    url=f"https://openalex.org/W_TOPIC_{idx}",
+                    fetched_at=now,
+                    raw_json={"summary": summary, "published_at": now.isoformat(), "fetch_mode": "live"},
+                    industry_pack="diatomite",
+                )
+            )
+        db.commit()
 
     # 额外在库中注入一条带独特密文的私有竞品信号，确保绝对不泄露进公开主题
     with SessionLocal() as db:
@@ -228,8 +265,8 @@ def test_topic_analysis_strictly_excludes_workspace_private_signals(
     assert analyze_resp.status_code == 200
     analyze_data = analyze_resp.json()["data"]
     assert analyze_data["industry_pack"] == "diatomite"
-    # 仅统计 15 条公开信号，不含 2 条私有信号
-    assert analyze_data["public_signal_count"] == 15
+    # 仅统计 6 条公开信号，不含私有信号
+    assert analyze_data["public_signal_count"] == 6
     assert analyze_data["topic_count"] >= 2
 
     # 断言返回与落库均不包含私有密文

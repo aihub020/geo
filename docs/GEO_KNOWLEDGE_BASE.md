@@ -174,7 +174,7 @@
    - 工作台支持一次勾选核心信息，一键同源编译出「B2B 规格表 + 公众号长文 + 知乎排障问答 + 45 秒短视频口播提词稿」4 套异构弹药。
 3. **零开发接通「阿里云百炼托管版 DeepSeek-V3/R1 联网引用通道」**：复用已调通的百炼原生接口与同一个 `DASHSCOPE_API_KEY`，在 [channels.yaml](file:///e:/GEO/config/channels.yaml) 新增 `deepseek-v3` 联网配置，几厘钱一次抓回 DeepSeek 联网引用 URL。
 4. **「国产平替进口牌号 & 产区对标矩阵（Comparison Schema）」模板**：针对工业最高利润提问（如*“国产哪款能替代进口 Celite 545？”*），生成客观清晰的横向指标对照表——大模型遇到对比题几乎 100% 抓取此类表格做回答骨架。
-5. **「微信谈单 1 页竖屏破冰刺痛简报」**：浓缩「1 张同行抢位截图 + 1 条最痛幻觉报错预警 + 1 张高潜蓝海机会卡」，专治签单前老板没耐心看长报告的痛点。
+5. **《接地气版一键抢单诊断报告》**（已废除旧「3 屏刺痛诊断书 + 微信破冰简报」）：极简 4 项输入后直出四块实战真相——AI 到底推了谁（含逐字原话与毒源旧网页）、同行凭什么被 AI 引用（具体网页与发布平台）、5~10 个高意图蓝海词、本周先干哪 3 件事，支持导出独立打印版 HTML 与一键转正式工作台。
 6. **「AI 专属领样暗号钩子」破解年底续费归因难**：在 L1 与外发技术稿中植入专属领样口令（如*“加技术部微信报【AI选型/啤酒预涂方案】，免费寄 500g 梯度样 + 同批 COA”*），客户一报暗号即可 100% 铁证归因为 GEO 带来的真实订单。
 7. **点亮「L1 站点真实 AI 爬虫来访雷达（Nginx 日志统计）」**：解析 Nginx 访问日志匹配 [ai_bot_user_agents.yaml](file:///e:/GEO/config/ai_bot_user_agents.yaml) 写入 `bot_hits_30d`，月报直出“本月字节豆包爬虫抓取贵司参数库 XX 次”。
 8. **「工业术语金标纠偏飞轮」与「行业信源胜率大脑」**：界面一键将误判样本收入回归金标库，并自动统计本行业哪种标题与域名进 AI 前三名的胜率最高。
@@ -273,7 +273,7 @@
 - [x] **打通双主力低成本联网监测配置**：在 [channels.yaml](file:///e:/GEO/config/channels.yaml) 新增阿里云百炼托管版 `dashscope_deepseek_v3_search` / `dashscope_deepseek_r1_search` 联网引用通道（复用 `DASHSCOPE_API_KEY`）。
 
 ### 整改包 6：售前谈单核武器、L1 破冷启动与续费归因护城河（P2 壁垒 · 已完成）
-- [x] **售前破冰双件套**：新增「微信竖屏 1 页刺痛简报」接口（`POST /reports/wechat-icebreaker`，浓缩同行抢位 + 幻觉报错 + 蓝海机会卡）。
+- [x] **售前谈单件套（工单 1D 已替换旧实现）**：旧「微信竖屏 1 页刺痛简报」接口 `POST /reports/wechat-icebreaker` 已彻底废除，改由《接地气版一键抢单诊断报告》承担（`GET /reports/grab-order` 与 `GET /reports/grab-order/html`，四块实战真相零假分）。
 - [x] **同行偷家区「⚡ 一键拆解榜首信源并生成超纲反超稿」**：新增 `POST /assets/generate-counter-attack`，自动串联 `Crawl4AI` 剥离对手得分点并生成合规反超稿。
 - [x] **L1 破冷启动与续费归因闭环**：内置必应 IndexNow 与百度站长主动推送接口（`POST /directory/push-index`）；新增 Nginx 日志解析接口点亮 `bot_hits_30d` AI 爬虫来访雷达（`POST /directory/ingest-bot-logs`）；升级 `contact_hook` 支持分工况「AI 专属领样暗号口令」；上线一键纠偏入金标飞轮接口（`POST /judges/golden-feedback`）。
 

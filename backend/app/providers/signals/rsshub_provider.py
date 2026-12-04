@@ -13,7 +13,6 @@ from app.providers.signals.base import (
     ProviderFetchResult,
     SignalFetchContext,
     SignalProvider,
-    load_signal_fixtures,
 )
 
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
@@ -100,32 +99,6 @@ class RssHubSignalProvider(SignalProvider):
         return f"外部容器 {self._resolve_base_url(bundle)}"
 
     def fetch(self, context: SignalFetchContext) -> ProviderFetchResult:
-        if context.mode == "mock":
-            fixtures = load_signal_fixtures(context.bundle, context.industry_pack_id, self.provider_key)
-            items = [
-                CollectedSignal(
-                    provider=self.provider_key,
-                    signal_type=self.signal_type,
-                    title=str(row.get("title", "")).strip(),
-                    url=row.get("url"),
-                    published_at=row.get("published_at"),
-                    summary=str(row.get("summary", "")).strip(),
-                    raw_payload={**row, "fetch_mode": "mock"},
-                    scope="public",
-                )
-                for row in fixtures
-                if str(row.get("title", "")).strip()
-            ]
-            return ProviderFetchResult(
-                provider=self.provider_key,
-                display_name=self.display_name,
-                signal_type=self.signal_type,
-                scope="public",
-                status="ok",
-                message=f"离线演练模式已加载 {len(items)} 条政策与扩产公告信号",
-                items=items,
-            )
-
         routes = context.pack.signal_sources.rsshub_routes
         if not routes:
             return ProviderFetchResult(
@@ -199,10 +172,8 @@ class RssHubSignalProvider(SignalProvider):
                 signal_type=self.signal_type,
                 scope="public",
                 status="degraded",
-                message=(
-                    f"外部 RSSHub 容器（{base_url}）未连接或超时，已优雅降级（{route_errors[0]}）。"
-                    "本地开发无需重建 Docker，可使用离线演练模式验证。"
-                ),
+                message=f"外部监测源未启动：RSSHub 服务（{base_url}）未连接，已返回空列表（{route_errors[0]}）。",
+                items=[],
             )
 
         return ProviderFetchResult(

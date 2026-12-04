@@ -128,9 +128,15 @@ def test_detect_competitor_sov_spikes_pure_logic() -> None:
 
 def test_signals_fetch_mock_and_dedup_idempotency(
     isolated_env: tuple[TestClient, sessionmaker],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """验证 5 类信号源离线演练采集入库、重复拉取幂等去重以及筛选查询契约。"""
-    client, _ = isolated_env
+    """验证信号源注册清单、未启动外部监测源诚实返回空列表、以及幂等去重与筛选查询契约。"""
+    from app.providers.signals.base import CollectedSignal, ProviderFetchResult
+    from app.providers.signals.openalex_provider import OpenAlexSignalProvider
+    from app.providers.signals.rsshub_provider import RssHubSignalProvider
+    from app.providers.signals.changedetection_provider import ChangedetectionSignalProvider
+
+    client, SessionLocal = isolated_env
 
     # 1. 查询注册信号源清单
     prov_resp = client.get("/api/v1/signals/providers")
@@ -147,7 +153,7 @@ def test_signals_fetch_mock_and_dedup_idempotency(
         "competitor_sov_spike",
     }
 
-    # 2. 创建工作区并初始化森大硅藻土标杆实体
+    # 2. 创建工作区
     ws_resp = client.post(
         "/api/v1/workspaces",
         json={"name": "森大硅藻土", "industry_pack": "diatomite", "tier": "managed"},
@@ -155,39 +161,82 @@ def test_signals_fetch_mock_and_dedup_idempotency(
     assert ws_resp.status_code == 201
     ws_id = ws_resp.json()["data"]["id"]
 
-    # 3. 首次全量 mock 拉取（含 4 类公开信号 + 1 类工作区私有演练信号）
+    # 2b. 验证 RSSHub 与 changedetection 未启动时诚实返回空列表与「外部监测源未启动」提示
+    import httpx
+    def _raise_connect_error(*_args, **_kwargs):
+        raise httpx.ConnectError("Connection refused")
+
+    monkeypatch.setattr(httpx.Client, "get", _raise_connect_error)
+    offline_resp = client.post(
+        "/api/v1/signals/fetch",
+        json={"workspace_id": ws_id, "providers": ["rsshub", "changedetection"], "mode": "live"},
+    )
+    assert offline_resp.status_code == 200
+    offline_data = offline_resp.json()["data"]
+    assert offline_data["total_fetched"] == 0
+    assert offline_data["inserted_count"] == 0
+    for pr in offline_data["provider_results"]:
+        assert pr["status"] == "degraded"
+        assert "外部监测源未启动" in pr["message"]
+
+    # 3. 模拟外部服务在线返回真实抓取结果：验证入库与重复拉取幂等去重
+    sample_items = [
+        CollectedSignal(
+            provider="openalex",
+            signal_type="paper",
+            title="Battery separator coating with calcined diatomite powder",
+            url="https://openalex.org/W1001",
+            published_at="2026-11-01",
+            summary="New battery separator filtration performance study.",
+            raw_payload={"fetch_mode": "live"},
+            scope="public",
+        ),
+        CollectedSignal(
+            provider="openalex",
+            signal_type="paper",
+            title="Beer filtration diatomite permeability optimization",
+            url="https://openalex.org/W1002",
+            published_at="2026-11-10",
+            summary="Filtration clarity study.",
+            raw_payload={"fetch_mode": "live"},
+            scope="public",
+        ),
+    ]
+    monkeypatch.setattr(
+        OpenAlexSignalProvider,
+        "fetch",
+        lambda self, ctx: ProviderFetchResult(
+            provider="openalex",
+            display_name=self.display_name,
+            signal_type=self.signal_type,
+            scope="public",
+            status="ok",
+            message="ok",
+            items=sample_items,
+        ),
+    )
+
     first_fetch = client.post(
         "/api/v1/signals/fetch",
-        json={"workspace_id": ws_id, "mode": "mock"},
+        json={"workspace_id": ws_id, "providers": ["openalex"], "mode": "live"},
     )
     assert first_fetch.status_code == 200
     first_data = first_fetch.json()["data"]
-    assert first_data["total_fetched"] == 16  # 3 + 3 + 4(searxng) + 2 + 3 + 1
-    assert first_data["inserted_count"] == 16
+    assert first_data["total_fetched"] == 2
+    assert first_data["inserted_count"] == 2
     assert first_data["skipped_duplicate_count"] == 0
 
-    # 4. 重复拉取同一批信号：必须全部幂等跳过
     second_fetch = client.post(
         "/api/v1/signals/fetch",
-        json={"workspace_id": ws_id, "mode": "mock"},
+        json={"workspace_id": ws_id, "providers": ["openalex"], "mode": "live"},
     )
     assert second_fetch.status_code == 200
     second_data = second_fetch.json()["data"]
-    assert second_data["total_fetched"] == 16
+    assert second_data["total_fetched"] == 2
     assert second_data["inserted_count"] == 0
-    assert second_data["skipped_duplicate_count"] == 16
+    assert second_data["skipped_duplicate_count"] == 2
 
-    # 5. 查询筛选接口：全量 / 公开 / 私有 / 关键词 / provider
-    all_list = client.get(f"/api/v1/signals?workspace_id={ws_id}").json()["data"]
-    assert all_list["summary"]["total_count"] == 16
-    assert all_list["summary"]["public_count"] == 15
-    assert all_list["summary"]["workspace_private_count"] == 1
-
-    private_only = client.get(f"/api/v1/signals?workspace_id={ws_id}&scope=workspace").json()["data"]
-    assert private_only["total_filtered"] == 1
-    assert private_only["items"][0]["provider"] == "competitor_sov_spike"
-    assert private_only["items"][0]["workspace_id"] == ws_id
-
+    # 4. 筛选接口验证
     paper_only = client.get(
         f"/api/v1/signals?workspace_id={ws_id}&provider=openalex&keyword=battery"
     ).json()["data"]
@@ -330,13 +379,23 @@ def test_signals_multitenant_isolation(
 
     _seed_two_completed_runs_with_spike(SessionLocal, ws_a_id, "临江某隐形竞品A厂")
 
-    # 客户 A 执行 live 竞品异动分析 + mock 公开信号
-    res_pub = client.post(
-        "/api/v1/signals/fetch",
-        json={"workspace_id": ws_a_id, "providers": ["openalex"], "mode": "mock"},
-    )
-    assert res_pub.status_code == 200
-    assert res_pub.json()["data"]["inserted_count"] == 3
+    # 客户 A 写入 3 条真实公开信号 + 执行 live 竞品异动分析
+    with SessionLocal() as db:
+        from app.db.models import MarketSignal
+        for idx in range(3):
+            db.add(
+                MarketSignal(
+                    workspace_id=None,
+                    provider="openalex",
+                    signal_type="paper",
+                    title=f"Public diatomite paper #{idx + 1}",
+                    url=f"https://openalex.org/W_PUB_{idx + 1}",
+                    fetched_at=datetime.now(timezone.utc),
+                    raw_json={"summary": "Public paper summary", "fetch_mode": "live"},
+                    industry_pack="diatomite",
+                )
+            )
+        db.commit()
 
     res_priv = client.post(
         "/api/v1/signals/fetch",

@@ -31,6 +31,7 @@ class SourceDocumentOut(BaseModel):
     page_count: int | None
     error_msg: str | None
     fact_count: int = 0
+    chunk_count: int = 0
     created_at: datetime
     updated_at: datetime
 
@@ -127,7 +128,7 @@ class ExportSignoffOut(BaseModel):
     content: str
 
 
-def _to_doc_out(doc: SourceDocument, fact_count: int = 0) -> SourceDocumentOut:
+def _to_doc_out(doc: SourceDocument, fact_count: int = 0, chunk_count: int = 0) -> SourceDocumentOut:
     return SourceDocumentOut(
         id=doc.id,
         workspace_id=doc.workspace_id,
@@ -139,6 +140,7 @@ def _to_doc_out(doc: SourceDocument, fact_count: int = 0) -> SourceDocumentOut:
         page_count=doc.page_count,
         error_msg=doc.error_msg,
         fact_count=fact_count,
+        chunk_count=chunk_count,
         created_at=doc.created_at,
         updated_at=doc.updated_at,
     )
@@ -215,7 +217,7 @@ def list_documents_endpoint(
     """列出指定工作区的资料文件及解析状态。"""
     items = fact_service.list_documents(db, workspace_id)
     return ApiResponse(
-        data=[_to_doc_out(item["document"], item["fact_count"]) for item in items]
+        data=[_to_doc_out(item["document"], item["fact_count"], item.get("chunk_count", 0)) for item in items]
     )
 
 
@@ -378,7 +380,7 @@ class QuickOnboardRequest(BaseModel):
     applications: list[str] = Field(default_factory=list)
     certifications: list[dict | str] = Field(default_factory=list)
     highlights: list[str] = Field(default_factory=list)
-    auto_verify: bool = True
+    auto_verify: bool = False
 
 
 @router.post(
@@ -413,3 +415,68 @@ def quick_onboard_facts_endpoint(
             ],
         }
     )
+
+
+@router.get("/workspaces/{workspace_id}/documents/{document_id}/chunks", response_model=ApiResponse[dict])
+def get_document_chunks_endpoint(
+    workspace_id: str,
+    document_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict]:
+    """读取已上传解析文档的段落与参数表格原文切片。"""
+    return ApiResponse(data=fact_service.get_document_chunks(db, workspace_id, document_id))
+
+
+@router.get("/workspaces/{workspace_id}/facts/conflict-gap-audit", response_model=ApiResponse[dict])
+def conflict_gap_audit_endpoint(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict]:
+    """生成《全网参数冲突与缺口提醒表》（官网 vs 文档 vs 外部平台）。"""
+    return ApiResponse(data=fact_service.analyze_fact_conflicts_and_gaps(db, workspace_id))
+
+
+@router.get("/workspaces/{workspace_id}/facts/export-csv", response_model=ApiResponse[dict])
+def export_facts_csv_endpoint(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict]:
+    """导出知识库事实卡为 CSV 文本。"""
+    csv_text = fact_service.export_facts_csv(db, workspace_id)
+    return ApiResponse(data={"filename": f"facts_{workspace_id[:8]}.csv", "csv": csv_text})
+
+
+class CsvImportRequest(BaseModel):
+    csv_text: str = Field(min_length=1)
+
+
+@router.post("/workspaces/{workspace_id}/facts/import-csv", response_model=ApiResponse[dict])
+def import_facts_csv_endpoint(
+    workspace_id: str,
+    body: CsvImportRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict]:
+    """批量导入 CSV 事实卡行（自动进行模糊词拦截与单位归一）。"""
+    from app.services import fact_audit_service
+
+    return ApiResponse(data=fact_audit_service.import_facts_csv(db, workspace_id, body.csv_text))
+
+
+class ClientConfirmRequest(BaseModel):
+    action: Literal["confirm", "reject"]
+    raw_value: str | None = None
+    signed_by: str = "客户在线确认"
+
+
+@router.post("/workspaces/{workspace_id}/facts/{fact_id}/client-confirm", response_model=ApiResponse[dict])
+def client_confirm_fact_endpoint(
+    workspace_id: str,
+    fact_id: str,
+    body: ClientConfirmRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict]:
+    """客户端免密勾对错确认：confirm 置为 client_signed；reject 修订或驳回。"""
+    fact = fact_service.client_confirm_fact(
+        db, workspace_id, fact_id, action=body.action, raw_value=body.raw_value, signed_by=body.signed_by
+    )
+    return ApiResponse(data={"id": fact.id, "status": fact.status.value, "raw_value": fact.raw_value, "signed_by": fact.signed_by})

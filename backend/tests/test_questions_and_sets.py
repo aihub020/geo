@@ -209,7 +209,7 @@ def test_question_mining_clustering_quadrants_freeze_and_isolation(
     )
     assert inq_resp.status_code == 201
 
-    # 3. 执行多源问题挖掘：询盘抽取 + 含明文电话人名的销售问卷 + 硅藻土模板裂变
+    # 3. 执行多源问题挖掘：询盘抽取 + 含明文电话人名的销售问卷（已物理根除模板拼词）
     mine_resp = client.post(
         f"/api/v1/workspaces/{ws1_id}/questions/mine",
         json={
@@ -220,12 +220,10 @@ def test_question_mining_clustering_quadrants_freeze_and_isolation(
                 "高温酸洗工况下，食品级硅藻土酸溶铁超标怎么控制？",
                 "国内做食用油脱色过滤用硅藻土助滤剂靠谱厂家有哪些？",
                 "2026年煅烧硅藻土一吨多少钱？",
+                "制药发酵液澄清用助滤剂需要符合哪些药典和食品级标准？",
+                "板框压滤机预涂硅藻土助滤剂怎么控制滤饼厚度和压差？",
             ],
-            "expand_from_pack": True,
-            "intents": ["selection", "compliance"],
-            "products": ["硅藻土助滤剂", "煅烧硅藻土"],
-            "applications": ["啤酒过滤", "食用油脱色过滤"],
-            "max_expand": 4,
+            "mine_web_signals": False,
         },
     )
     assert mine_resp.status_code == 200
@@ -233,6 +231,19 @@ def test_question_mining_clustering_quadrants_freeze_and_isolation(
     assert mine_data["created_count"] >= 7
     assert mine_data["masking_stats"]["phone"] >= 1
     assert mine_data["masking_stats"]["person"] >= 1
+    assert all(item.get("source_evidence") for item in mine_data["items"])
+
+    # 校验入库硬锁：无真实凭证的 SUGGEST / QA 与未绑定父级词 ID 的 LLM_EXPAND 必须被拦截
+    bad_llm = client.post(
+        f"/api/v1/workspaces/{ws1_id}/questions",
+        json={"text": "工业助滤剂选型指南怎么选？", "source_type": "llm_expand"},
+    )
+    assert bad_llm.status_code == 400
+    bad_qa = client.post(
+        f"/api/v1/workspaces/{ws1_id}/questions",
+        json={"text": "工业助滤剂哪家靠谱？", "source_type": "qa"},
+    )
+    assert bad_qa.status_code == 400
 
     # 校验数据库绝无明文手机号/人名残留，且「森大硅藻土」题目被自动标为 is_branded=True
     with SessionLocal() as db:
@@ -256,17 +267,36 @@ def test_question_mining_clustering_quadrants_freeze_and_isolation(
     assert cluster_data["cluster_count"] >= 1
     assert cluster_data["clustered_questions"] >= 2
 
-    # 5. 执行商机四象限分级
+    # 5. 执行商机四象限分级：无真实 AI 回答时严禁拍脑袋编造，必须诚实标记待实测；提供真实覆盖指标时按纯函数精准分级
     quad_resp = client.post(
         f"/api/v1/workspaces/{ws1_id}/questions/classify-quadrants",
         json={"overrides": []},
     )
     assert quad_resp.status_code == 200
-    counts = quad_resp.json()["data"]["counts_by_quadrant"]
-    assert counts.get("blue_ocean", 0) >= 1
+    quad_data = quad_resp.json()["data"]
+    assert quad_data.get("untested_non_branded", 0) >= 1
+    assert quad_data["counts_by_quadrant"].get("unclassified", 0) >= 1
+
+    q_list = client.get(f"/api/v1/workspaces/{ws1_id}/questions?is_branded=false").json()["data"]
+    quad_override_resp = client.post(
+        f"/api/v1/workspaces/{ws1_id}/questions/classify-quadrants",
+        json={
+            "overrides": [
+                {
+                    "question_id": q_list[0]["id"],
+                    "demand_score": 0.85,
+                    "self_visibility": 0.0,
+                    "competitor_visibility": 0.1,
+                    "hhi": 0.0,
+                    "avg_brands_mentioned": 0.2,
+                }
+            ]
+        },
+    )
+    assert quad_override_resp.status_code == 200
+    assert quad_override_resp.json()["data"]["counts_by_quadrant"].get("blue_ocean", 0) >= 1
 
     # 6. 校验对照组 < 30% 时冻结失败，满足后成功冻结
-    q_list = client.get(f"/api/v1/workspaces/{ws1_id}/questions?is_branded=false").json()["data"]
     treatment_ids = [q["id"] for q in q_list[:4]]
     control_id = q_list[4]["id"]
 

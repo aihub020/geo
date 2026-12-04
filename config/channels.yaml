@@ -90,6 +90,25 @@ channels:
       enable_source: true
       enable_citation: true
 
+  - channel_key: "dashscope_qwen_plus_search"
+    name: "阿里云百炼 · 通义千问 Qwen-Plus 原生联网（返回真实引用链接）"
+    kind: "api_proxy"
+    provider: "dashscope"
+    model_id: "qwen-plus"
+    api_key_env: "DASHSCOPE_API_KEY"
+    endpoint_url: "https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation"
+    is_active: true
+    estimated_unit_cost_cny: 0.008
+    pricing_per_1k_tokens_cny:
+      input: 0.0008
+      output: 0.0020
+    params:
+      temperature: 0.2
+      enable_search: true
+      forced_search: true
+      enable_source: true
+      enable_citation: true
+
   - channel_key: "dashscope_deepseek_v3_search"
     name: "阿里云百炼 · DeepSeek-V3 联网代理"
     kind: "api_proxy"

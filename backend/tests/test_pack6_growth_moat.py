@@ -1,4 +1,4 @@
-"""整改包 6 自动化测试：微信竖屏破冰简报、偷家反超稿、IndexNow推送、Nginx爬虫雷达、领样暗号与金标飞轮。"""
+"""整改包 6 自动化测试：一键抢单诊断报告（替代旧破冰简报）、偷家反超稿、IndexNow推送、Nginx爬虫雷达、领样暗号与金标飞轮。"""
 
 from __future__ import annotations
 
@@ -127,10 +127,25 @@ def test_pack6_full_moat_loop(pack6_env: tuple[TestClient, sessionmaker], tmp_pa
         assert counter_res["asset"]["status"] == "ready"
         assert counter_res["competitor_brief"]["headings_count"] >= 2
 
-    # 5. 微信竖屏 1 页破冰简报
-    ice_resp = client.post(f"/api/v1/workspaces/{ws_id}/reports/wechat-icebreaker")
-    assert ice_resp.status_code == 200
-    assert "AI 搜索体检 1 页简报" in ice_resp.json()["data"]["html_content"]
+# 5. 一键诊断报告（四块诊断内容，旧微信破冰简报已废除）
+    grab_resp = client.get(f"/api/v1/workspaces/{ws_id}/reports/grab-order")
+    assert grab_resp.status_code == 200
+    grab_data = grab_resp.json()["data"]
+    for block_key in (
+        "block1_ai_recommendations",
+        "block2_enterprise_reality",
+        "block3_market_opportunities",
+        "block4_diagnosis_conclusions",
+    ):
+        assert block_key in grab_data
+    assert len(grab_data["block4_diagnosis_conclusions"]) == 3
+    # 块 2 必须给出可核对内容：无官网、无事实卡片时优势栏按口径留空（页面写明原因），
+    # 短板栏仍要列出可核验的缺口，不能整块空白。
+    block2 = grab_data["block2_enterprise_reality"]
+    assert block2["gaps"]
+    assert block2["strengths"] or block2["gaps"]
+    ice_removed = client.post(f"/api/v1/workspaces/{ws_id}/reports/wechat-icebreaker")
+    assert ice_removed.status_code in (404, 405)
 
     # 6. 一键纠偏入金标飞轮
     fb_resp = client.post(

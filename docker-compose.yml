@@ -13,7 +13,7 @@ services:
       - DATABASE_URL=${DOCKER_DATABASE_URL:-sqlite:////app/data/geo.db}
       - HUEY_DB_PATH=${DOCKER_HUEY_DB_PATH:-/app/data/huey.db}
     volumes:
-      - ./config:/app/config:ro
+      - ./config:/app/config:rw
       - ./data:/app/data
     ports:
       - "${BACKEND_PORT:-8000}:8000"
@@ -40,7 +40,7 @@ services:
       - DATABASE_URL=${DOCKER_DATABASE_URL:-sqlite:////app/data/geo.db}
       - HUEY_DB_PATH=${DOCKER_HUEY_DB_PATH:-/app/data/huey.db}
     volumes:
-      - ./config:/app/config:ro
+      - ./config:/app/config:rw
       - ./data:/app/data
     depends_on:
       backend:

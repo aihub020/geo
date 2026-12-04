@@ -118,23 +118,32 @@ def test_searxng_auto_probe_saves_five_audit_dimensions(db_session: Session) -> 
     assert dims == {"seo", "b2b", "wiki", "registry", "social"}
 
 
-def test_searxng_signal_provider_registered_and_mock_works() -> None:
-    """验证 SearXNG 信号源已注册，离线演练模式正常返回结构化商情线索。"""
+def test_searxng_signal_provider_registered_and_honest_when_offline() -> None:
+    """验证 SearXNG 信号源已注册，且未启动外部容器时诚实返回空列表与降级状态（不造假）。"""
     keys = [p.provider_key for p in list_signal_providers()]
     assert "searxng" in keys
     provider = get_signal_provider("searxng")
     bundle = get_config_bundle()
     pack = bundle.industry_packs["diatomite"]
-    result = provider.fetch(
-        SignalFetchContext(
-            bundle=bundle,
-            industry_pack_id="diatomite",
-            pack=pack,
-            mode="mock",
+    # 指向不可达本地端口，验证诚实返回空列表且不读 fixtures 假数据
+    orig_url = bundle.settings.signals.searxng.base_url
+    orig_timeout = bundle.settings.signals.searxng.timeout_s
+    bundle.settings.signals.searxng.base_url = "http://127.0.0.1:1"
+    bundle.settings.signals.searxng.timeout_s = 1.0
+    try:
+        result = provider.fetch(
+            SignalFetchContext(
+                bundle=bundle,
+                industry_pack_id="diatomite",
+                pack=pack,
+                mode="live",
+            )
         )
-    )
-    assert result.status == "ok"
-    assert len(result.items) >= 1
+    finally:
+        bundle.settings.signals.searxng.base_url = orig_url
+        bundle.settings.signals.searxng.timeout_s = orig_timeout
+    assert result.status in {"degraded", "skipped", "ok"}
+    assert result.items == []
 
 
 def test_extract_competitor_page_markdown_and_numeric_highlights() -> None:
@@ -150,13 +159,20 @@ def test_extract_competitor_page_markdown_and_numeric_highlights() -> None:
 
 
 def test_mineru_priority_routing_graceful_fallback(tmp_path: Path) -> None:
-    """验证 PDF 解析按 settings.yaml 优先级（mineru -> docling）路由，未装时抛出清晰中文指引。"""
+    """验证 PDF 解析按优先级路由，未装 MinerU/Docling 时自动兜底到内置 pdfplumber+RapidOCR。"""
+    from tests.test_workspace_cleanup_and_pdf_parser import _build_minimal_text_pdf
+
     fake_pdf = tmp_path / "sample_brochure.pdf"
-    fake_pdf.write_bytes(b"%PDF-1.4\n%mock\n")
+    fake_pdf.write_bytes(_build_minimal_text_pdf("Model: SD-500"))
     parser = DefaultDocumentParser()
-    # 若本机未装 mineru/docling，应抛出明确的 ParserDependencyError 并含 mineru 提示
     try:
         parsed = parser.parse(fake_pdf)
-        assert parsed.parser_used in {"mineru-pipeline", "mineru-api", "docling+rapidocr"}
+        assert parsed.parser_used in {
+            "mineru-pipeline",
+            "mineru-api",
+            "docling+rapidocr",
+            "pdfplumber",
+            "pdfplumber+rapidocr",
+        }
     except ParserDependencyError as exc:
         assert "mineru" in str(exc).lower()

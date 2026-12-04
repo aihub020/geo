@@ -42,7 +42,11 @@ export async function requestApiJson<T>(
   timeoutMs: number = REQUEST_CONFIG.DEFAULT_TIMEOUT_MS
 ): Promise<T> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
 
   try {
     const isFormData = typeof FormData !== "undefined" && init?.body instanceof FormData;
@@ -54,6 +58,18 @@ export async function requestApiJson<T>(
       signal: controller.signal,
     });
     return await parseApiResponse<T>(response);
+  } catch (err) {
+    // 前端主动超时中断（AbortController）会抛出 "signal is aborted without reason"，
+    // 这里翻译成友好中文提示，避免把底层 DOMException 裸抛给用户。
+    if (timedOut) {
+      throw new Error(
+        `请求超时（${Math.round(timeoutMs / 1000)} 秒）：后台可能仍在处理，请稍后刷新页面查看结果或重试`
+      );
+    }
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new Error("请求已中断，请稍后重试");
+    }
+    throw err;
   } finally {
     window.clearTimeout(timer);
   }

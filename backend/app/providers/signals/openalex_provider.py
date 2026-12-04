@@ -12,7 +12,6 @@ from app.providers.signals.base import (
     ProviderFetchResult,
     SignalFetchContext,
     SignalProvider,
-    load_signal_fixtures,
 )
 
 
@@ -48,32 +47,6 @@ class OpenAlexSignalProvider(SignalProvider):
         return f"{cfg.base_url}（每词上限 {cfg.per_query_limit} 篇）"
 
     def fetch(self, context: SignalFetchContext) -> ProviderFetchResult:
-        if context.mode == "mock":
-            fixtures = load_signal_fixtures(context.bundle, context.industry_pack_id, self.provider_key)
-            items = [
-                CollectedSignal(
-                    provider=self.provider_key,
-                    signal_type=self.signal_type,
-                    title=str(row.get("title", "")).strip(),
-                    url=row.get("url"),
-                    published_at=row.get("published_at"),
-                    summary=str(row.get("summary", "")).strip(),
-                    raw_payload={**row, "fetch_mode": "mock"},
-                    scope="public",
-                )
-                for row in fixtures
-                if str(row.get("title", "")).strip()
-            ]
-            return ProviderFetchResult(
-                provider=self.provider_key,
-                display_name=self.display_name,
-                signal_type=self.signal_type,
-                scope="public",
-                status="ok",
-                message=f"离线演练模式已加载 {len(items)} 条 OpenAlex 论文信号",
-                items=items,
-            )
-
         queries = context.pack.signal_sources.openalex_queries
         if not queries:
             return ProviderFetchResult(

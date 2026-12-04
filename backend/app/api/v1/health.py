@@ -125,9 +125,24 @@ def probe_crawler_engines() -> dict[str, Any]:
             "rapidocr_onnxruntime": rapidocr_ok,
             "license": "MIT / Apache-2.0",
         },
-        "searxng": {**searxng_probe, "license": "AGPL-3.0"},
-        "changedetection": {**changedetection_probe, "license": "Apache-2.0"},
-        "rsshub": {**rsshub_probe, "license": "AGPL-3.0"},
+        "searxng": {
+            **searxng_probe,
+            "license": "AGPL-3.0",
+            "requires_api": False,
+            "setup_hint": "免费开源聚合搜索引擎（无需购买 API）。本地启动命令：docker compose up -d searxng",
+        },
+        "changedetection": {
+            **changedetection_probe,
+            "license": "Apache-2.0",
+            "requires_api": False,
+            "setup_hint": "免费开源同行网页改版监控（无需购买 API）。本地启动命令：docker compose up -d changedetection",
+        },
+        "rsshub": {
+            **rsshub_probe,
+            "license": "AGPL-3.0",
+            "requires_api": False,
+            "setup_hint": "免费开源行业动态信号引擎（无需购买 API）。本地启动命令：docker compose up -d rsshub",
+        },
     }
 
 
@@ -176,6 +191,7 @@ def get_health() -> ApiResponse[dict[str, Any]]:
                 "max_template_expand_default": bundle.settings.question_mining.max_template_expand_default,
             },
             "theme_tokens": bundle.theme_tokens.model_dump(),
+            "allow_paid_ai": bool(getattr(bundle.settings.budget, "allow_paid_ai", False)),
             "engines_health": probe_crawler_engines(),
         }
     )
@@ -203,6 +219,7 @@ def get_admin_overview() -> ApiResponse[dict[str, Any]]:
             "provider": ch.provider,
             "model_id": ch.model_id,
             "is_active": ch.is_active,
+            "estimated_unit_cost_cny": ch.estimated_unit_cost_cny,
         }
         for ch in bundle.channels.channels
     ]
@@ -249,6 +266,7 @@ def get_admin_overview() -> ApiResponse[dict[str, Any]]:
             "channels": channels_list,
             "crawler_nodes": crawler_nodes,
             "monthly_budget_default_cny": bundle.settings.budget.monthly_default_cny,
+            "allow_paid_ai": bundle.settings.budget.allow_paid_ai,
         }
     )
 

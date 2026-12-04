@@ -35,34 +35,6 @@ export interface CalibrationBoardResult {
   tasks: CalibrationTaskItem[];
 }
 
-export interface CalibrationCapturePayload {
-  workspace_id: string;
-  run_id: string;
-  question_id: string;
-  platform: string;
-  captured_at?: string;
-  page_url?: string;
-  answer_text: string;
-  citations: Array<{ title: string; url: string }>;
-  followup_questions: string[];
-  screenshot_base64?: string | null;
-}
-
-export interface CalibrationCaptureResult {
-  answer_record_id: string;
-  workspace_id: string;
-  run_id: string;
-  question_id: string;
-  is_valid: boolean;
-  invalid_reason: string | null;
-  citation_count: number;
-  followup_added_count: number;
-  screenshot_filename: string | null;
-  run_status: string;
-  captured_count: number;
-  target_count: number;
-}
-
 export function fetchCalibrationRuns(workspaceId: string): Promise<CalibrationRunItem[]> {
   return requestApiJson<CalibrationRunItem[]>(
     API_ENDPOINTS.workspaceCalibrationRuns(workspaceId)
@@ -93,13 +65,4 @@ export function fetchCalibrationBoard(
   return requestApiJson<CalibrationBoardResult>(
     API_ENDPOINTS.workspaceCalibrationBoard(workspaceId, runId)
   );
-}
-
-export function captureCalibrationAnswer(
-  payload: CalibrationCapturePayload
-): Promise<CalibrationCaptureResult> {
-  return requestApiJson<CalibrationCaptureResult>(API_ENDPOINTS.CALIBRATION_CAPTURE, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
 }

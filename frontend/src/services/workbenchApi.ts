@@ -124,7 +124,7 @@ export interface FullDiagnosisSummary {
     search_error?: string | null;
     total_probed: number;
     covered_count: number;
-    blank_count: number;
+    blank_count: number; blank_count_note?: string;
     platforms: Array<{
       key: string;
       name: string;
@@ -137,8 +137,7 @@ export interface FullDiagnosisSummary {
       needs_plugin_capture: boolean;
       has_negative: boolean;
       top_hits: Array<{ title: string; url: string; snippet?: string }>;
-      search_query?: string;
-      verify_search_url?: string;
+      search_query?: string; verify_search_url?: string;
       cost_tag: string;
       ai_affinity: string;
       diag_card: {
@@ -168,15 +167,28 @@ export interface FullDiagnosisSummary {
     is_rejected: boolean;
   }>;
   blue_ocean_cards: Array<{
-    niche: string;
+    product: string;
+    direction: string;
+    search_query: string;
+    evidence_note: string;
     opportunity_score: number;
-    margin_level: string;
+    score_note: string;
     why_fit: string;
     first_step: string;
     evidence_urls: Array<{ title: string; url: string; domain: string }>;
     signal_available: boolean;
   }>;
   citation_map?: CitationMapData;
+  ai_probe?: {
+    ran: boolean;
+    status: string;
+    message: string;
+    channel_name?: string;
+    channel_key?: string;
+    question_count?: number;
+    question_texts?: string[];
+    discovered_competitors?: string[];
+  };
   stats: {
     crawled_pages: number;
     facts_created: number;
@@ -275,22 +287,24 @@ export function savePlatformsCatalog(payload: PlatformCatalogData): Promise<Plat
   });
 }
 
-export function runFullDiagnosisApi(payload: {
+export interface FullDiagnosisPayload {
   company_name: string;
   website_url?: string;
   main_products?: string[];
   industry_label?: string;
+  target_customers?: string;
+  common_questions?: string[];
+  excluded_orders?: string;
   industry_pack?: string;
   enabled_platform_keys?: string[];
-}): Promise<FullDiagnosisSummary> {
-  return requestApiJson<FullDiagnosisSummary>(
-    API_ENDPOINTS.FULL_DIAGNOSIS,
-    {
-      method: "POST",
-      body: JSON.stringify(payload),
-    },
-    REQUEST_CONFIG.LIVE_AI_TIMEOUT_MS
-  );
+  run_ai_probe?: boolean;
+  confirm_live_cost?: boolean;
+  probe_mode?: "free" | "paid";
+  probe_question_limit?: number;
+}
+
+export function runFullDiagnosisApi(payload: FullDiagnosisPayload): Promise<FullDiagnosisSummary> {
+  return requestApiJson<FullDiagnosisSummary>(API_ENDPOINTS.FULL_DIAGNOSIS, { method: "POST", body: JSON.stringify(payload) }, REQUEST_CONFIG.LIVE_AI_TIMEOUT_MS);
 }
 
 export function deepCrawlWorkspaceApi(
@@ -450,6 +464,7 @@ export function compilePlatformAssetApi(
   facts_used_count?: number;
   compliance_warnings?: string[];
   asset_id?: string;
+  generation_mode?: "llm_live" | "offline_structured";
 }> {
   return requestApiJson(
     API_ENDPOINTS.workspaceCompilePlatformAsset(workspaceId),
@@ -457,7 +472,7 @@ export function compilePlatformAssetApi(
       method: "POST",
       body: JSON.stringify(payload),
     },
-    30000
+    REQUEST_CONFIG.LIVE_AI_TIMEOUT_MS
   );
 }
 

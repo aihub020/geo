@@ -38,7 +38,7 @@ from app.judges.entity_judge import (
 from app.judges.hallucination_judge import check_claims_against_fact_cards
 from app.judges.url_matcher import match_citation_attribution
 from app.metrics.visibility import compute_emr_rates
-from app.services import run_service, workspace_service
+from app.services import citation_content_service, run_service, workspace_service
 
 
 def load_judge_prompt_config() -> dict[str, Any]:
@@ -53,6 +53,8 @@ def judge_monitoring_run(
     *,
     workspace_id: str | None = None,
     judge_version_override: str | None = None,
+    enable_citation_fetch: bool = True,
+    citation_fetcher: Any | None = None,
 ) -> dict[str, Any]:
     """对指定采集批次执行全量实体识别、幻觉排雷与 URL 归因判定。"""
     run = db.get(MonitoringRun, run_id)
@@ -81,6 +83,7 @@ def judge_monitoring_run(
             "aliases": list(e.aliases or []),
             "negative_aliases": list(e.negative_aliases or []),
             "domains": list(e.domains or []),
+            "anchors": dict(e.anchors or {}),
         }
         for e in entities
     ]
@@ -158,11 +161,26 @@ def judge_monitoring_run(
     negative_total = 0
     emr_samples: list[dict[str, Any]] = []
     discovered_map: dict[str, dict[str, Any]] = {}
+    fetch_cache: dict[str, dict[str, Any]] = {}
+    citation_attr_stats = {"total": 0, "domain_matched": 0, "content_matched": 0, "unfetched": 0, "unmatched": 0}
+    citation_attr_details: list[dict[str, Any]] = []
 
     for rec in records:
         rec_cites = cites_by_rec.get(rec.id, [])
         has_self_citation = False
         for cite in rec_cites:
+            # 抓取引用网页正文并存档至 source_documents，用于公共平台内容级归因
+            fetched = citation_content_service.fetch_and_archive_citation(
+                db,
+                ws.id,
+                cite.final_url or cite.raw_url,
+                enable_network=enable_citation_fetch,
+                cache=fetch_cache,
+                fetcher=citation_fetcher,
+            )
+            if fetched.get("final_url"):
+                cite.final_url = str(fetched["final_url"])
+
             attr_info = match_citation_attribution(
                 raw_url=cite.raw_url,
                 entities=entity_dicts,
@@ -171,12 +189,42 @@ def judge_monitoring_run(
                 url_rules=url_rules,
                 final_url=cite.final_url,
                 wechat_fingerprint=cite.wechat_fingerprint,
+                page_title=str(fetched.get("title") or ""),
+                page_text=str(fetched.get("text") or ""),
+                fetch_status=str(fetched.get("fetch_status") or "unfetched"),
             )
             cite.normalized_url = attr_info["normalized_url"]
             cite.domain = attr_info["domain"]
             cite.platform_type = attr_info["platform_type"]
             cite.matched_entity_id = attr_info["matched_entity_id"]
             cite.matched_action_log_id = attr_info["matched_action_log_id"]
+
+            citation_attr_stats["total"] += 1
+            method = str(attr_info.get("attribution_method") or "unmatched")
+            if method == "domain":
+                citation_attr_stats["domain_matched"] += 1
+            elif method == "content_match":
+                citation_attr_stats["content_matched"] += 1
+            elif method == "unfetched":
+                citation_attr_stats["unfetched"] += 1
+            else:
+                citation_attr_stats["unmatched"] += 1
+
+            citation_attr_details.append(
+                {
+                    "citation_id": cite.id,
+                    "raw_url": cite.raw_url,
+                    "final_url": cite.final_url,
+                    "domain": cite.domain,
+                    "platform_type": cite.platform_type,
+                    "fetch_status": fetched.get("fetch_status"),
+                    "fetch_reason": fetched.get("reason"),
+                    "source_doc_id": fetched.get("source_doc_id"),
+                    "attribution_method": method,
+                    "matched_entity_id": cite.matched_entity_id,
+                    "matched_term": attr_info.get("matched_term"),
+                }
+            )
             if attr_info["matched_entity_id"] in self_entity_ids or attr_info["matched_action_log_id"]:
                 has_self_citation = True
 
@@ -300,6 +348,8 @@ def judge_monitoring_run(
         "conflict_count": conflict_total,
         "negative_count": negative_total,
         "discovered_competitors": discovered_competitors,
+        "citation_attribution_summary": citation_attr_stats,
+        "citation_attributions": citation_attr_details,
     }
 
 

@@ -199,7 +199,8 @@ def test_whitebox_geo_auditor_and_platform_true_formats(
     assert len(wb["metrics"]) == 5
     metric_map = {m["key"]: m for m in wb["metrics"]}
     assert metric_map["robots_ai_allow"]["status"] == "fail"
-    assert metric_map["llms_txt"]["status"] == "fail"
+    assert metric_map["llms_txt"]["status"] == "info"
+    assert metric_map["llms_txt"]["deduction"] == 0
     assert metric_map["js_render_loss"]["status"] == "fail"
     assert metric_map["html_table_params"]["status"] == "fail"
     assert wb["total_score"] < 40
@@ -264,7 +265,7 @@ def test_whitebox_geo_auditor_and_platform_true_formats(
     ]:
         res = client.post(
             f"/api/v1/workspaces/{ws['id']}/assets/compile-platform",
-            json={"platform_key": plat, "topic_focus": "全自动立式包装机"},
+            json={"platform_key": plat, "topic_focus": "全自动立式包装机", "use_llm": False},
         )
         assert res.status_code == 200, res.text
         data = res.json()["data"]
@@ -301,10 +302,12 @@ def test_bot_logs_citation_decay_and_presales_convert(
         json={"text": "耐腐蚀衬氟球阀源头生产厂家有哪些？", "intent": "supplier", "buyer_role": "procurement"},
     )
 
-    # 验证独立可打印诊断报告 HTML 端点（完整渲染且无技术术语）
-    html_res = client.get(f"/api/v1/workspaces/{ws_id}/presales-diagnosis/html")
+# 验证独立可打印《一键诊断报告》HTML 端点（四块诊断内容，旧诊断书模板已废除）
+    html_res = client.get(f"/api/v1/workspaces/{ws_id}/reports/grab-order/html")
     assert html_res.status_code == 200
-    assert "全网 AI 获客深度诊断书" in html_res.text
+    assert "一键诊断报告" in html_res.text
+    assert "四、三条诊断判断（供企业参考）" in html_res.text
+    assert "深度诊断书" not in html_res.text
     for jargon in ("robots.txt", "JSON-LD", "llms.txt"):
         assert jargon not in html_res.text
 
@@ -415,8 +418,25 @@ def test_bot_logs_citation_decay_and_presales_convert(
 
 def test_general_b2b_pack_quick_plugin_capture_catalog_contact_and_quick_mock(
     v41_env: tuple[TestClient, sessionmaker],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """老板亲测 4 项反馈专项回归：通用包自由建档 + 插件免填 ID + catalog 同步产品线/对接人 + 03/06 一键离线实测。"""
+    """老板亲测 4 项反馈专项回归：通用包自由建档 + 插件免填 ID + catalog 同步产品线/对接人 + 03/06 一键实测。"""
+    from app.providers.ai.registry import MockAIProvider
+    from app.services import citation_content_service, run_service
+
+    monkeypatch.setattr(run_service, "get_provider", lambda ch_cfg: MockAIProvider(ch_cfg))
+    monkeypatch.setattr(
+        citation_content_service,
+        "fetch_and_archive_citation",
+        lambda db, wid, url, **kw: {
+            "fetch_status": "unfetched",
+            "reason": "test_offline",
+            "final_url": url,
+            "title": "",
+            "text": "",
+            "source_doc_id": None,
+        },
+    )
     client, _ = v41_env
 
     # 1. 使用 general_b2b 通用工业包新建特种陶瓷企业（完全不依赖硅藻土包）
@@ -458,10 +478,16 @@ def test_general_b2b_pack_quick_plugin_capture_catalog_contact_and_quick_mock(
     assert cap.status_code == 201, cap.text
     assert cap.json()["data"]["citation_count"] == 2
 
-    # 4. 03/06 一键离线快速实测（baseline + retest），验证可直接拉出改前/改后 Diff
-    r1 = client.post(f"/api/v1/workspaces/{ws_id}/runs/quick-mock-test", json={"run_type": "baseline"})
+    # 4. 03/06 一键批量实测（baseline + retest，pytest 注入内存 MockAIProvider），验证可直接拉出改前/改后 Diff
+    r1 = client.post(
+        f"/api/v1/workspaces/{ws_id}/runs/auto-live-test",
+        json={"run_type": "baseline", "confirm_live_cost": True, "async_mode": False},
+    )
     assert r1.status_code == 201, r1.text
-    r2 = client.post(f"/api/v1/workspaces/{ws_id}/runs/quick-mock-test", json={"run_type": "retest"})
+    r2 = client.post(
+        f"/api/v1/workspaces/{ws_id}/runs/auto-live-test",
+        json={"run_type": "retest", "confirm_live_cost": True, "async_mode": False},
+    )
     assert r2.status_code == 201, r2.text
 
     diff = client.get(

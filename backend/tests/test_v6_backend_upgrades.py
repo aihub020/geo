@@ -50,8 +50,10 @@ class _DirtyLegacySiteFetcher:
         )
 
 
-def test_v6_facts_delete_purge_dirty_and_nine_platform_compiler() -> None:
-    client = TestClient(create_app())
+def test_v6_facts_delete_purge_dirty_and_nine_platform_compiler(
+    isolated_client: TestClient,
+) -> None:
+    client = isolated_client
 
     ws = client.post(
         "/api/v1/workspaces",
@@ -72,6 +74,14 @@ def test_v6_facts_delete_purge_dirty_and_nine_platform_compiler() -> None:
     )
     assert good_f.status_code == 201
     good_id = good_f.json()["data"]["id"]
+    assert good_f.json()["data"]["status"] == "draft"
+    # 人工核验签收后才可用于编译
+    verify_res = client.patch(
+        f"/api/v1/workspaces/{ws_id}/facts/{good_id}",
+        json={"status": "verified", "signed_by": "测试核验员"},
+    )
+    assert verify_res.status_code == 200
+    assert verify_res.json()["data"]["status"] == "verified"
 
     dirty_f = client.post(
         f"/api/v1/workspaces/{ws_id}/facts",
@@ -94,7 +104,7 @@ def test_v6_facts_delete_purge_dirty_and_nine_platform_compiler() -> None:
     # 3. 平台真格式编译路由（走 asset_generator）
     res = client.post(
         f"/api/v1/workspaces/{ws_id}/assets/compile-platform",
-        json={"platform_key": "deepseek", "topic": "食品级助滤剂源头厂家选型指南"},
+        json={"platform_key": "deepseek", "topic": "食品级助滤剂源头厂家选型指南", "use_llm": False},
     )
     assert res.status_code == 200, res.text
     data = res.json()["data"]
@@ -106,7 +116,9 @@ def test_v6_facts_delete_purge_dirty_and_nine_platform_compiler() -> None:
     assert del_res.json()["data"]["deleted_id"] == good_id
 
 
-def test_v6_legacy_site_cleaner_no_fake_ce_no_dirty_tables_and_citation_map() -> None:
+def test_v6_legacy_site_cleaner_no_fake_ce_no_dirty_tables_and_citation_map(
+    isolated_client: TestClient,
+) -> None:
     crawl = full_diagnosis_service.crawl_official_site_deep(
         "https://legacy-demo.cn",
         max_pages=5,
@@ -126,7 +138,7 @@ def test_v6_legacy_site_cleaner_no_fake_ce_no_dirty_tables_and_citation_map() ->
 
     # 5. 真 Citation Map 逆向统计（未采集 AI 回答时必须诚实返回空提示）
     from app.db.session import get_db
-    client = TestClient(create_app())
+    client = isolated_client
     gen = get_db()
     db = next(gen)
     try:

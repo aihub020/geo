@@ -12,7 +12,6 @@ from app.providers.signals.base import (
     ProviderFetchResult,
     SignalFetchContext,
     SignalProvider,
-    load_signal_fixtures,
 )
 
 
@@ -31,32 +30,6 @@ class ChangedetectionSignalProvider(SignalProvider):
         return f"外部容器 {self._resolve_base_url(bundle)}"
 
     def fetch(self, context: SignalFetchContext) -> ProviderFetchResult:
-        if context.mode == "mock":
-            fixtures = load_signal_fixtures(context.bundle, context.industry_pack_id, self.provider_key)
-            items = [
-                CollectedSignal(
-                    provider=self.provider_key,
-                    signal_type=self.signal_type,
-                    title=str(row.get("title", "")).strip(),
-                    url=row.get("url"),
-                    published_at=row.get("published_at"),
-                    summary=str(row.get("summary", "")).strip(),
-                    raw_payload={**row, "fetch_mode": "mock"},
-                    scope="public",
-                )
-                for row in fixtures
-                if str(row.get("title", "")).strip()
-            ]
-            return ProviderFetchResult(
-                provider=self.provider_key,
-                display_name=self.display_name,
-                signal_type=self.signal_type,
-                scope="public",
-                status="ok",
-                message=f"离线演练模式已加载 {len(items)} 条页面变更信号",
-                items=items,
-            )
-
         base_url = self._resolve_base_url(context.bundle)
         cfg = context.bundle.settings.signals.changedetection
         timeout_s = context.bundle.settings.signals.http_timeout_s
@@ -79,9 +52,8 @@ class ChangedetectionSignalProvider(SignalProvider):
                 signal_type=self.signal_type,
                 scope="public",
                 status="degraded",
-                message=(
-                    f"外部 changedetection.io 服务（{base_url}）不可达或鉴权未配置，已优雅降级（{exc}）。"
-                ),
+                message=f"外部监测源未启动：changedetection.io 服务（{base_url}）未连接或鉴权未配置，已返回空列表（{exc}）。",
+                items=[],
             )
 
         watches_list: list[tuple[str, dict[str, Any]]] = [

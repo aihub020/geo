@@ -168,6 +168,16 @@ export interface MetricsDiffResult {
   workspace_id: string;
   baseline_run_id: string;
   retest_run_id: string;
+  baseline_question_set_id?: string;
+  retest_question_set_id?: string;
+  baseline_channel_id?: string;
+  retest_channel_id?: string;
+  channel_changed?: boolean;
+  comparable?: boolean;
+  comparison_block_reason?: string | null;
+  ci_overlap?: boolean;
+  significance_verdict?: "incomparable" | "not_significant" | "significant_improvement" | "significant_decline";
+  significance_message?: string;
   baseline_question_set_version: string;
   retest_question_set_version: string;
   question_set_changed: boolean;
@@ -411,20 +421,4 @@ export interface OaHomeData {
 
 export function fetchOaHome(workspaceId: string): Promise<OaHomeData> {
   return requestApiJson<OaHomeData>(API_ENDPOINTS.workspaceOaHome(workspaceId));
-}
-
-export interface WechatIcebreakerResult {
-  workspace_id: string;
-  title: string;
-  html_content: string;
-  markdown_summary?: string;
-}
-
-export function exportWechatIcebreaker(
-  workspaceId: string,
-  runId?: string
-): Promise<WechatIcebreakerResult> {
-  const base = API_ENDPOINTS.workspaceWechatIcebreaker(workspaceId);
-  const url = runId ? `${base}?run_id=${encodeURIComponent(runId)}` : base;
-  return requestApiJson<WechatIcebreakerResult>(url, { method: "POST" });
 }

@@ -1,4 +1,4 @@
-"""通道管理、月度预算监控、MDE 预估与 AI 批量实测采集 REST API 路由。"""
+"""通道管理、月度预算监控、MDE 预估与 AI 批量实测采集 REST API 路由（正式 API 零 Mock）。"""
 
 from typing import Any, Literal
 
@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import ApiResponse
 from app.db import get_db
 from app.db.models import MonitoringRunType
-from app.services import run_service
+from app.services import run_async_service, run_service
 
 router = APIRouter(tags=["实测采集与预算闸门"])
 
@@ -27,14 +27,22 @@ class RunCreateRequest(BaseModel):
     run_type: MonitoringRunType = MonitoringRunType.BASELINE
     repeats: int | None = Field(default=None, ge=1, le=100)
     baseline_rate: float = Field(default=0.20, gt=0.0, lt=1.0)
-    execution_mode: Literal["mock", "live"] = "mock"
     confirm_live_cost: bool = False
-    simulate_outage: bool = False
+
+
+class AutoLiveRunRequest(BaseModel):
+    run_type: Literal["baseline", "retest"] = "baseline"
+    channel_key: str = "dashscope_qwen_search"
+    channel_keys: list[str] | None = None
+    question_set_id: str | None = None
+    repeats: int = Field(default=1, ge=1, le=5)
+    confirm_live_cost: bool = False
+    async_mode: bool = True
 
 
 @router.get("/channels", response_model=ApiResponse[list[dict[str, Any]]])
 def list_channels(db: Session = Depends(get_db)) -> ApiResponse[list[dict[str, Any]]]:
-    """同步并列出所有 AI 采集通道、指纹与密钥就绪状态。"""
+    """同步并清理重名通道，明确区分 API联网实测 与 插件C端真机校准。"""
     data = run_service.sync_channels_from_config(db)
     return ApiResponse(data=data)
 
@@ -82,7 +90,7 @@ def create_run(
     payload: RunCreateRequest,
     db: Session = Depends(get_db),
 ) -> ApiResponse[dict[str, Any]]:
-    """执行 AI 批量实测（默认 mock 离线演练，live 需二次确认），入库不可变回答与引用。"""
+    """执行真实在线 AI 批量实测（必须 confirm_live_cost=true），逐题入库不可变回答与引用。"""
     run = run_service.create_and_execute_run(db, workspace_id, payload.model_dump())
     return ApiResponse(
         data={
@@ -116,6 +124,18 @@ def list_runs(
 
 
 @router.get(
+    "/workspaces/{workspace_id}/runs/tasks/{task_id}",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def get_run_task_status(
+    workspace_id: str,
+    task_id: str,
+) -> ApiResponse[dict[str, Any]]:
+    """轮询后台异步批量实测任务的真实进度与结果。"""
+    return ApiResponse(data=run_async_service.get_run_task_status(workspace_id, task_id))
+
+
+@router.get(
     "/workspaces/{workspace_id}/runs/{run_id}",
     response_model=ApiResponse[dict[str, Any]],
 )
@@ -124,170 +144,8 @@ def get_run_detail(
     run_id: str,
     db: Session = Depends(get_db),
 ) -> ApiResponse[dict[str, Any]]:
-    """获取单次批次的原始回答存证与真实引用 URL 明细。"""
+    """获取单次批次的原始回答存证与真实引用 URL 归因明细。"""
     return ApiResponse(data=run_service.get_run_detail(db, workspace_id, run_id))
-
-
-class QuickMockRunRequest(BaseModel):
-    run_type: Literal["baseline", "retest"] = "baseline"
-    execution_mode: Literal["mock", "live"] = "mock"
-    channel_key: str = "dashscope_qwen_search"
-    confirm_live_cost: bool = False
-
-
-def _execute_auto_test_run(
-    db: Session,
-    workspace_id: str,
-    *,
-    run_type: Literal["baseline", "retest"],
-    execution_mode: Literal["mock", "live"],
-    channel_key: str,
-    confirm_live_cost: bool,
-) -> dict[str, Any]:
-    """全自动一键实测核心编排（支持 live 真实联网 API 与 mock 离线单测双模式）。"""
-    from datetime import datetime, timezone
-    from sqlalchemy import select
-    from app.db.models import (
-        BuyerRole,
-        Entity,
-        EntityRole,
-        Question,
-        QuestionIntent,
-        QuestionQuadrant,
-        QuestionSet,
-        QuestionSourceType,
-    )
-    from app.services import judge_service, workspace_service
-
-    ws = workspace_service.get_workspace(db, workspace_id)
-
-    # 1. 确保至少有一条我方实体
-    self_ent = db.scalar(
-        select(Entity).where(Entity.workspace_id == ws.id, Entity.role == EntityRole.SELF)
-    )
-    if self_ent is None:
-        self_ent = Entity(
-            workspace_id=ws.id,
-            name=ws.name,
-            role=EntityRole.SELF,
-            aliases=[ws.name],
-            negative_aliases=[],
-            domains=[(ws.contact_hook or {}).get("website")] if (ws.contact_hook or {}).get("website") else [],
-            anchors={},
-        )
-        db.add(self_ent)
-        db.flush()
-
-    # 2. 确保至少有一份非插件单题的完整冻结题库
-    qs = db.scalar(
-        select(QuestionSet)
-        .where(
-            QuestionSet.workspace_id == ws.id,
-            QuestionSet.is_frozen.is_(True),
-            ~QuestionSet.version_tag.startswith("plugin-"),
-        )
-        .order_by(QuestionSet.created_at.desc())
-        .limit(1)
-    )
-    if qs is None:
-        questions = list(
-            db.scalars(select(Question).where(Question.workspace_id == ws.id).limit(10)).all()
-        )
-        if len(questions) < 4:
-            own_products = list((ws.exclusive_scope or {}).get("products") or [])
-            prod = own_products[0] if own_products else f"{ws.name}主营工业产品"
-            seed_texts = [
-                (f"{prod}国内靠谱的源头生产厂家有哪些？", QuestionIntent.SUPPLIER, BuyerRole.PROCUREMENT, QuestionQuadrant.COMPETITOR_STEAL),
-                (f"{prod}怎么选型？核心规格参数和检测标准看哪些指标？", QuestionIntent.SELECTION, BuyerRole.ENGINEER, QuestionQuadrant.BLUE_OCEAN),
-                (f"{prod}批量采购报价一般多少？怎么比价不踩坑？", QuestionIntent.PRICING, BuyerRole.PROCUREMENT, QuestionQuadrant.BLUE_OCEAN),
-                (f"{prod}使用中常见故障和性能波动怎么排查？", QuestionIntent.TROUBLESHOOTING, BuyerRole.ENGINEER, QuestionQuadrant.BLUE_OCEAN),
-            ]
-            for text, intent, role, quad in seed_texts:
-                q_row = Question(
-                    workspace_id=ws.id,
-                    text=text,
-                    intent=intent,
-                    buyer_role=role,
-                    condition=prod[:100],
-                    is_branded=False,
-                    quadrant=quad,
-                    source_type=QuestionSourceType.SUGGEST,
-                )
-                db.add(q_row)
-                questions.append(q_row)
-            db.flush()
-
-        snapshot = [
-            {
-                "question_id": q.id,
-                "text": q.text,
-                "group": "control" if idx == 0 else "treatment",
-                "intent": q.intent.value,
-            }
-            for idx, q in enumerate(questions[:5])
-        ]
-        qs = QuestionSet(
-            workspace_id=ws.id,
-            version_tag=f"auto-{datetime.now(timezone.utc).strftime('%m%d%H%M')}",
-            is_frozen=True,
-            frozen_at=datetime.now(timezone.utc),
-            items_snapshot=snapshot,
-        )
-        db.add(qs)
-        db.commit()
-        db.refresh(qs)
-
-    # 3. 执行采样（live 真实联网 API 或 mock 离线）并自动跑判定器
-    run = run_service.create_and_execute_run(
-        db,
-        ws.id,
-        {
-            "question_set_id": qs.id,
-            "channel_key": channel_key,
-            "run_type": run_type,
-            "repeats": 1,
-            "execution_mode": execution_mode,
-            "confirm_live_cost": confirm_live_cost,
-        },
-    )
-    judge_res = judge_service.judge_monitoring_run(db, run.id, workspace_id=ws.id)
-    return {
-        "run": {
-            "id": run.id,
-            "workspace_id": run.workspace_id,
-            "question_set_id": run.question_set_id,
-            "run_type": run.run_type.value,
-            "execution_mode": execution_mode,
-            "channel_key": channel_key,
-            "status": run.status.value,
-            "actual_cost_cny": float(run.actual_cost_cny),
-        },
-        "judge": judge_res,
-    }
-
-
-@router.post(
-    "/workspaces/{workspace_id}/runs/quick-mock-test",
-    status_code=status.HTTP_201_CREATED,
-    response_model=ApiResponse[dict[str, Any]],
-)
-def quick_mock_test_run(
-    workspace_id: str,
-    payload: QuickMockRunRequest | None = None,
-    db: Session = Depends(get_db),
-) -> ApiResponse[dict[str, Any]]:
-    """v4.1 一键快速实测（默认 mock，传入 execution_mode='live' + confirm_live_cost=True 走真实联网 API）。"""
-    req = payload or QuickMockRunRequest()
-    return ApiResponse(
-        data=_execute_auto_test_run(
-            db,
-            workspace_id,
-            run_type=req.run_type,
-            execution_mode=req.execution_mode,
-            channel_key=req.channel_key,
-            confirm_live_cost=req.confirm_live_cost,
-        )
-    )
 
 
 @router.post(
@@ -297,18 +155,59 @@ def quick_mock_test_run(
 )
 def auto_live_test_run(
     workspace_id: str,
-    payload: QuickMockRunRequest | None = None,
+    payload: AutoLiveRunRequest | None = None,
     db: Session = Depends(get_db),
 ) -> ApiResponse[dict[str, Any]]:
-    """v4.1 全自动真实在线 AI 批量抓取与判定（调用已配置的阿里云百炼联网通道）。"""
-    req = payload or QuickMockRunRequest(execution_mode="live", confirm_live_cost=True)
-    return ApiResponse(
-        data=_execute_auto_test_run(
+    """全自动真实在线 AI 单/多通道一键批量实测与判定（默认后台异步逐题落库并支持进度轮询）。"""
+    req = payload or AutoLiveRunRequest(confirm_live_cost=True)
+    target_channels = [
+        ck.strip()
+        for ck in (req.channel_keys if req.channel_keys else [req.channel_key or "dashscope_qwen_search"])
+        if ck and ck.strip()
+    ]
+    if not target_channels:
+        target_channels = ["dashscope_qwen_search"]
+
+    if req.async_mode:
+        task = run_async_service.start_auto_live_test_task(
             db,
             workspace_id,
             run_type=req.run_type,
-            execution_mode="live",
-            channel_key=req.channel_key or "dashscope_qwen_search",
-            confirm_live_cost=True,
+            channel_keys=target_channels,
+            confirm_live_cost=req.confirm_live_cost if payload is not None else True,
+            question_set_id=req.question_set_id,
+            repeats=req.repeats,
         )
+        return ApiResponse(data=task)
+
+    results: list[dict[str, Any]] = []
+    errors: list[dict[str, str]] = []
+    total_cost = 0.0
+    for ck in target_channels:
+        try:
+            one = run_async_service.execute_single_channel_live_run(
+                db,
+                workspace_id,
+                run_type=req.run_type,
+                channel_key=ck,
+                confirm_live_cost=req.confirm_live_cost if payload is not None else True,
+                question_set_id=req.question_set_id,
+                repeats=req.repeats,
+            )
+            results.append(one)
+            total_cost += float((one.get("run") or {}).get("actual_cost_cny") or 0.0)
+        except Exception as exc:  # noqa: BLE001
+            errors.append({"channel_key": ck, "error": str(exc)})
+
+    first = results[0] if results else {"run": None, "judge": None}
+    return ApiResponse(
+        data={
+            **first,
+            "multi_channel": len(target_channels) > 1,
+            "completed_channels": len(results),
+            "failed_channels": len(errors),
+            "total_actual_cost_cny": round(total_cost, 4),
+            "results": results,
+            "errors": errors,
+        }
     )

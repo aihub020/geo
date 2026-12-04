@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import ApiResponse
 from app.db import get_db
-from app.services import judge_service
+from app.services import judge_service, platform_metrics_service
 
 router = APIRouter(tags=["判定器与幻觉排雷"])
 
@@ -50,6 +50,39 @@ def list_hallucinations(
         db=db, workspace_id=workspace_id, run_id=run_id
     )
     return ApiResponse(data=items)
+
+
+class ConfirmDiscoveredCompetitorsRequest(BaseModel):
+    names: list[str]
+
+
+@router.get(
+    "/workspaces/{workspace_id}/discovered-competitors",
+    response_model=ApiResponse[list[dict[str, Any]]],
+)
+def list_discovered_competitors(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[list[dict[str, Any]]]:
+    """提取 AI 真实回答中被高频推荐但尚未追踪的同行名单，供确认入库。"""
+    return ApiResponse(
+        data=platform_metrics_service.list_workspace_discovered_competitors(db, workspace_id)
+    )
+
+
+@router.post(
+    "/workspaces/{workspace_id}/discovered-competitors/confirm",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def confirm_discovered_competitors(
+    workspace_id: str,
+    payload: ConfirmDiscoveredCompetitorsRequest,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """一键将确认的未追踪同行加入工作区竞品实体库。"""
+    return ApiResponse(
+        data=platform_metrics_service.confirm_discovered_competitors(db, workspace_id, payload.names)
+    )
 
 
 class GoldenFeedbackRequest(BaseModel):

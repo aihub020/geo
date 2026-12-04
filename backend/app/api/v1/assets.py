@@ -2,63 +2,33 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
-from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
+from app.api.v1.assets_schemas import (
+    AssetComplianceCheckRequest,
+    AssetDraftCreateRequest,
+    AssetGenerateRequest,
+    AssetStatusTransitionRequest,
+    AssetTypeLiteral,
+    ComparisonMatrixGenerateRequest,
+    CounterAttackRequest,
+    DirectoryCompileRequest,
+    DirectoryIndexSubmissionRequest,
+    DirectoryPushRequest,
+    NginxLogIngestRequest,
+    OmniPackGenerateRequest,
+    PlatformCompileRequest,
+    PlatformPromptUpdateRequest,
+)
 from app.core.errors import ApiResponse, AppError, ErrorCode
 from app.db import get_db
 from app.generators import asset_generator, directory_compiler
-from app.generators.compliance_gate import AssetContentFormat
 from app.services import asset_service
 
 router = APIRouter(tags=["交付资产与合规闸门"])
-
-AssetTypeLiteral = Literal[
-    "audit_report_fast",
-    "audit_report_deep",
-    "directory_page",
-    "article",
-    "site_fix_pack",
-    "marketing_plan",
-    "process_sop",
-    "monthly_report",
-]
-
-
-class AssetDraftCreateRequest(BaseModel):
-    title: str = Field(min_length=1, max_length=200)
-    asset_type: AssetTypeLiteral = "article"
-    content: str
-    content_format: AssetContentFormat = "markdown"
-    fact_card_ids: list[str] = Field(default_factory=list)
-    require_interest_disclosure: bool = False
-    run_check_immediately: bool = True
-
-
-class AssetComplianceCheckRequest(BaseModel):
-    workspace_id: str | None = None
-    updated_content: str | None = None
-    fact_card_ids: list[str] | None = None
-    content_format: AssetContentFormat | None = None
-    require_interest_disclosure: bool | None = None
-
-
-class AssetStatusTransitionRequest(BaseModel):
-    status: Literal["draft", "compliance_failed", "ready", "published", "archived"]
-
-
-class AssetGenerateRequest(BaseModel):
-    asset_type: Literal["article", "site_fix_pack", "marketing_plan", "process_sop"]
-    title: str | None = None
-    topic_focus: str | None = None
-    fact_card_ids: list[str] | None = None
-    question_ids: list[str] | None = None
-    require_interest_disclosure: bool = False
-    include_contact_hook: bool = True
-    target_platform: str | None = None
 
 
 @router.get(
@@ -77,23 +47,6 @@ def get_asset_generators() -> ApiResponse[list[dict[str, Any]]]:
 def get_platform_recipes() -> ApiResponse[list[dict[str, Any]]]:
     """获取分平台真格式编译配方与后台专属三段式使用说明书（来自 config/platform_preferences.yaml）。"""
     return ApiResponse(data=asset_generator.load_platform_recipes())
-
-
-class PlatformCompileRequest(BaseModel):
-    platform_key: str = Field(min_length=1, max_length=64)
-    topic: str | None = None
-    topic_focus: str | None = None
-    question_id: str | None = None
-    competitor_weakness: str | None = None
-    custom_prompt: str | None = None
-    custom_notes: str | None = None
-    fact_card_ids: list[str] | None = None
-    include_contact_hook: bool = True
-
-
-class PlatformPromptUpdateRequest(BaseModel):
-    custom_prompt: str | None = None
-    reset: bool = False
 
 
 @router.get(
@@ -162,6 +115,11 @@ def compile_platform_asset_endpoint(
         competitor_weakness=payload.competitor_weakness,
         custom_prompt=payload.custom_prompt or payload.custom_notes,
         include_contact_hook=payload.include_contact_hook,
+        account_role=payload.account_role,
+        account_id=payload.account_id,
+        observer_persona=payload.observer_persona,
+        warmup_pure_dry=payload.warmup_pure_dry,
+        use_llm=payload.use_llm,
     )
     return ApiResponse(data=data)
 
@@ -189,20 +147,6 @@ def generate_workspace_asset(
         target_platform=payload.target_platform,
     )
     return ApiResponse(data=data)
-
-
-class OmniPackGenerateRequest(BaseModel):
-    topic_focus: str | None = None
-    fact_card_ids: list[str] | None = None
-    include_contact_hook: bool = True
-
-
-class ComparisonMatrixGenerateRequest(BaseModel):
-    domestic_model: str = Field(min_length=1, max_length=128)
-    import_benchmark: str = Field(min_length=1, max_length=128)
-    application: str = Field(min_length=1, max_length=128)
-    comparison_rows: list[dict[str, str]] | None = None
-    fact_card_ids: list[str] | None = None
 
 
 @router.post(
@@ -354,16 +298,6 @@ def transition_asset_status(
     return ApiResponse(data=data)
 
 
-class DirectoryCompileRequest(BaseModel):
-    slug: str | None = None
-    status: Literal["draft", "online", "degraded", "offline"] | None = None
-
-
-class DirectoryIndexSubmissionRequest(BaseModel):
-    platform_key: str = Field(min_length=1)
-    submitted: bool
-
-
 @router.get(
     "/workspaces/{workspace_id}/directory",
     response_model=ApiResponse[dict[str, Any]],
@@ -454,19 +388,25 @@ def preview_directory_artifact(
     return ApiResponse(data={"file_kind": resolved_key, "content": str(previews.get(resolved_key, ""))})
 
 
-class CounterAttackRequest(BaseModel):
-    competitor_url: str = Field(min_length=4, max_length=1024)
-    question_text: str = Field(min_length=2, max_length=500)
-
-
-class DirectoryPushRequest(BaseModel):
-    platform_key: str = Field(default="bing_indexnow", min_length=1)
-    api_token: str = Field(default="")
-    dry_run: bool = False
-
-
-class NginxLogIngestRequest(BaseModel):
-    log_lines: list[str] = Field(min_length=1)
+@router.get("/workspaces/{workspace_id}/directory/download-zip")
+def download_directory_zip(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> Response:
+    """一键打包下载给 AI 看的官网引导文件（8 件套 .zip）。"""
+    status_data = directory_compiler.get_workspace_directory_status(db=db, workspace_id=workspace_id)
+    if not status_data.get("initialized") or not (status_data.get("previews") or {}).get("html"):
+        status_data = directory_compiler.compile_workspace_directory(db=db, workspace_id=workspace_id)
+    previews = status_data.get("previews") or {}
+    zip_bytes, filename = directory_compiler.build_directory_zip_bytes(
+        previews,
+        str(status_data.get("slug") or "company"),
+    )
+    return Response(
+        content=zip_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.post(

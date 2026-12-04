@@ -368,7 +368,7 @@ def extract_competitor_page_endpoint(
 class OneClickDeepAuditRequest(BaseModel):
     company_name: str = Field(min_length=1, max_length=128)
     website_url: str = Field(min_length=3, max_length=512)
-    industry_pack: str = Field(default="diatomite", max_length=64)
+    industry_pack: str = Field(default="general_b2b", max_length=64)
     competitors: list[str] | None = None
     enterprise_profile: dict[str, Any] | None = None
     ai_mode: Literal["mock", "live"] = "mock"

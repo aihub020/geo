@@ -6,6 +6,7 @@ $FrontendDir = Join-Path $RepoRoot "frontend"
 $LogsDir = Join-Path $RepoRoot "data\logs"
 $VenvPython = Join-Path $RepoRoot ".venv\Scripts\python.exe"
 $VenvAlembic = Join-Path $RepoRoot ".venv\Scripts\alembic.exe"
+$VenvHueyConsumer = Join-Path $RepoRoot ".venv\Scripts\huey_consumer.exe"
 
 Write-Host "=== 工业 B2B GEO 工作台 · 本地秒级热更新启动 ===" -ForegroundColor Cyan
 
@@ -31,11 +32,13 @@ if (Test-PortInUse 5173) {
 New-Item -ItemType Directory -Force -Path $LogsDir | Out-Null
 $BackendOutLog = Join-Path $LogsDir "backend.out.log"
 $BackendErrLog = Join-Path $LogsDir "backend.err.log"
+$HueyOutLog = Join-Path $LogsDir "huey.out.log"
+$HueyErrLog = Join-Path $LogsDir "huey.err.log"
 $FrontendOutLog = Join-Path $LogsDir "frontend.out.log"
 $FrontendErrLog = Join-Path $LogsDir "frontend.err.log"
 
 # 1. 自动执行本地 SQLite 结构迁移（秒级完成）
-Write-Host "[1/3] 正在检查并同步本地数据库结构 (data/geo.db)..." -ForegroundColor Green
+Write-Host "[1/4] 正在检查并同步本地数据库结构 (data/geo.db)..." -ForegroundColor Green
 Push-Location $BackendDir
 try {
     & $VenvAlembic upgrade head
@@ -45,7 +48,7 @@ try {
 }
 
 # 2. 静默后台启动后端热更新服务（不弹多余黑框）
-Write-Host "[2/3] 正在后台启动后端热更新服务 (http://127.0.0.1:8000)..." -ForegroundColor Green
+Write-Host "[2/4] 正在后台启动后端热更新服务 (http://127.0.0.1:8000)..." -ForegroundColor Green
 $BackendProc = Start-Process -FilePath $VenvPython `
     -ArgumentList "-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", "8000", "--reload" `
     -WorkingDirectory $BackendDir `
@@ -54,8 +57,18 @@ $BackendProc = Start-Process -FilePath $VenvPython `
     -RedirectStandardError $BackendErrLog `
     -PassThru
 
-# 3. 静默后台启动前端 Vite 热更新服务（不弹多余黑框）
-Write-Host "[3/3] 正在后台启动前端 Vite 热更新服务 (http://localhost:5173)..." -ForegroundColor Green
+# 3. 静默后台启动 Huey 异步队列消费者
+Write-Host "[3/4] 正在后台启动 Huey 异步任务队列..." -ForegroundColor Green
+$HueyProc = Start-Process -FilePath $VenvHueyConsumer `
+    -ArgumentList "app.tasks.huey_app.huey", "-w", "2" `
+    -WorkingDirectory $BackendDir `
+    -WindowStyle Hidden `
+    -RedirectStandardOutput $HueyOutLog `
+    -RedirectStandardError $HueyErrLog `
+    -PassThru
+
+# 4. 静默后台启动前端 Vite 热更新服务（不弹多余黑框）
+Write-Host "[4/4] 正在后台启动前端 Vite 热更新服务 (http://localhost:5173)..." -ForegroundColor Green
 $FrontendProc = Start-Process -FilePath "cmd.exe" `
     -ArgumentList "/c", "npm run dev" `
     -WorkingDirectory $FrontendDir `
@@ -67,6 +80,7 @@ $FrontendProc = Start-Process -FilePath "cmd.exe" `
 $PidFile = Join-Path $RepoRoot ".dev_pids.json"
 @{
     backend_pid = $BackendProc.Id
+    huey_pid = $HueyProc.Id
     frontend_pid = $FrontendProc.Id
 } | ConvertTo-Json | Set-Content -Path $PidFile -Encoding UTF8
 

@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import ApiResponse
 from app.db import get_db
 from app.generators import audit_report_generator, monthly_report_generator
-from app.services import metrics_service
+from app.services import metrics_service, platform_metrics_service
 
 router = APIRouter(tags=["指标与体检报告"])
 
@@ -83,6 +83,19 @@ def get_metrics_diff(
 
 
 @router.get(
+    "/workspaces/{workspace_id}/metrics/platforms",
+    response_model=ApiResponse[dict[str, Any]],
+)
+def get_metrics_platforms(
+    workspace_id: str,
+    db: Session = Depends(get_db),
+) -> ApiResponse[dict[str, Any]]:
+    """按真实实测记录动态聚合各主流 AI 平台推荐表现（含 Wilson 95% 置信区间与高频引用域名 Top3）。"""
+    data = platform_metrics_service.get_workspace_platform_performance(db=db, workspace_id=workspace_id)
+    return ApiResponse(data=data)
+
+
+@router.get(
     "/workspaces/{workspace_id}/metrics/timeline",
     response_model=ApiResponse[dict[str, Any]],
 )
@@ -145,18 +158,15 @@ def export_monthly_assessment_report(
     return ApiResponse(data=data)
 
 
-@router.post(
-    "/workspaces/{workspace_id}/reports/wechat-icebreaker",
+@router.get(
+    "/workspaces/{workspace_id}/reports/grab-order",
     response_model=ApiResponse[dict[str, Any]],
 )
-def export_wechat_icebreaker_brief(
+def get_grab_order_report_endpoint(
     workspace_id: str,
-    run_id: str | None = Query(default=None),
     db: Session = Depends(get_db),
 ) -> ApiResponse[dict[str, Any]]:
-    """生成「微信竖屏 1 页破冰刺痛简报」（同行抢位 + 幻觉报错 + 蓝海机会卡）。"""
-    return ApiResponse(
-        data=audit_report_generator.generate_wechat_icebreaker_brief(
-            db=db, workspace_id=workspace_id, run_id=run_id
-        )
-    )
+    """获取《接地气版一键抢单诊断报告》（四块实战真相，零假分，全带 AI 原话与可点击链接）。"""
+    from app.services import grab_order_report_service
+
+    return ApiResponse(data=grab_order_report_service.build_grab_order_report(db, workspace_id))

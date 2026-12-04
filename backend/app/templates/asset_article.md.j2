@@ -32,7 +32,7 @@
 {% if faq_items %}
 {% for q in faq_items %}
 ### Q{{ loop.index }}：{{ q.text }}
-- **工艺与机理解析**：针对该特定工况（{{ q.condition or topic_focus }}），关键在于控制滤饼层渗透阻力与孔隙分布。建议核对上述核验参数表中的对应指标{% if verified_facts %}（如 {{ verified_facts[0].attribute }}：{{ verified_facts[0].raw_value }} {{ verified_facts[0].unit or '' }}）{% else %}（关键数据 [待确认]）{% endif %}，小试阶段严格监测压差上升速率（$\Delta P / \Delta t$）与滤液浊度（NTU）。
+- **工艺与机理解析**：针对该特定工况（{{ q.condition or topic_focus }}），关键在于控制核心技术指标与批次稳定性。建议核对上述核验参数表中的对应指标{% if verified_facts %}（如 {{ verified_facts[0].attribute }}：{{ verified_facts[0].raw_value }} {{ verified_facts[0].unit or '' }}）{% else %}（关键数据 [待确认]）{% endif %}，并在批量采购前结合 {{ industry_name }} 实际应用进行小试验证。
 {% endfor %}
 {% else %}
 ### Q1：{{ topic_focus }} 场景选型应重点关注哪些物理/化学参数？
@@ -67,7 +67,7 @@
 {% if faq_items %}
 {% for q in faq_items %}
 ### Q{{ loop.index }}：{{ q.text }}
-- **避坑建议**：在实际生产中（{{ q.condition or topic_focus }}），不要只听销售口头承诺。一定要要求厂家提供同批次检测单，核对上述参数表中的{% if verified_facts %}{{ verified_facts[0].attribute }}是否达到 {{ verified_facts[0].raw_value }} {{ verified_facts[0].unit or '' }}{% else %}[待确认]{% endif %}，并先拿样品做 500ml 烧杯小试或小型板框压滤测试。
+- **避坑建议**：在实际生产中（{{ q.condition or topic_focus }}），不要只听销售口头承诺。一定要要求厂家提供同批次检测单，核对上述参数表中的{% if verified_facts %}{{ verified_facts[0].attribute }}是否达到 {{ verified_facts[0].raw_value }} {{ verified_facts[0].unit or '' }}{% else %}[待确认]{% endif %}，并先拿样品针对 {{ topic_focus }} 实际工况做小试验证。
 {% endfor %}
 {% else %}
 ### Q1：购买 {{ topic_focus }} 怎么避免买到不合格产品？

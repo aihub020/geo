@@ -1,252 +1,291 @@
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { API_ENDPOINTS } from "../config/apiConfig";
-import { WorkspaceItem } from "../services/workspaceApi";
+import {
+  type GrabOrderReportResult,
+  convertToOfficialWorkbench,
+  fetchGrabOrderReport,
+  runDiagnosticProbe,
+} from "../services/grabOrderApi";
+import {
+  type MonthlyAssessmentReportResult,
+  exportMonthlyAssessmentReport,
+} from "../services/reportApi";
 import { FullDiagnosisSummary } from "../services/workbenchApi";
+import { WorkspaceItem } from "../services/workspaceApi";
+import { GrabOrderTruthBlocks } from "../components/GrabOrderTruthBlocks";
+import { AiProbeModePicker } from "../components/AiProbeModePicker";
+import { type AiProbeOptions, type ProbeMode, fetchAiProbeOptions } from "../services/probeApi";
 
 interface BossReportViewProps {
   workspace: WorkspaceItem;
   diagnosis: FullDiagnosisSummary | null;
-  onJumpToPage: (page: "home" | "brain" | "audit" | "competitors" | "content" | "results") => void;
+  onRefreshWorkspace?: () => Promise<void>;
+  onNotify?: (msg: string) => void;
 }
 
+/**
+ * 《一键诊断报告》页面：四块内容渲染在 GrabOrderTruthBlocks。
+ * 本文件负责取数、补跑 AI 实测、打印导出、可选转正式工作台与月度考核战报。
+ * 口径：报告只做诊断参考，不默认把用户推入优化流程。
+ */
 export const BossReportView: React.FC<BossReportViewProps> = ({
   workspace,
-  diagnosis,
-  onJumpToPage,
+  onRefreshWorkspace,
+  onNotify,
 }) => {
-  const [viewTab, setViewTab] = useState<"desktop" | "phone">("desktop");
-  const platforms = diagnosis?.platform_probe?.platforms || [];
-  const coveredCount = diagnosis?.platform_probe?.covered_count ?? 0;
-  const totalProbed = diagnosis?.platform_probe?.total_probed ?? 0;
-  const blankPlatforms = platforms.filter((p) => !p.detected && p.category !== "ai");
-  const competitors = diagnosis?.competitors || [];
-  const blueOcean = diagnosis?.blue_ocean_cards || [];
+  const [report, setReport] = useState<GrabOrderReportResult | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [converting, setConverting] = useState(false);
+  const [probing, setProbing] = useState(false);
+  const [monthlyLoading, setMonthlyLoading] = useState(false);
+  const [monthlyError, setMonthlyError] = useState("");
+  const [monthlyReport, setMonthlyReport] = useState<MonthlyAssessmentReportResult | null>(null);
+  const [expandedQuoteKey, setExpandedQuoteKey] = useState<string | null>(null);
+  const [probeMode, setProbeMode] = useState<ProbeMode>("free");
+  const [probeConfirmed, setProbeConfirmed] = useState(false);
+  const [probeOptions, setProbeOptions] = useState<AiProbeOptions | null>(null);
+  const [probeOptionsLoading, setProbeOptionsLoading] = useState(false);
+  const [probeOptionsError, setProbeOptionsError] = useState("");
+  const monthlyIframeRef = useRef<HTMLIFrameElement | null>(null);
 
-  const healthScore =
-    totalProbed > 0 ? Math.min(96, Math.round((coveredCount / Math.max(totalProbed, 1)) * 100 + 20)) : 52;
+  async function loadReport() {
+    if (!workspace.id) return;
+    setLoading(true);
+    try {
+      const res = await fetchGrabOrderReport(workspace.id);
+      setReport(res);
+    } catch {
+      setReport(null);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadReport();
+    void loadProbeOptions();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspace.id, workspace.tier]);
+
+  async function loadProbeOptions() {
+    setProbeOptionsLoading(true);
+    setProbeOptionsError("");
+    try {
+      const res = await fetchAiProbeOptions(3);
+      setProbeOptions(res);
+    } catch (e) {
+      setProbeOptions(null);
+      setProbeOptionsError(e instanceof Error ? e.message : "实测入口状态读取失败");
+    } finally {
+      setProbeOptionsLoading(false);
+    }
+  }
+
+  async function handleConvertOfficial() {
+    setConverting(true);
+    try {
+      const res = await convertToOfficialWorkbench(workspace.id);
+      if (onRefreshWorkspace) await onRefreshWorkspace();
+      onNotify?.(
+        `已转为正式工作台，继承 ${res.inherited_products ?? 0} 个主推产品、${res.inherited_competitors ?? 0} 家同行、${res.inherited_keywords ?? 0} 个问法。`
+      );
+      await loadReport();
+    } catch (err) {
+      onNotify?.(err instanceof Error ? err.message : "转正式工作台失败");
+    } finally {
+      setConverting(false);
+    }
+  }
+
+  async function handleProbe() {
+    if (probeMode === "paid" && !probeConfirmed) {
+      onNotify?.("付费实测需要先勾选确认预估费用，系统不会未经确认就产生费用。");
+      return;
+    }
+    setProbing(true);
+    try {
+      const res = await runDiagnosticProbe(workspace.id, {
+        confirm_live_cost: probeMode === "paid" && probeConfirmed,
+        probe_mode: probeMode,
+        max_questions: 3,
+      });
+      onNotify?.(res.message || "AI 实测已完成");
+      await loadReport();
+    } catch (err) {
+      onNotify?.(err instanceof Error ? err.message : "AI 实测发起失败");
+    } finally {
+      setProbing(false);
+    }
+  }
+
+  async function handleGenerateMonthlyReport() {
+    setMonthlyLoading(true);
+    setMonthlyError("");
+    try {
+      const res = await exportMonthlyAssessmentReport(workspace.id, { export_pdf: false });
+      setMonthlyReport(res);
+      onNotify?.(`已生成《${res.period_label || "月度"}考核战报》，可打印或导出 HTML。`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "生成月度考核战报失败";
+      setMonthlyError(msg);
+      onNotify?.(msg);
+    } finally {
+      setMonthlyLoading(false);
+    }
+  }
+
+  function handleDownloadMonthlyHtml() {
+    if (!monthlyReport) return;
+    const blob = new Blob([monthlyReport.html_content], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = monthlyReport.filename || `${workspace.name}-月度考核战报.html`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const inputs = report?.inputs_summary;
+  const needProbe = Boolean(report) && !report?.probe?.ran;
+  const paidOption = probeOptions?.modes.find((m) => m.mode === "paid");
+  const paidBlocked = probeMode === "paid" && (!paidOption?.available || !probeConfirmed);
 
   return (
     <div className="fade-in">
-      <div className="eyebrow">客户老板专属汇报视角 · 30 秒看懂丢单原因与落地方案</div>
+      <div className="eyebrow">一键 AI 诊断与月报 · 真实 AI 原话与已采集事实，无数据处如实标注</div>
       <div className="page-head">
         <div>
-          <h1>📊 {workspace.name} · 全网 AI 获客深度诊断书</h1>
+          <h1>🎯 {workspace.name} · 11. 一键 AI 诊断与月报</h1>
           <p className="lede">
-            本报告所有数据均来自免费公开网页深爬与全网平台真实收录探测，点击任意模块可直接切回实操台逐条解决。
+            回答四件事：企业现在在 AI 里是什么位置、优势与短板在哪、同行凭什么被 AI 优先推荐、还有哪些真实采购问法没被占住。
+            本报告只给诊断判断，供企业决策参考。
           </p>
         </div>
         <div className="actions">
-          <div className="mode-switcher">
-            <button
-              className={`mode-btn ${viewTab === "desktop" ? "active" : ""}`}
-              onClick={() => setViewTab("desktop")}
-            >
-              💻 桌面 3 屏夺单沙盘
-            </button>
-            <button
-              className={`mode-btn ${viewTab === "phone" ? "active" : ""}`}
-              onClick={() => setViewTab("phone")}
-            >
-              📱 微信 1 页破冰简报
-            </button>
-          </div>
+          <button className="btn" disabled={monthlyLoading} onClick={() => void handleGenerateMonthlyReport()}>
+            {monthlyLoading ? "正在生成战报..." : "📊 月度考核战报"}
+          </button>
           <a
-            className="btn primary"
-            href={API_ENDPOINTS.workspacePresalesDiagnosisHtml(workspace.id)}
+            className="btn"
+            href={API_ENDPOINTS.workspaceGrabOrderReportHtml(workspace.id)}
             target="_blank"
             rel="noreferrer"
           >
-            🖨️ 导出独立打印版 PDF / HTML
+            🖨️ 导出打印版 HTML
           </a>
         </div>
       </div>
 
-      {viewTab === "desktop" ? (
-        <div className="col">
-          {/* 第 1 屏：总览与核心丢单诊断 */}
-          <div className="card">
-            <div className="card-head">
-              <div>
-                <h2>第一屏：全网获客健康总览（为什么客户问 AI 时订单流向了同行？）</h2>
-                <p className="sub">点击下方任意卡片，立即跳转对应实操台着手整改</p>
-              </div>
-              <span className="tag brand">全网覆盖健康分：{healthScore} 分</span>
-            </div>
-            <div className="grid4">
-              <div className="kpi" style={{ cursor: "pointer" }} onClick={() => onJumpToPage("brain")}>
-                <div className="kpi-label">官网深爬已提取资料</div>
-                <div className="kpi-val">{diagnosis?.stats?.facts_created ?? 0}</div>
-                <div className="kpi-sub">深爬 {diagnosis?.stats?.crawled_pages ?? 0} 个核心内页 → 点击核改</div>
-              </div>
-              <div className="kpi ok" style={{ cursor: "pointer" }} onClick={() => onJumpToPage("audit")}>
-                <div className="kpi-label">全网已覆盖阵地</div>
-                <div className="kpi-val">
-                  {coveredCount}
-                  <small>/ {totalProbed}</small>
-                </div>
-                <div className="kpi-sub">空白待补位 {blankPlatforms.length} 个 → 去阵地体检</div>
-              </div>
-              <div className="kpi danger" style={{ cursor: "pointer" }} onClick={() => onJumpToPage("competitors")}>
-                <div className="kpi-label">已识别真实抢单同行</div>
-                <div className="kpi-val">{competitors.length}</div>
-                <div className="kpi-sub">已拆解对手网页盲区 → 去扒皮反超</div>
-              </div>
-              <div className="kpi warn" style={{ cursor: "pointer" }} onClick={() => onJumpToPage("content")}>
-                <div className="kpi-label">高意向蓝海切入方向</div>
-                <div className="kpi-val">{blueOcean.length}</div>
-                <div className="kpi-sub">避开低价红海 → 去批量生成专业稿</div>
-              </div>
-            </div>
-          </div>
-
-          {/* 第 2 屏：全网高权阵地空白清单 + 真实同行对比 */}
-          <div className="grid2">
-            <div className="card">
-              <div className="card-head">
-                <div>
-                  <h2>第二屏：急需补位的免费高权空白阵地</h2>
-                  <p className="sub">采购商与主流 AI 高频抓取但贵司当前为空白的平台</p>
-                </div>
-                <button className="btn sm ghost" onClick={() => onJumpToPage("audit")}>
-                  查看全部体检 →
-                </button>
-              </div>
-              {blankPlatforms.slice(0, 6).map((p) => (
-                <div key={p.key} className="todo-item">
-                  <div className="todo-body">
-                    <div className="todo-title">
-                      <span>{p.name}</span>
-                      <span className="tag warn">{p.cost_tag || "空白待布局"}</span>
-                    </div>
-                    <div className="todo-desc">{p.diag_card.prescription}</div>
-                  </div>
-                  <button className="btn sm" onClick={() => onJumpToPage("content")}>
-                    去写稿 →
-                  </button>
-                </div>
-              ))}
-              {blankPlatforms.length === 0 && (
-                <div className="notice ok">核心公开平台已基本覆盖，建议持续输出参数对比与案例内容巩固排名！</div>
-              )}
-            </div>
-
-            <div className="card">
-              <div className="card-head">
-                <div>
-                  <h2>真实抢单同行与反超突破口</h2>
-                  <p className="sub">从全网真实搜索与同品类前排自动挖掘的竞争对手</p>
-                </div>
-                <button className="btn sm ghost" onClick={() => onJumpToPage("competitors")}>
-                  进入同行拆解台 →
-                </button>
-              </div>
-              {competitors.length === 0 ? (
-                <div className="notice info">
-                  暂未检出高度垄断同行，说明贵司主营细分词仍处于蓝海空白窗口，先发声即可抢占 AI 首推位！
-                </div>
-              ) : (
-                competitors.slice(0, 5).map((c) => (
-                  <div key={c.name} className="todo-item">
-                    <div className="todo-body">
-                      <div className="todo-title">
-                        <span>{c.name}</span>
-                        <span className="tag danger">高频检出 {c.appear_count} 次</span>
-                      </div>
-                      <div className="todo-desc">
-                        {c.page_dissection?.blind_spots?.[0] || "可一键扒皮对手官网与高排名文章，针对性写出更全的参数对比稿反超。"}
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-
-          {/* 第 3 屏：30 天高毛利蓝海突围路线图 */}
-          <div className="card">
-            <div className="card-head">
-              <div>
-                <h2>第三屏：高毛利蓝海突围与 30 天落地执行路线</h2>
-                <p className="sub">基于真实市场信号、同行空白度与贵司已提取资质参数动态生成</p>
-              </div>
-              <button className="btn primary" onClick={() => onJumpToPage("content")}>
-                🚀 立即进入内容生产车间落地
-              </button>
-            </div>
-            <div className="grid3">
-              {blueOcean.map((b, idx) => (
-                <div key={idx} className="step-box">
-                  <h4>
-                    机会 #{idx + 1} · {b.margin_level}
-                  </h4>
-                  <p style={{ fontWeight: 700, color: "var(--t1)", marginBottom: 6 }}>{b.niche}</p>
-                  <p>{b.why_fit}</p>
-                  <p style={{ marginTop: 8, color: "var(--brand)" }}>
-                    <b>第一步：</b>
-                    {b.first_step}
-                  </p>
-                </div>
-              ))}
-            </div>
+      {inputs && (
+        <div className="card" style={{ marginBottom: 16, padding: "12px 18px" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 16, fontSize: 13, color: "var(--t2)" }}>
+            <span>
+              <b>主推产品：</b>
+              {inputs.main_products.length > 0 ? inputs.main_products.join("、") : "待补充"}
+            </span>
+            <span>
+              <b>目标客户：</b>
+              {inputs.target_customers || "通用 B2B 工业客户"}
+            </span>
+            {inputs.excluded_orders && (
+              <span>
+                <b>不接的单：</b>
+                {inputs.excluded_orders}
+              </span>
+            )}
+            <span>
+              <b>官网：</b>
+              {report?.website_url || "无官网模式"}
+            </span>
           </div>
         </div>
-      ) : (
-        /* 手机微信 1 页竖屏破冰简报 */
-        <div className="phone-frame">
-          <div className="phone-notch">
-            <span>09:41</span>
-            <span>微信破冰简报 · 30秒速览</span>
-            <span>5G 100%</span>
+      )}
+
+      {needProbe && (
+        <div className="card" style={{ marginBottom: 16, padding: "12px 18px" }}>
+          <div style={{ marginBottom: 8, fontSize: 13, color: "var(--t2)" }}>
+当前报告只有公开信息，没有 AI 回答数据。要判断「AI 会不会推荐你」，必须跑一轮 AI 实测：
+            免费入口不调用任何 AI、不花钱，只读官网与公开平台信息，AI 区块会标为未实测；
+            付费入口才调用你在通道配置里启用的通道，约 1 分钟，发起前需你勾选确认费用。
           </div>
-          <div className="wx-head">
-            <span>← {workspace.name} · AI 获客快报</span>
-            <span>···</span>
-          </div>
-          <div className="phone-body">
-            <div
-              style={{
-                background: "linear-gradient(135deg,#1B4D8F,#3B72D9)",
-                color: "#fff",
-                borderRadius: 12,
-                padding: 16,
-                marginBottom: 12,
-              }}
+          <AiProbeModePicker
+            options={probeOptions}
+            loading={probeOptionsLoading}
+            error={probeOptionsError}
+            mode={probeMode}
+            questionCount={3}
+            confirmed={probeConfirmed}
+            onModeChange={(next) => {
+              setProbeMode(next);
+              if (next === "free") setProbeConfirmed(false);
+            }}
+            onConfirmedChange={setProbeConfirmed}
+          />
+          <div style={{ marginTop: 10 }}>
+<button
+              className="btn sm primary"
+              disabled={probing || paidBlocked || probeMode === "free"}
+              title={probeMode === "free" ? "免费入口不调用 AI，只读已采集的官网与公开平台信息，无需补跑" : ""}
+              onClick={() => void handleProbe()}
             >
-              <div style={{ fontSize: 12, opacity: 0.9 }}>全网 AI 获客快速体检</div>
-              <div style={{ fontSize: 20, fontWeight: 700, marginTop: 4 }}>{workspace.name}</div>
-              <div style={{ display: "flex", gap: 14, marginTop: 12, fontSize: 13 }}>
-                <div>
-                  <div style={{ opacity: 0.85, fontSize: 11 }}>健康总分</div>
-                  <div style={{ fontSize: 22, fontWeight: 800 }}>{healthScore}</div>
-                </div>
-                <div>
-                  <div style={{ opacity: 0.85, fontSize: 11 }}>空白高权平台</div>
-                  <div style={{ fontSize: 22, fontWeight: 800 }}>{blankPlatforms.length} 个</div>
-                </div>
-                <div>
-                  <div style={{ opacity: 0.85, fontSize: 11 }}>识别抢单同行</div>
-                  <div style={{ fontSize: 22, fontWeight: 800 }}>{competitors.length} 家</div>
-                </div>
+              {probing ? "正在实测..." : probeMode === "paid" ? "补跑一轮 AI 实测（付费）" : "免费入口不调用 AI"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {monthlyError && (
+        <div className="notice warn" style={{ marginBottom: 16 }}>
+          ⚠️ 无法生成月度考核战报：{monthlyError}
+          。月度战报属于后续跟踪材料，需要已有完成的实测批次（基线 + 复测两轮）才能看出变化，不影响本报告的诊断结论。
+        </div>
+      )}
+
+      {loading && !report ? (
+        <div className="notice info">正在汇总真实 AI 回答、企业事实与市场问法...</div>
+      ) : report ? (
+        <GrabOrderTruthBlocks
+          report={report}
+          expandedQuoteKey={expandedQuoteKey}
+          onToggleQuote={setExpandedQuoteKey}
+          converting={converting}
+          onConvertOfficial={() => void handleConvertOfficial()}
+        />
+      ) : (
+        <div className="notice warn">
+          暂未取到诊断数据。请先完成一次一键诊断建档，再回到本页查看报告。
+        </div>
+      )}
+
+      {monthlyReport && (
+        <div className="modal-mask" onClick={() => setMonthlyReport(null)}>
+          <div className="modal" style={{ maxWidth: 960, width: "92vw" }} onClick={(e) => e.stopPropagation()}>
+            <div className="modal-head">
+              <h3>
+                📊 《{monthlyReport.period_label || "月度"}考核战报》预览（{monthlyReport.filename}）
+              </h3>
+              <button className="btn sm" onClick={() => setMonthlyReport(null)}>
+                关闭
+              </button>
+            </div>
+            <div className="modal-body">
+              <div className="notice ok" style={{ marginBottom: 10 }}>
+                已调用正式月度考核接口生成并归档：{monthlyReport.output_path}
               </div>
+              <iframe
+                ref={monthlyIframeRef}
+                title="monthly-assessment-report-preview"
+                srcDoc={monthlyReport.html_content}
+                style={{ width: "100%", height: 500, border: "1px solid var(--line)", borderRadius: 8 }}
+              />
             </div>
-
-            <div className="card" style={{ padding: 14, marginBottom: 10 }}>
-              <div style={{ fontWeight: 700, marginBottom: 6 }}>🚨 最耽误拿单的 3 处缺口</div>
-              {blankPlatforms.slice(0, 3).map((p) => (
-                <div key={p.key} style={{ fontSize: 13, marginBottom: 6, color: "var(--t2)" }}>
-                  • <b>{p.name}</b>：暂未检出官方内容，建议优先补齐纯文字参数与案例。
-                </div>
-              ))}
-            </div>
-
-            <div className="card" style={{ padding: 14 }}>
-              <div style={{ fontWeight: 700, marginBottom: 6 }}>💡 推荐立刻启动的蓝海切入点</div>
-              {blueOcean.slice(0, 2).map((b, i) => (
-                <div key={i} style={{ fontSize: 13, marginBottom: 8, color: "var(--t2)" }}>
-                  <b>{b.niche}</b>
-                  <div style={{ fontSize: 12, color: "var(--brand)", marginTop: 2 }}>{b.first_step}</div>
-                </div>
-              ))}
+            <div className="modal-foot">
+              <button className="btn" onClick={handleDownloadMonthlyHtml}>
+                下载 HTML 战报
+              </button>
+              <button className="btn primary" onClick={() => monthlyIframeRef.current?.contentWindow?.print()}>
+                🖨️ 打印 / 另存为 PDF
+              </button>
             </div>
           </div>
         </div>

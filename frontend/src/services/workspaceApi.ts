@@ -77,160 +77,16 @@ export interface EntityItem {
   updated_at: string;
 }
 
-export interface EntityPayload {
-  name: string;
-  role: EntityRole;
-  aliases: string[];
-  negative_aliases: string[];
-  domains: string[];
-  anchors: Record<string, unknown>;
-}
-
-export interface BootstrapBenchmarkResult {
-  workspace_id: string;
-  industry_pack: string;
-  benchmark_brand: string;
-  created_count: number;
-  skipped_count: number;
-  entities: EntityItem[];
-}
-
-export interface IndustryPackDetail {
-  pack_id: string;
-  name: string;
-  version: string;
-  description: string;
-  benchmark_enterprise: {
-    brand_name: string;
-    aliases: string[];
-    sample_competitors: string[];
-  } | null;
-  entity_anchors: {
-    cas_numbers: Array<{ code: string; label: string }>;
-    grade_patterns: string[];
-    standards: string[];
-    major_origins: string[];
-  };
-  seed_keywords: {
-    products: string[];
-    processes: string[];
-    applications: string[];
-  };
-  units: {
-    key_parameters: Array<{
-      name: string;
-      canonical_unit: string;
-      aliases: string[];
-      tolerance: number;
-    }>;
-  };
-  platforms: {
-    b2b: Array<{ name: string; domain: string; priority: string }>;
-    media_and_associations: Array<{ name: string; domain: string; priority: string }>;
-    wiki_and_registry: Array<{ name: string; domain: string; priority: string }>;
-  };
-}
-
-function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
-  return requestApiJson<T>(url, init);
-}
-
-export function fetchIndustryPacks(): Promise<IndustryPackDetail[]> {
-  return requestJson<IndustryPackDetail[]>(API_ENDPOINTS.INDUSTRY_PACKS);
-}
-
-export function fetchWorkspaces(): Promise<WorkspaceItem[]> {
-  return requestJson<WorkspaceItem[]>(API_ENDPOINTS.WORKSPACES);
-}
-
-export function createWorkspace(payload: WorkspaceCreatePayload): Promise<WorkspaceItem> {
-  return requestJson<WorkspaceItem>(API_ENDPOINTS.WORKSPACES, {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function updateWorkspace(
-  workspaceId: string,
-  payload: WorkspaceUpdatePayload
-): Promise<WorkspaceItem> {
-  return requestJson<WorkspaceItem>(API_ENDPOINTS.workspaceDetail(workspaceId), {
-    method: "PATCH",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function deleteWorkspace(workspaceId: string): Promise<{ deleted_id: string }> {
-  return requestJson<{ deleted_id: string }>(API_ENDPOINTS.workspaceDetail(workspaceId), {
-    method: "DELETE",
-  });
-}
-
-export function checkWorkspaceConflict(workspaceId: string): Promise<ConflictCheckResult> {
-  return requestJson<ConflictCheckResult>(
-    API_ENDPOINTS.workspaceConflictCheck(workspaceId)
-  );
-}
-
-export function fetchEntities(workspaceId: string): Promise<EntityItem[]> {
-  return requestJson<EntityItem[]>(API_ENDPOINTS.workspaceEntities(workspaceId));
-}
-
-export function createEntity(
-  workspaceId: string,
-  payload: EntityPayload
-): Promise<EntityItem> {
-  return requestJson<EntityItem>(API_ENDPOINTS.workspaceEntities(workspaceId), {
-    method: "POST",
-    body: JSON.stringify(payload),
-  });
-}
-
-export function updateEntity(
-  workspaceId: string,
-  entityId: string,
-  payload: Partial<EntityPayload>
-): Promise<EntityItem> {
-  return requestJson<EntityItem>(
-    API_ENDPOINTS.workspaceEntityDetail(workspaceId, entityId),
-    {
-      method: "PATCH",
-      body: JSON.stringify(payload),
-    }
-  );
-}
-
-export function deleteEntity(
-  workspaceId: string,
-  entityId: string
-): Promise<{ deleted_id: string }> {
-  return requestJson<{ deleted_id: string }>(
-    API_ENDPOINTS.workspaceEntityDetail(workspaceId, entityId),
-    {
-      method: "DELETE",
-    }
-  );
-}
-
-export function bootstrapBenchmarkEntities(
-  workspaceId: string
-): Promise<BootstrapBenchmarkResult> {
-  return requestJson<BootstrapBenchmarkResult>(
-    API_ENDPOINTS.workspaceBootstrapBenchmark(workspaceId),
+export function batchDeleteWorkspacesApi(
+  workspaceIds: string[]
+): Promise<{ deleted_ids: string[]; deleted_count: number }> {
+  return requestApiJson<{ deleted_ids: string[]; deleted_count: number }>(
+    API_ENDPOINTS.workspacesBatchDelete,
     {
       method: "POST",
+      body: JSON.stringify({ workspace_ids: workspaceIds }),
     }
   );
-}
-
-export function updateWorkspaceChannels(
-  workspaceId: string,
-  enabledChannels: string[]
-): Promise<WorkspaceItem> {
-  return requestJson<WorkspaceItem>(API_ENDPOINTS.workspaceChannels(workspaceId), {
-    method: "PATCH",
-    body: JSON.stringify({ enabled_channels: enabledChannels }),
-  });
 }
 
 export interface AdminOverviewData {
@@ -255,17 +111,5 @@ export interface AdminOverviewData {
 }
 
 export function fetchAdminOverview(): Promise<AdminOverviewData> {
-  return requestJson<AdminOverviewData>(API_ENDPOINTS.SYSTEM_ADMIN_OVERVIEW);
-}
-
-export function updateBannedWords(
-  words: string[]
-): Promise<{ banned_words: string[]; count: number }> {
-  return requestJson<{ banned_words: string[]; count: number }>(
-    API_ENDPOINTS.SYSTEM_BANNED_WORDS,
-    {
-      method: "PUT",
-      body: JSON.stringify({ words }),
-    }
-  );
+  return requestApiJson<AdminOverviewData>(API_ENDPOINTS.SYSTEM_ADMIN_OVERVIEW);
 }

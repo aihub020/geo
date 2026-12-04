@@ -18,7 +18,7 @@ from app.core.config import get_config_bundle
 from app.core.errors import AppError, ErrorCode
 from app.db.models import MarketSignal, SignalTopic
 from app.metrics.trends import build_weekly_series, compute_trend_acceleration
-from app.providers.signals.base import parse_datetime_safe
+from app.providers.signals.base import is_simulated_raw, parse_datetime_safe
 from app.providers.signals.topic_engine import (
     ClusteringEngineMode,
     SignalDocument,
@@ -108,8 +108,9 @@ def analyze_industry_topics(
     resolved_min_docs = min_docs if min_docs is not None else trend_cfg.min_docs
 
     # 硬隔离红线：仅允许读取 workspace_id IS NULL 的行业公开信号
-    public_rows = list(
-        db.scalars(
+    public_rows = [
+        row
+        for row in db.scalars(
             select(MarketSignal)
             .where(
                 MarketSignal.industry_pack == pack_id,
@@ -117,7 +118,9 @@ def analyze_industry_topics(
             )
             .order_by(MarketSignal.fetched_at.desc())
         ).all()
-    )
+        # 离线演练信号是模板生成的假数据，不参与主题聚类
+        if not is_simulated_raw(row.raw_json)
+    ]
 
     if not public_rows:
         db.execute(delete(SignalTopic).where(SignalTopic.industry_pack == pack_id))

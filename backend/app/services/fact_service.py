@@ -18,12 +18,27 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.config import IndustryPackConfig, get_config_bundle, resolve_project_path
+from app.core.config import get_config_bundle, resolve_project_path
 from app.core.errors import AppError, ErrorCode
-from app.db.models import Entity, EntityRole, FactCard, FactCardStatus, ParseStatus, SourceDocument, Workspace
+from app.db.models import FactCard, FactCardStatus, ParseStatus, SourceDocument, Workspace
 from app.judges.unit_normalizer import normalize_fact_value
-from app.providers.parse.document_parser import DefaultDocumentParser, DocumentParser, ParserDependencyError
-from app.providers.parse.fact_extractor import FactExtractor, RuleBasedMockExtractor
+from app.services.fact_audit_service import (
+    analyze_fact_conflicts_and_gaps,
+    check_vague_fact_value,
+    client_confirm_fact,
+    export_facts_csv,
+    flag_stale_assets_for_fact,
+)
+from app.services.fact_doc_service import (
+    _get_doc_in_workspace,
+    _get_pack_for_workspace,
+    execute_document_parse,
+    get_document_chunks,
+    list_documents,
+    trigger_document_parse,
+    upload_document,
+)
+from app.services.fact_onboard_service import export_signoff_sheet, quick_onboard_facts
 from app.services.workspace_service import get_workspace
 
 TEMPLATES_DIR = Path(__file__).resolve().parents[1] / "templates"
@@ -35,6 +50,7 @@ CATEGORY_LABELS: dict[str, str] = {
     "application": "适用工况与应用",
     "process": "生产加工工艺",
     "case_study": "客户应用案例",
+    "unsuitable_scene": "产品不适用场景（客观边界）",
 }
 
 STATUS_LABELS: dict[FactCardStatus, str] = {
@@ -59,21 +75,7 @@ ALLOWED_STATUS_TRANSITIONS: dict[FactCardStatus, set[FactCardStatus]] = {
 }
 
 
-def _sanitize_filename(filename: str) -> str:
-    base = Path(filename).name.strip() or "uploaded_document"
-    return re.sub(r"[^\w\-.()\u4e00-\u9fff]+", "_", base)
-
-
-def _get_pack_for_workspace(ws: Workspace) -> IndustryPackConfig:
-    bundle = get_config_bundle()
-    pack = bundle.industry_packs.get(ws.industry_pack)
-    if pack is None:
-        raise AppError(
-            code=ErrorCode.CONFIG_ERROR,
-            message=f"工作区关联的行业包 '{ws.industry_pack}' 未配置",
-            http_status=500,
-        )
-    return pack
+# 文档上传/解析/分段已拆至 fact_doc_service.py，此处保留同名导出以兼容全部历史调用方。
 
 
 def _validate_category(category: str) -> str:
@@ -86,23 +88,6 @@ def _validate_category(category: str) -> str:
             http_status=400,
         )
     return cleaned
-
-
-def _get_doc_in_workspace(db: Session, workspace_id: str, document_id: str) -> SourceDocument:
-    get_workspace(db, workspace_id)
-    doc = db.scalar(
-        select(SourceDocument).where(
-            SourceDocument.id == document_id,
-            SourceDocument.workspace_id == workspace_id,
-        )
-    )
-    if doc is None:
-        raise AppError(
-            code=ErrorCode.RESOURCE_NOT_FOUND,
-            message=f"文档 '{document_id}' 不存在或不属于当前工作区",
-            http_status=404,
-        )
-    return doc
 
 
 def _get_fact_in_workspace(db: Session, workspace_id: str, fact_id: str) -> FactCard:
@@ -120,241 +105,6 @@ def _get_fact_in_workspace(db: Session, workspace_id: str, fact_id: str) -> Fact
             http_status=404,
         )
     return fact
-
-
-def upload_document(
-    db: Session,
-    workspace_id: str,
-    filename: str,
-    content: bytes,
-) -> tuple[SourceDocument, bool]:
-    """上传企业原始资料并按 (workspace_id, sha256) 幂等去重落盘。"""
-    get_workspace(db, workspace_id)
-    settings = get_config_bundle().settings
-
-    clean_name = _sanitize_filename(filename)
-    suffix = Path(clean_name).suffix.lower()
-    allowed_exts = [ext.lower() for ext in settings.fact.allowed_extensions]
-    if suffix not in allowed_exts:
-        raise AppError(
-            code=ErrorCode.VALIDATION_ERROR,
-            message=f"不支持的文件类型 '{suffix}'，允许类型：{', '.join(allowed_exts)}",
-            http_status=400,
-        )
-
-    max_bytes = settings.fact.max_upload_size_mb * 1024 * 1024
-    if not content:
-        raise AppError(
-            code=ErrorCode.VALIDATION_ERROR,
-            message="上传文件内容不能为空",
-            http_status=400,
-        )
-    if len(content) > max_bytes:
-        raise AppError(
-            code=ErrorCode.VALIDATION_ERROR,
-            message=f"文件体积超过上限 {settings.fact.max_upload_size_mb} MB",
-            http_status=400,
-        )
-
-    sha256_hex = hashlib.sha256(content).hexdigest()
-    existing = db.scalar(
-        select(SourceDocument).where(
-            SourceDocument.workspace_id == workspace_id,
-            SourceDocument.sha256 == sha256_hex,
-        )
-    )
-    if existing is not None:
-        return existing, True
-
-    uploads_root = resolve_project_path(settings.paths.uploads_dir)
-    ws_upload_dir = uploads_root / workspace_id
-    ws_upload_dir.mkdir(parents=True, exist_ok=True)
-    target_path = ws_upload_dir / f"{sha256_hex[:12]}_{clean_name}"
-    target_path.write_bytes(content)
-
-    doc = SourceDocument(
-        workspace_id=workspace_id,
-        filename=clean_name,
-        storage_path=str(target_path),
-        sha256=sha256_hex,
-        parse_status=ParseStatus.PENDING,
-    )
-    db.add(doc)
-    db.commit()
-    db.refresh(doc)
-    return doc, False
-
-
-def list_documents(db: Session, workspace_id: str) -> list[dict[str, Any]]:
-    """查询指定工作区已上传资料列表及每份资料关联的事实卡数。"""
-    get_workspace(db, workspace_id)
-    docs = list(
-        db.scalars(
-            select(SourceDocument)
-            .where(SourceDocument.workspace_id == workspace_id)
-            .order_by(SourceDocument.created_at.desc())
-        ).all()
-    )
-    facts = list(
-        db.scalars(
-            select(FactCard).where(FactCard.workspace_id == workspace_id)
-        ).all()
-    )
-    fact_counts: dict[str, int] = {}
-    for item in facts:
-        fact_counts[item.source_doc_id] = fact_counts.get(item.source_doc_id, 0) + 1
-
-    return [
-        {
-            "document": doc,
-            "fact_count": fact_counts.get(doc.id, 0),
-        }
-        for doc in docs
-    ]
-
-
-def _resolve_default_subject(db: Session, ws: Workspace) -> str:
-    self_entity = db.scalar(
-        select(Entity).where(
-            Entity.workspace_id == ws.id,
-            Entity.role == EntityRole.SELF,
-        )
-    )
-    return self_entity.name if self_entity else ws.name
-
-
-def execute_document_parse(
-    db: Session,
-    workspace_id: str,
-    document_id: str,
-    parser: DocumentParser | None = None,
-    extractor: FactExtractor | None = None,
-) -> dict[str, Any]:
-    """执行文档结构化解析并抽取候选事实卡入库（仅清理旧 draft 事实卡）。"""
-    ws = get_workspace(db, workspace_id)
-    doc = _get_doc_in_workspace(db, workspace_id, document_id)
-    pack = _get_pack_for_workspace(ws)
-
-    file_path = Path(doc.storage_path)
-    if not file_path.exists():
-        doc.parse_status = ParseStatus.FAILED
-        doc.error_msg = f"原始文件不存在: {file_path}"
-        db.commit()
-        db.refresh(doc)
-        raise AppError(
-            code=ErrorCode.RESOURCE_NOT_FOUND,
-            message=doc.error_msg,
-            http_status=404,
-        )
-
-    active_parser = parser or DefaultDocumentParser()
-    active_extractor = extractor or RuleBasedMockExtractor()
-
-    try:
-        parsed_doc = active_parser.parse(file_path)
-    except ParserDependencyError as exc:
-        doc.parse_status = ParseStatus.FAILED
-        doc.error_msg = str(exc)
-        db.commit()
-        db.refresh(doc)
-        raise AppError(
-            code=ErrorCode.CONFIG_ERROR,
-            message=str(exc),
-            http_status=400,
-        ) from exc
-    except Exception as exc:
-        doc.parse_status = ParseStatus.FAILED
-        doc.error_msg = f"文档解析失败: {exc}"
-        db.commit()
-        db.refresh(doc)
-        raise AppError(
-            code=ErrorCode.INTERNAL_ERROR,
-            message=doc.error_msg,
-            http_status=500,
-        ) from exc
-
-    default_subject = _resolve_default_subject(db, ws)
-    candidates = active_extractor.extract(parsed_doc, pack, default_subject)
-
-    # 重新解析时仅清除本文件尚未核验的 draft 事实卡，已核验/已签收资产绝不覆盖
-    old_drafts = list(
-        db.scalars(
-            select(FactCard).where(
-                FactCard.workspace_id == workspace_id,
-                FactCard.source_doc_id == doc.id,
-                FactCard.status == FactCardStatus.DRAFT,
-            )
-        ).all()
-    )
-    for draft in old_drafts:
-        db.delete(draft)
-
-    created_facts: list[FactCard] = []
-    allowed_cats = set(get_config_bundle().settings.fact.allowed_categories)
-    for cand in candidates:
-        cat = cand.category if cand.category in allowed_cats else "product_spec"
-        fact = FactCard(
-            workspace_id=workspace_id,
-            category=cat,
-            subject=cand.subject[:128],
-            attribute=cand.attribute[:128],
-            raw_value=cand.raw_value,
-            unit=cand.unit[:32] if cand.unit else None,
-            normalized_value=cand.normalized_value,
-            normalized_unit=cand.normalized_unit[:32] if cand.normalized_unit else None,
-            source_doc_id=doc.id,
-            source_page=cand.source_page,
-            source_excerpt=cand.source_excerpt,
-            status=FactCardStatus.DRAFT,
-            expires_at=cand.expires_at,
-            version=1,
-        )
-        db.add(fact)
-        created_facts.append(fact)
-
-    doc.parser_used = parsed_doc.parser_used
-    doc.page_count = parsed_doc.page_count
-    doc.parse_status = ParseStatus.PARSED
-    doc.error_msg = None
-    db.commit()
-    db.refresh(doc)
-    for item in created_facts:
-        db.refresh(item)
-
-    return {
-        "document": doc,
-        "extracted_count": len(created_facts),
-        "facts": created_facts,
-        "queued": False,
-        "task_id": None,
-    }
-
-
-def trigger_document_parse(
-    db: Session,
-    workspace_id: str,
-    document_id: str,
-    run_async: bool = False,
-) -> dict[str, Any]:
-    """触发文档解析：支持同步执行（默认）或投递至独立 huey.db 异步队列。"""
-    doc = _get_doc_in_workspace(db, workspace_id, document_id)
-    if run_async:
-        from app.tasks.document_tasks import parse_document_task
-
-        doc.parse_status = ParseStatus.PENDING
-        doc.error_msg = None
-        db.commit()
-        db.refresh(doc)
-        task_result = parse_document_task(doc.id, workspace_id)
-        return {
-            "document": doc,
-            "extracted_count": 0,
-            "facts": [],
-            "queued": True,
-            "task_id": getattr(task_result, "id", None),
-        }
-
-    return execute_document_parse(db, workspace_id, document_id)
 
 
 def _compute_expiry_meta(
@@ -450,12 +200,31 @@ def create_fact_card(
     workspace_id: str,
     payload: dict[str, Any],
 ) -> dict[str, Any]:
-    """人工补充一条带来源文档溯源的草稿事实卡并自动归一数值。"""
+    """人工补充一条带真实来源文档溯源的草稿事实卡并自动归一数值（物理锁定 DRAFT）。"""
     ws = get_workspace(db, workspace_id)
+    pack = _get_pack_for_workspace(ws)
+    category = _validate_category(payload["category"])
+
+    subject = payload["subject"].strip()
+    attribute = payload["attribute"].strip()
+    raw_value = payload["raw_value"].strip()
+    unit = payload.get("unit").strip() if payload.get("unit") else None
+    check_vague_fact_value(category, raw_value, subject=subject, attribute=attribute)
+
+    excerpt_text = (payload.get("source_excerpt") or "").strip() or f"{subject} {attribute}: {raw_value}{unit or ''}"
+
     source_doc_id = str(payload.get("source_doc_id") or "").strip()
     if source_doc_id:
         doc = _get_doc_in_workspace(db, workspace_id, source_doc_id)
     else:
+        uploads_root = resolve_project_path(get_config_bundle().settings.paths.uploads_dir)
+        ws_dir = uploads_root / workspace_id
+        ws_dir.mkdir(parents=True, exist_ok=True)
+        manual_path = ws_dir / "manual_facts.md"
+        existing_md = manual_path.read_text(encoding="utf-8") if manual_path.exists() else f"# {ws.name} 人工补录企业资料\n\n"
+        if excerpt_text not in existing_md:
+            manual_path.write_text(existing_md.rstrip() + f"\n- {excerpt_text}\n", encoding="utf-8")
+
         manual_sha = hashlib.sha256(f"manual-fact:{workspace_id}".encode("utf-8")).hexdigest()
         doc = db.scalar(
             select(SourceDocument).where(
@@ -467,37 +236,33 @@ def create_fact_card(
             doc = SourceDocument(
                 workspace_id=workspace_id,
                 filename="人工补录企业资料.md",
-                storage_path=f"manual/{workspace_id}/manual_facts.md",
+                storage_path=str(manual_path),
                 sha256=manual_sha,
                 parser_used="manual",
+                parse_status=ParseStatus.PARSED,
                 page_count=1,
             )
             db.add(doc)
             db.flush()
-    pack = _get_pack_for_workspace(ws)
-    category = _validate_category(payload["category"])
-
-    attribute = payload["attribute"].strip()
-    raw_value = payload["raw_value"].strip()
-    unit = payload.get("unit").strip() if payload.get("unit") else None
+        else:
+            doc.storage_path = str(manual_path)
+            doc.parse_status = ParseStatus.PARSED
 
     norm = normalize_fact_value(attribute, raw_value, unit, pack)
-    target_status = payload.get("status") or FactCardStatus.DRAFT
-    if isinstance(target_status, str):
-        target_status = FactCardStatus(target_status)
+    # 事实卡写入硬锁：新建事实卡一律物理锁定为 DRAFT，仅人工核验接口可流转为 VERIFIED
     fact = FactCard(
         workspace_id=workspace_id,
         category=category,
-        subject=payload["subject"].strip(),
+        subject=subject,
         attribute=attribute,
         raw_value=raw_value,
         unit=unit,
         normalized_value=norm.normalized_value,
         normalized_unit=norm.normalized_unit,
         source_doc_id=doc.id,
-        source_page=payload.get("source_page"),
-        source_excerpt=payload.get("source_excerpt"),
-        status=target_status,
+        source_page=payload.get("source_page") or 1,
+        source_excerpt=excerpt_text[:500],
+        status=FactCardStatus.DRAFT,
         expires_at=payload.get("expires_at"),
         version=1,
     )
@@ -552,6 +317,7 @@ def update_fact_card(
         fact.expires_at = updates["expires_at"]
 
     if content_changed:
+        check_vague_fact_value(fact.category, fact.raw_value, subject=fact.subject, attribute=fact.attribute)
         norm = normalize_fact_value(fact.attribute, fact.raw_value, fact.unit, pack)
         fact.normalized_value = norm.normalized_value
         fact.normalized_unit = norm.normalized_unit
@@ -567,8 +333,11 @@ def update_fact_card(
                     message=f"不允许将事实卡状态从 '{fact.status.value}' 直接流转至 '{target_status.value}'",
                     http_status=400,
                 )
-            if target_status == FactCardStatus.CLIENT_SIGNED:
-                signer = (updates.get("signed_by") or fact.signed_by or "").strip()
+            if target_status == FactCardStatus.VERIFIED:
+                fact.signed_by = (updates.get("signed_by") or fact.signed_by or "人工核验员").strip()
+                fact.signed_at = datetime.now(UTC)
+            elif target_status == FactCardStatus.CLIENT_SIGNED:
+                signer = (updates.get("signed_by") or "").strip()
                 if not signer:
                     raise AppError(
                         code=ErrorCode.VALIDATION_ERROR,
@@ -577,13 +346,16 @@ def update_fact_card(
                     )
                 fact.signed_by = signer
                 fact.signed_at = datetime.now(UTC)
-            elif target_status == FactCardStatus.DRAFT:
+            elif target_status in (FactCardStatus.DRAFT, FactCardStatus.REJECTED):
                 fact.signed_by = None
                 fact.signed_at = None
             fact.status = target_status
 
     db.commit()
     db.refresh(fact)
+
+    if content_changed or ("status" in updates and updates["status"] is not None):
+        flag_stale_assets_for_fact(db, workspace_id, fact.id)
 
     doc = db.get(SourceDocument, fact.source_doc_id)
     warn_days = get_config_bundle().settings.fact.cert_expiry_warn_days
@@ -616,219 +388,6 @@ def scan_expiry_alerts(db: Session, workspace_id: str) -> dict[str, Any]:
         "expired_count": len(expired_items),
         "expiring_soon_count": len(expiring_soon_items),
         "items": all_items,
-    }
-
-
-def export_signoff_sheet(
-    db: Session,
-    workspace_id: str,
-    export_format: Literal["html", "markdown"] = "html",
-) -> dict[str, Any]:
-    """导出《客户事实确认单》（强制仅含 verified 与 client_signed 事实卡）。"""
-    ws = get_workspace(db, workspace_id)
-    pack = _get_pack_for_workspace(ws)
-    today = date.today()
-    sync_expired_fact_cards(db, workspace_id, today=today)
-
-    eligible_facts = list(
-        db.scalars(
-            select(FactCard)
-            .where(
-                FactCard.workspace_id == workspace_id,
-                FactCard.status.in_([FactCardStatus.VERIFIED, FactCardStatus.CLIENT_SIGNED]),
-            )
-            .order_by(FactCard.category.asc(), FactCard.subject.asc(), FactCard.source_page.asc())
-        ).all()
-    )
-    if not eligible_facts:
-        raise AppError(
-            code=ErrorCode.VALIDATION_ERROR,
-            message="当前工作区暂无「已核验」或「客户已签收」的事实卡，无法导出《客户事实确认单》",
-            http_status=400,
-        )
-
-    doc_names = {
-        doc.id: doc.filename
-        for doc in db.scalars(
-            select(SourceDocument).where(SourceDocument.workspace_id == workspace_id)
-        ).all()
-    }
-
-    render_items = [
-        {
-            "category_label": CATEGORY_LABELS.get(f.category, f.category),
-            "subject": f.subject,
-            "attribute": f.attribute,
-            "raw_value": f.raw_value,
-            "unit": f.unit,
-            "normalized_value": f.normalized_value,
-            "normalized_unit": f.normalized_unit,
-            "source_filename": doc_names.get(f.source_doc_id, "未知资料"),
-            "source_page": f.source_page,
-            "source_excerpt": f.source_excerpt,
-            "status_label": STATUS_LABELS.get(f.status, str(f.status)),
-            "expires_at": f.expires_at.isoformat() if f.expires_at else None,
-        }
-        for f in eligible_facts
-    ]
-
-    env = Environment(
-        loader=FileSystemLoader(str(TEMPLATES_DIR)),
-        autoescape=select_autoescape(["html"]),
-    )
-    template_name = "fact_signoff.html.j2" if export_format == "html" else "fact_signoff.md.j2"
-    template = env.get_template(template_name)
-
-    generated_at = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
-    rendered_content = template.render(
-        workspace_name=ws.name,
-        industry_pack=ws.industry_pack,
-        industry_pack_name=pack.name,
-        generated_at=generated_at,
-        fact_count=len(render_items),
-        facts=render_items,
-    )
-
-    settings = get_config_bundle().settings
-    exports_root = resolve_project_path(settings.paths.exports_dir)
-    ws_export_dir = exports_root / workspace_id
-    ws_export_dir.mkdir(parents=True, exist_ok=True)
-    ext = "html" if export_format == "html" else "md"
-    filename = f"fact_signoff_{datetime.now(UTC).strftime('%Y%m%d_%H%M%S')}.{ext}"
-    output_path = ws_export_dir / filename
-    output_path.write_text(rendered_content, encoding="utf-8")
-
-    return {
-        "workspace_id": workspace_id,
-        "workspace_name": ws.name,
-        "format": export_format,
-        "filename": filename,
-        "output_path": str(output_path),
-        "fact_count": len(render_items),
-        "content": rendered_content,
-    }
-
-
-def quick_onboard_facts(
-    db: Session,
-    workspace_id: str,
-    payload: dict[str, Any],
-) -> dict[str, Any]:
-    """无 PDF 手册 3 分钟快速表单/口头建档（三层弹性内容源核心入口）。
-
-    自动为当前工作区创建或复用一条 `quick-form` 虚拟来源文档，并将老板口头确认的
-    主推型号、产地、核心工况、资质证书与卖点一键转为结构化事实卡（默认直接 verified）。
-    """
-    ws = get_workspace(db, workspace_id)
-    pack = _get_pack_for_workspace(ws)
-    auto_verify = bool(payload.get("auto_verify", True))
-    target_status = FactCardStatus.VERIFIED if auto_verify else FactCardStatus.DRAFT
-
-    virtual_sha = hashlib.sha256(f"quick-form:{ws.id}".encode("utf-8")).hexdigest()
-    doc = db.scalar(
-        select(SourceDocument).where(
-            SourceDocument.workspace_id == ws.id,
-            SourceDocument.sha256 == virtual_sha,
-        )
-    )
-    if doc is None:
-        doc = SourceDocument(
-            workspace_id=ws.id,
-            filename="快速表单建档（口头确认）.md",
-            storage_path=f"virtual://quick-form/{ws.id}",
-            sha256=virtual_sha,
-            parser_used="quick-form",
-            parse_status=ParseStatus.PARSED,
-            page_count=1,
-        )
-        db.add(doc)
-        db.flush()
-
-    created_cards: list[FactCard] = []
-
-    def _add_card(
-        category: str,
-        subject: str,
-        attribute: str,
-        raw_value: str,
-        unit: str | None = None,
-        expires_at: date | None = None,
-    ) -> None:
-        clean_val = str(raw_value or "").strip()
-        if not clean_val:
-            return
-        norm = normalize_fact_value(attribute, clean_val, unit, pack)
-        card = FactCard(
-            workspace_id=ws.id,
-            category=category,
-            subject=(subject or ws.name).strip()[:128],
-            attribute=attribute.strip()[:128],
-            raw_value=clean_val,
-            unit=(unit or "").strip()[:32] or None,
-            normalized_value=norm.normalized_value if norm else None,
-            normalized_unit=norm.normalized_unit if norm else None,
-            source_doc_id=doc.id,
-            source_page=1,
-            source_excerpt=f"快速表单口头建档：{subject} {attribute}={clean_val}{unit or ''}",
-            status=target_status,
-            expires_at=expires_at,
-            version=1,
-        )
-        db.add(card)
-        created_cards.append(card)
-
-    origin_region = str(payload.get("origin_region") or "").strip()
-    if origin_region:
-        _add_card("company_profile", ws.name, "生产基地与产地", origin_region)
-
-    for app_item in payload.get("applications") or []:
-        _add_card("application", ws.name, "核心适用工况", str(app_item))
-
-    for cert in payload.get("certifications") or []:
-        if isinstance(cert, dict):
-            _add_card(
-                "certification",
-                ws.name,
-                str(cert.get("name") or "企业资质"),
-                str(cert.get("code_or_desc") or cert.get("value") or "已具备"),
-                expires_at=cert.get("expires_at"),
-            )
-        else:
-            _add_card("certification", ws.name, "企业资质认证", str(cert))
-
-    for model_item in payload.get("models") or []:
-        if isinstance(model_item, dict):
-            model_name = str(model_item.get("model_name") or "").strip()
-            if not model_name:
-                continue
-            spec_text = str(model_item.get("spec_summary") or "").strip()
-            if spec_text:
-                _add_card("product_spec", model_name, "核心规格参数", spec_text)
-            for kv in model_item.get("params") or []:
-                if isinstance(kv, dict) and kv.get("attribute") and kv.get("value"):
-                    _add_card(
-                        "product_spec",
-                        model_name,
-                        str(kv["attribute"]),
-                        str(kv["value"]),
-                        unit=kv.get("unit"),
-                    )
-        else:
-            _add_card("product_spec", str(model_item), "主推型号", str(model_item))
-
-    for hl in payload.get("highlights") or []:
-        _add_card("process", ws.name, "核心工艺与优势", str(hl))
-
-    db.commit()
-    for c in created_cards:
-        db.refresh(c)
-
-    return {
-        "workspace_id": ws.id,
-        "source_doc_id": doc.id,
-        "created_count": len(created_cards),
-        "status": target_status.value,
-        "items": created_cards,
     }
 
 
